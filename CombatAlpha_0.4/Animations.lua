@@ -1,93 +1,147 @@
--- Optional experience-owned clip IDs keyed by Moves.List name, Equip or Reload.
-local clips = {}
-local moves = require(script.Parent.Moves)
-local kicks = { Kick = true, Roundhouse = true, Spin = true, Backflip = true }
-return function(players, run)
-	local function watch(player)
-		local track
-		local function refresh()
-			if track then
-				track:Stop(0.08)
-				track = nil
-			end
-			local id = clips[player:GetAttribute("Action")]
-			local character = player.Character
-			local animator = character and character:FindFirstChildWhichIsA("Animator", true)
-			if animator and id then
-				local clip = Instance.new("Animation")
-				clip.AnimationId = "rbxassetid://" .. id
-				track = animator:LoadAnimation(clip)
-				track.Priority = Enum.AnimationPriority.Action
-				track:Play(0.05)
-			end
+-- Optional published overrides keyed by rig, then motion ID. No asset IDs shipped.
+local clips = { R15 = {}, R6 = {} }
+local Moves = require(script.Parent.Moves)
+local Body = require(script.Parent.BodyMotion)
+local Motion = require(script.Parent.Motion)
+local function bind(c)
+	local joints = {}
+	local r15 = c:FindFirstChild("UpperTorso") ~= nil
+	for _, joint in c:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			joints[(joint.Name:gsub(" ", ""))] = joint
 		end
-		player:GetAttributeChangedSignal("Action"):Connect(refresh)
 	end
-	for _, player in players:GetPlayers() do
-		watch(player)
+	return { character = c, joints = joints, r15 = r15, previous = {} }
+end
+local function apply(rig, pose)
+	-- Restore channels released by the previous pose, including hips after kicks.
+	-- Avoid erasing a fresh transform written by the avatar's Animator.
+	for joint, last in rig.previous do
+		if joint.Transform == last then
+			joint.Transform = CFrame.identity
+		end
 	end
-	players.PlayerAdded:Connect(watch)
+	table.clear(rig.previous)
+	for key, angles in pose do
+		local joint = rig.joints[key]
+		if not joint then
+			continue
+		end
+		local target = CFrame.Angles(Body.radians(angles))
+		if not rig.r15 then
+			local axis = joint.C0.Rotation
+			target = axis:Inverse() * target * axis
+		end
+		joint.Transform = target
+		rig.previous[joint] = joint.Transform
+	end
+end
+local function rotate(point, angle)
+	return CFrame.new(point) * CFrame.Angles(angle, 0, 0) * CFrame.new(-point)
+end
+local function gearPose(rig, id, u, reduced)
+	if id ~= "Inspect" and id ~= "Reload" and not rig.articulated then
+		return
+	end
+	local gear = rig.character:FindFirstChild("DeadshiftGear")
+	if not gear then
+		return
+	end
+	rig.articulated = id == "Inspect" or id == "Reload"
+	local mag = gear:FindFirstChild("RightMagazine")
+	if mag then
+		local _, lower = Motion.reload(id == "Reload" and u or 0)
+		mag.Transform = CFrame.new(-0.176 * lower, -0.49 * lower, 0.18 * lower)
+	end
+	local shape = gear:GetAttribute("Shape")
+	if not shape then
+		return
+	end
+	for sign = -1, 1, 2 do
+		local prefix = sign == 1 and "Right" or "Left"
+		local main = gear:FindFirstChild(prefix .. "Main")
+		local hinge = gear:FindFirstChild(prefix .. "Hinge")
+		local pivot = gear:GetAttribute("Pivot") or Vector3.zero
+		local flick, flip, spin = Motion.inspect(shape, sign, id == "Inspect" and u or 0, reduced)
+		if main then
+			main.Transform = rotate(pivot, flick) * rotate(Vector3.new(0, 0, 0.448), spin)
+		end
+		if hinge then
+			hinge.Transform = rotate(pivot, flip)
+		end
+	end
+end
+return function(players, run, reducedMotion)
+	local rigs = {}
+	players.PlayerRemoving:Connect(function(p)
+		rigs[p] = nil
+	end)
 	run.PreSimulation:Connect(function()
-		for _, player in players:GetPlayers() do
-			local c = player.Character
-			local torso = c and (c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso"))
-			if not torso then
+		local now = workspace:GetServerTimeNow()
+		for _, p in players:GetPlayers() do
+			local c = p.Character
+			if not c or not c.Parent then
+				rigs[p] = nil
 				continue
 			end
-			local action = player:GetAttribute("Action") or ""
-			if clips[action] then
+			local rig = rigs[p]
+			if not rig or rig.character ~= c or not rig.joints.RightShoulder or not rig.joints.RightShoulder.Parent then
+				rig = bind(c)
+				rigs[p] = rig
+			end
+			local id, u, wind, hit = Motion.sample(p, now)
+			gearPose(rig, id, u, reducedMotion())
+			local wall = p:GetAttribute("WallSide") or 0
+			local dash = Motion.dash(p, now)
+			if dash > 0 and id == "" then
+				id, hit = "Dash", dash
+			elseif id == "" and p:GetAttribute("Sliding") then
+				id, hit = "Slide", 1
+			elseif id == "" and wall ~= 0 then
+				id, hit, u = "Wall", 1, (now * 2) % 1
+			end
+			local override = clips[rig.r15 and "R15" or "R6"][id]
+			if id ~= rig.id then
+				rig.id = id
+				if rig.track then
+					rig.track:Stop(0.06)
+					rig.track = nil
+				end
+				local animator = c:FindFirstChildWhichIsA("Animator", true)
+				if override and animator then
+					local clip = Instance.new("Animation")
+					clip.AnimationId = "rbxassetid://" .. override
+					local track = animator:LoadAnimation(clip)
+					track.Priority = Enum.AnimationPriority.Action
+					track:Play(0.05)
+					rig.track = track
+					clip:Destroy()
+				end
+			end
+			if rig.track and rig.track.IsPlaying then
+				apply(rig, {})
 				continue
 			end
-			local move = moves.List[action]
-			local age = workspace:GetServerTimeNow() - (player:GetAttribute("MotionStart") or 0)
-			local swing = move and math.sin(math.clamp(age / move.Startup, 0, 1) * math.pi * 0.75) or 0
-			if kicks[action] then
-				local thigh = c:FindFirstChild("RightUpperLeg")
-				local hip = thigh and thigh:FindFirstChild("RightHip") or torso:FindFirstChild("Right Hip")
-				if hip then
-					local arc = action == "Roundhouse" and 0.85 or action == "Spin" and 1.25 or 0
-					hip.Transform = thigh and CFrame.Angles(1.6 * swing, arc * swing, 0)
-						or CFrame.Angles(0, 0, 1.6 * swing)
+			local guard = p:GetAttribute("Guard") or ""
+			local weapon = p:GetAttribute("Stance") and "Hands" or p:GetAttribute("Weapon")
+			if not weapon or p:GetAttribute("InLobby") then
+				apply(rig, {})
+				continue
+			end
+			local move = Moves.List[id]
+			local pose = Body.pose(id, u, wind, hit, move and move.Side or "", guard, weapon, wall)
+			if id == "" and guard == "" then
+				for _, arm in { "Left", "Right" } do
+					local angles = pose[arm .. "Shoulder"]
+					if p:GetAttribute("Aiming") then
+						angles[1] += 9
+					end
+					if p:GetAttribute("Sprint") then
+						angles[1] -= 23
+					end
 				end
 			end
-			local guard = player:GetAttribute("Guard") or ""
-			local side = player:GetAttribute("AttackDirection") or ""
-			for _, arm in { "Right", "Left" } do
-				local limb = c:FindFirstChild(arm .. "UpperArm")
-				local joint = limb and limb:FindFirstChild(arm .. "Shoulder")
-					or torso:FindFirstChild(arm .. " Shoulder")
-				if not joint then
-					continue
-				end
-				local angle = player:GetAttribute("Weapon") == "Gun" and 68 or 20
-				if player:GetAttribute("Aiming") then
-					angle = 86
-				end
-				if player:GetAttribute("Sprint") then
-					angle = 10
-				end
-				if action == "Inspect" then
-					angle = 90 + math.sin(os.clock() * 6) * 20
-				end
-				if action == "Reload" or action == "Equip" then
-					angle = 38
-				end
-				if guard ~= "" then
-					angle = guard == "High" and 125 or guard == "Low" and 45 or arm == guard and 105 or 63
-				end
-				if side ~= "" then
-					angle = side == arm and 115 or side == "High" and 140 or 52
-				end
-				if move and not kicks[action] and (side == arm or side == "High" or side == "Low") then
-					angle = angle - 35 + 50 * swing
-				end
-				if workspace:GetServerTimeNow() - (player:GetAttribute("DashTime") or 0) < 0.18 then
-					angle = -38
-				end
-				local sign = arm == "Left" and -1 or 1
-				joint.Transform = limb and CFrame.Angles(math.rad(angle), 0, sign * 0.12)
-					or CFrame.Angles(0, 0, sign * math.rad(angle))
-			end
+			apply(rig, pose)
 		end
 	end)
 end

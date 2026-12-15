@@ -1,11 +1,11 @@
-# DEADSHIFT • Combat Alpha 0.4
+# DEADSHIFT • Studio playtest candidate
 
-This release builds on 60d8e1e. Start with solo Training to compare an Atlas and a Wasp using the same avatar. Duel is the default for a new Studio install.
+This visual development build continues PR #6 at d37c06e. See [Blender assets and Studio import](art/README.md) for the model pack, renders and editable animation workflow. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
 
 ## Studio installation
 
 1. Open a new Baseplate in Roblox Studio. Stay in Edit mode. Save a backup if upgrading a test place.
-2. Open View → Command Bar and Output. Copy the full contents of [CombatAlpha_Installer.lua](CombatAlpha_Installer.lua) into the Command Bar and run it. Look for the 0.4 install message.
+2. Open View → Command Bar and Output. Copy the full contents of [CombatAlpha_Installer.lua](CombatAlpha_Installer.lua) into the Command Bar and run it. Look for the release candidate install message.
 3. In Explorer, open ReplicatedStorage → CombatAlpha → Config. Set Mode using the table. Save the place. Workspace → CombatAlphaPreview is for inspection. ServerStorage → CombatAlphaMaps holds the actual templates.
 4. Use Play for Training. For multiplayer, open Test → Server & Clients, select the client count, then start. Stop testing before changing Mode.
 5. Reinstall in Edit mode to update source. The installer checks existing names and replaces managed objects, including local template and Config edits. Back those up first. Resolve any unrelated name collision in a separate place.
@@ -21,7 +21,7 @@ Elimination rounds allow 20 seconds of preparation for equipment changes. Ties r
 
 ## Controls
 
-- Move with WASD. Hold Shift to sprint. Jump with Space, hold alongside a marked wall to run and release during the run to jump away. Q dashes with knives. The cooldown is two seconds.
+- Move with WASD. Hold Shift to sprint. Jump with Space, hold alongside a marked wall to run and release during the run to jump away. Equip knives, press Q to dash and release Q to stop. A tap moves up to 8 studs and a full hold moves up to 24 over 0.6 seconds. Equip the gun, hold it fully equipped for at least 0.5 seconds, then complete the knife equip to recharge.
 - Start with paired knives. Use 1 for the primary, 2 for knives, R for reload, G to inspect. Aim with the mouse. Left click fires, right click aims. Hold primary for automatic classes. Keep the trigger held through sprint recovery.
 - Vector uses Z to launch, X to pull, C to toggle manual stance and V to repel. Aim each action. Hold F and choose A, D, W or S for left, right, high or low. H feints during the first 55% of melee startup. Change FeintKey in Config to rebind.
 - B toggles [Gunsmith](GUNSMITH.md) during preparation or Training. T cycles stationary, moving and guard drills in Training. Approach within eight studs for the guard drill. The accuracy display counts shots with at least one hit.
@@ -54,20 +54,20 @@ The tests check the installer against its template and sources, compile every Lu
 
 - [ ] Install twice. Check one copy of each managed object and preservation of unrelated objects. Check Output on server and clients.
 - [ ] Verify hand alignment on R6 and R15, startup poses, touch placement, HUD and crosshair alignment at phone and desktop sizes.
-- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Time Q at 1.99 and 2 seconds. Test wall exits, air control and collision under latency.
+- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Check Q release and the 0.49/0.50 second fully equipped gun boundary. Test wall exits, air control and collision under latency.
 - [ ] Compare all six defaults and presets. Measure ADS and sprint release, taps versus held fire, swap locks, recoil, falloff and finite reloads. Change builds in Training and verify competitive lockout.
 - [ ] Test all three roster sizes. Check death, disconnects, ties, score updates, five wins and next-match opt-in. Check cooldown continuity through replacement characters.
 - [ ] Verify Training target respawn, damage feedback, movement, guard warnings and accuracy reset on loadout change.
 
 ## Assets and next work
 
-[Animations.lua](Animations.lua) uses procedural joint poses. To replace a pose, publish an experience-authorized animation for the target rig and enter its numeric ID in the clips table under a Moves.List key or Equip, Reload or Inspect. Rebuild and reinstall. Verify priority, timing and cancellation on each rig. Final clips, sound design, detailed meshes and effects remain outstanding.
+The installer includes the first-person rig, procedural avatar poses and original Part fallbacks. **Import the GLB pack separately** for the detailed meshes. [Follow the art guide](art/README.md) to load complete sets, preview the inspection reel and bake R15 sequences. The game uses no invented asset IDs. Final rig review and licensed sound remain pending.
 
 All eight styles have prototype Z/X/V implementations and manual stance modifiers. Press P to select a power, then lock it before opening Gunsmith. Teams reserve one instance of each style. Preparation timeouts retain the assigned unique defaults. Training permits switching between actions. Cooldowns remain keyed to each power.
 
 Preset slots use DataStore UpdateAsync with a versioned schema and bounded retries. The menu reports storage status. Enable Studio API services only in a separate published test experience to verify persistence. A failed load prevents saving. Session builds still work while storage is unavailable. Preset display names use the restricted ASCII alphabet.
 
-Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. A physical lobby, reserved-server matchmaking, parties, reconnection, additional modes, leaderboards and seasons remain outstanding.
+Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. The lobby runs one local match or Training session at a time. Reserved-server matchmaking, cross-server parties, reconnection, leaderboards and seasons remain outstanding.
 
 The new power runtime compiles, but its world physics and collision paths require Studio testing. CLI simulations exercise the server input gates with a substituted power dispatcher. They do not validate every ability in a Roblox world. Distinct stance timing and force modifiers reuse the manual moves and procedural poses. Full per-style animation sets, professional assets, a selection avatar preview and ranked UI remain pending.
 
@@ -75,11 +75,18 @@ The new power runtime compiles, but its world physics and collision paths requir
 
 Combat defaults to first person. Press M or tap View for third person. Both views use the existing server character-origin hit check. Power and Gunsmith menus release the cursor. Accepted shots apply decaying camera recoil and confirmed damage flashes the reticle.
 
-Hold Shift and reach sprint speed, then press Left Control or Left Alt to slide. Touch users have a Slide button. Jump during the slide to carry a bounded amount of speed. Hold jump alongside a runnable wall and release Space to wall jump on keyboard. Dash, powers, stance, melee and gunfire each require their usual inputs. Sliding has its own cooldown and leaves the two-second dash timer intact. Standard acceleration, strafing and air input use Roblox Humanoid controls.
+Hold Shift and reach sprint speed, then press Left Control or Left Alt to slide. Touch users have a Slide button. Jump during the slide to carry a bounded amount of speed. Hold jump alongside a runnable wall and release Space to wall jump on keyboard. Dash, powers, stance, melee and gunfire each require their usual inputs. Sliding has its own cooldown and leaves dash availability intact. Standard acceleration, strafing and air input use Roblox Humanoid controls.
 
 Studio checklist for this update
 
 - Test the full movement chain with knives and light and heavy weapons. Check early and late slide jumping, walls, ledges, non-flat floors and network latency.
 - Check first-person reticle alignment, corner shots, ADS, menu focus, third-person switching, hit confirmation and recoil across frame rates.
-- Check slide and jump input on touch. Validate actual momentum, landing transitions, simultaneous movement inputs and the two-second dash under replication.
-- Ranked continues in development mode. A physical lobby and live ranked matchmaking remain outstanding from the previous milestone.
+- Check slide and jump input on touch. Validate actual momentum, landing transitions, simultaneous movement inputs and dash distance and recharge under replication.
+- Verify lobby safe-zone behavior, queue toggles, player return, respawn and objective interactions with multiple clients. Ranked continues in development mode.
+
+
+See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV and reduced motion are session settings. The Locker opens cosmetic equipment and Gunsmith. The Shop previews the catalog with purchases disabled. See [Cosmetics](COSMETICS.md), [Studio tests](STUDIO_TESTS.md) and [asset manifest](ASSETS.md).
+
+### Published beta services
+
+The default build uses local queues. For a private published test deployment, follow [Published tests](PUBLISHED_TESTS.md) to configure the two places and verify reservations, ranked storage, leaderboard, receipt retries and settings. Live ranked and purchases are disabled. The Sovereign collection is available to preview in the Shop.

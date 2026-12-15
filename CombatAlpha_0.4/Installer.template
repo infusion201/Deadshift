@@ -57,6 +57,14 @@ local function map(name,w,l,medium)
     return m
 end
 local duel=map("Warehouse",80,66,false);local medium=map("Industrial District",180,140,true)
+local bunker=map("Bunker",200,160,true)
+for _,x in ipairs({-68,68}) do
+    part(bunker,"Objective cover",Vector3.new(8,6,26),CFrame.new(x,3,16),palette.cover,Enum.Material.Metal)
+end
+local city=map("Dead City",320,180,true)
+for _,x in ipairs({-105,105}) do
+    part(city,"Warehouse",Vector3.new(35,13,30),CFrame.new(x,6.5,0),palette.wall)
+end
 local preview=Instance.new("Folder");preview.Name="CombatAlphaPreview"
 local a=medium:Clone();a.Parent=preview;local b=duel:Clone();b.Parent=preview;b:PivotTo(b:GetPivot()+Vector3.new(155,0,0))
 -- SOURCES
@@ -68,4 +76,4 @@ for i, object in ipairs(objects) do
     if old then old:Destroy() end
     object.Parent = parent
 end
-print("Deadshift Combat Alpha 0.4 installed. Default mode: Duel.")
+print("Deadshift release candidate installed. Default mode: Lobby.")

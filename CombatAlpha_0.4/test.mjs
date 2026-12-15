@@ -7,13 +7,26 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
     state.loadstring(files[name], name, true)
     console.log('Compiled', name)
 }
+for (const helper of ['BakeR15','InstallMeshes']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
-const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement'].map(name =>
+const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Motion','BodyMotion','MeshIndex'].map(name =>
     'local '+(name==='Arsenal'?'A':name)+'=(function()\n'+files[name+'.lua']+'\nend)()').join('\n')
 await state.loadstring(modules+'\n'+readFileSync('spec.luau','utf8').replace('-- SERVER',logic),'simulation',true)()
 await state.loadstring(modules+'\n'+readFileSync('ranked.spec.luau','utf8'),'ranked',true)()
 const profileCode = files['Profiles.lua'].replace('local A = require(script.Parent.Arsenal)', '').replace('return Profiles', 'return Profiles')
 const wrapper = 'local Profiles=(function()\n'+profileCode+'\nend)()'
 await state.loadstring(modules+'\n'+readFileSync('persistence.spec.luau','utf8').replace('-- PROFILES',wrapper),'persistence',true)()
+const receiptModule = 'local Receipts=(function()\n'+files['Receipts.lua'].replace('local Catalog = require(script.Parent.Cosmetics)', 'local Catalog = Cosmetics')+'\nend)()'
+const cosmeticsStore = files['CosmeticStore.lua'].replace('local Catalog = require(script.Parent.Cosmetics)', 'local Catalog = Cosmetics')
+    .replace('local Settings = require(script.Parent.Settings)','')
+    .replace('local Receipts = require(script.Parent.Receipts)','')
+const cosmeticSpec = readFileSync('cosmetics.spec.luau','utf8').replace('-- STORE','local Store=(function()\n'+cosmeticsStore+'\nend)()')
+await state.loadstring(modules+'\n'+receiptModule+'\n'+cosmeticSpec,'cosmetics',true)()
+await state.loadstring(modules+'\n'+readFileSync('visual.spec.luau','utf8'),'visual',true)()
+const bake = readFileSync('art/bake.spec.luau','utf8').replace('-- BAKE', readFileSync('art/BakeR15.luau','utf8'))
+await state.loadstring('local CFrame={Angles=vector.create}\n'+modules+'\n'+bake,'bake',true)()
 state.destroy()
+const exchangeState = await LuauState.createAsync()
+await exchangeState.loadstring('local Exchange=(function()\n'+readFileSync('Exchange.lua','utf8')+'\nend)()\n'+readFileSync('exchange.spec.luau','utf8'),'exchange',true)()
+exchangeState.destroy()

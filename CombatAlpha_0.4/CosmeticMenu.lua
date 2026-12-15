@@ -1,0 +1,255 @@
+local Catalog = require(script.Parent.Cosmetics)
+local Models = require(script.Parent.Models)
+local A = require(script.Parent.Arsenal)
+local Effects = require(script.Parent.CosmeticEffects)
+local Run = game:GetService("RunService")
+
+return function(gui, remote, root, player, gunsmith)
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromScale(0.76, 0.77)
+	panel.Position = UDim2.fromScale(0.12, 0.11)
+	panel.BackgroundColor3 = Color3.fromRGB(24, 28, 39)
+	panel.ZIndex = 20
+	panel.Visible = false
+	panel.Parent = gui
+	local function widget(class, parent, text, x, y, w, h)
+		local o = Instance.new(class)
+		o.Position = UDim2.fromScale(x, y)
+		o.Size = UDim2.fromScale(w, h)
+		o.BackgroundColor3 = Color3.fromRGB(41, 49, 64)
+		o.BorderSizePixel = 0
+		if o:IsA("TextLabel") or o:IsA("TextButton") then
+			o.Text = text
+			o.TextScaled = true
+			o.Font = Enum.Font.GothamMedium
+			o.TextColor3 = Color3.fromRGB(227, 239, 244)
+		end
+		o.Parent = parent
+		return o
+	end
+	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
+	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
+	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
+	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
+	local list = widget("ScrollingFrame", panel, "", 0.02, 0.21, 0.29, 0.68)
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.ScrollBarThickness = 6
+	local viewport = widget("ViewportFrame", panel, "", 0.33, 0.21, 0.65, 0.45)
+	viewport.Ambient = Color3.fromRGB(170, 180, 205)
+	local world = Instance.new("WorldModel", viewport)
+	local camera = Instance.new("Camera", viewport)
+	viewport.CurrentCamera = camera
+	local description = widget("TextLabel", panel, "", 0.33, 0.67, 0.65, 0.22)
+	description.TextWrapped = true
+	description.TextYAlignment = Enum.TextYAlignment.Top
+	local preview = widget("TextButton", panel, "Replay", 0.02, 0.91, 0.24, 0.07)
+	local equip = widget("TextButton", panel, "Equip", 0.27, 0.91, 0.34, 0.07)
+	local builds = widget("TextButton", panel, "Gunsmith", 0.62, 0.91, 0.36, 0.07)
+	local profile = { owned = {}, equipped = Catalog.Defaults }
+	local loaded = false
+	local picked, bundle
+	local category = "GunSkin"
+	local gunIndex = 1
+	local angle = 0
+	local showcase
+	local emblem = widget("TextLabel", panel, "", 0.37, 0.29, 0.56, 0.25)
+	emblem.Visible = false
+
+	local function dummy()
+		for _, shape in
+			{
+				{ Vector3.new(1, 1, 1), Vector3.new(0, 1.35, 0) },
+				{ Vector3.new(1.5, 1.55, 0.65), Vector3.new(0, 0, 0) },
+				{ Vector3.new(0.52, 1.5, 0.52), Vector3.new(-0.4, -1.45, 0) },
+				{ Vector3.new(0.52, 1.5, 0.52), Vector3.new(0.4, -1.45, 0) },
+			}
+		do
+			local part = Instance.new("Part")
+			part.Anchored = true
+			part.Size = shape[1]
+			part.Position = shape[2]
+			part.Color = Color3.fromRGB(64, 75, 97)
+			part.Parent = world
+		end
+	end
+
+	local function draw()
+		world:ClearAllChildren()
+		showcase = nil
+		emblem.Visible = false
+		if not picked then
+			return
+		end
+		local selected = picked
+		if selected.Category == "GunSkin" then
+			local gun = selected.Look.Weapon or A.Order[gunIndex]
+			Models.gun(world, nil, A.calculate(gun, {}), {}, selected.Id)
+		elseif selected.Category == "KnifeSkin" or selected.Category == "KnifeStyle" then
+			local skin = selected.Category == "KnifeSkin" and selected.Id or profile.equipped.KnifeSkin
+			local style = selected.Category == "KnifeStyle" and selected.Id or profile.equipped.KnifeStyle
+			Models.knife(world, nil, CFrame.new(-0.52, 0, 0), skin, style)
+			Models.knife(world, nil, CFrame.new(0.52, 0, 0), skin, style)
+		elseif selected.Look.Inspect or selected.Category == "Charm" then
+			showcase = Instance.new("Model", world)
+			if selected.Category == "GunInspect" then
+				Models.gun(showcase, nil, A.calculate("Raptor", {}), {}, "sovereignRaptor")
+			elseif selected.Category == "KnifeInspect" then
+				Models.knife(showcase, nil, CFrame.new(-0.52, 0, 0), "sovereignBlade", "sovereignPair")
+				Models.knife(showcase, nil, CFrame.new(0.52, 0, 0), "sovereignBlade", "sovereignPair")
+			else
+				local charm = Instance.new("Part", showcase)
+				charm.Anchored = true
+				charm.Size = Vector3.new(0.75, 0.75, 0.24)
+				charm.Color = Color3.fromRGB(233, 194, 104)
+				charm.Material = Enum.Material.Metal
+				charm.CFrame = CFrame.Angles(0, 0, math.pi / 4)
+			end
+			showcase.WorldPivot = CFrame.identity
+		elseif selected.Look.Symbol then
+			emblem.Visible = true
+			emblem.Text = selected.Look.Symbol
+			emblem.TextColor3 = Color3.fromRGB(238, 201, 116)
+		else
+			dummy()
+			Effects.play(world, Vector3.zero, selected.Id, false)
+		end
+		local owned = Catalog.owns(profile.owned, selected.Id)
+		local equipped = profile.equipped[selected.Category] == selected.Id
+		local availability = selected.Free and "Free"
+			or (
+				selected.ProposedPrice and tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+				or "Collection preview"
+			)
+		local ownership = equipped and "Equipped" or owned and "Owned" or "Unowned"
+		description.Text = selected.Name
+			.. "  •  "
+			.. selected.Rarity
+			.. "  •  "
+			.. ownership
+			.. "\n"
+			.. selected.Description
+			.. "  •  "
+			.. availability
+		if bundle then
+			description.Text = bundle.Name
+				.. "\n"
+				.. (bundle.Tagline or "Collection preview")
+				.. "\n"
+				.. (bundle.ProposedPrice and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
+				.. selected.Name
+		end
+		equip.Visible = owned and loaded and not bundle and not equipped
+		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
+	end
+	local function loadCategory(name)
+		category = name
+		list:ClearAllChildren()
+		local layout = Instance.new("UIListLayout", list)
+		layout.Padding = UDim.new(0, 4)
+		local function row(text, choose)
+			local button = widget("TextButton", list, text, 0, 0, 0.96, 0)
+			button.Size = UDim2.new(0.96, 0, 0, 34)
+			button.Activated:Connect(choose)
+		end
+		if name == "Bundles" then
+			bundle = Catalog.Bundles[1]
+			for _, entry in Catalog.Bundles do
+				row(entry.Name, function()
+					bundle = entry
+					picked = Catalog.Items[entry.Items[1]]
+					draw()
+				end)
+			end
+			picked = Catalog.Items[bundle.Items[1]]
+		else
+			picked = nil
+			bundle = nil
+			for _, item in Catalog.Order do
+				if item.Category ~= name then
+					continue
+				end
+				picked = picked or item
+				row(item.Name, function()
+					picked = item
+					draw()
+				end)
+			end
+		end
+		list.CanvasPosition = Vector2.zero
+		draw()
+	end
+	for i, name in ipairs(categories) do
+		widget("TextButton", panel, names[i], 0.02 + (i - 1) * 0.16, 0.115, 0.15, 0.075).Activated:Connect(function()
+			loadCategory(name)
+		end)
+	end
+	preview.Activated:Connect(function()
+		if bundle then
+			local index = table.find(bundle.Items, picked.Id) or 1
+			picked = Catalog.Items[bundle.Items[index % #bundle.Items + 1]]
+		elseif picked and picked.Category == "GunSkin" then
+			gunIndex = gunIndex % #A.Order + 1
+		end
+		draw()
+	end)
+	equip.Activated:Connect(function()
+		if picked and not bundle then
+			remote:FireServer("EquipCosmetic", picked.Category, picked.Id)
+		end
+	end)
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	builds.Activated:Connect(function()
+		panel.Visible = false
+		gunsmith.Visible = true
+	end)
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		player:SetAttribute("CosmeticMenuOpen", panel.Visible)
+		if not panel.Visible then
+			world:ClearAllChildren()
+		end
+	end)
+	remote.OnClientEvent:Connect(function(event, data, available)
+		if event == "CosmeticProfile" then
+			profile = data
+			loaded = available
+			if panel.Visible then
+				draw()
+				if not loaded then
+					description.Text ..= "\nInventory storage unavailable"
+				end
+			end
+		elseif event == "CosmeticSaveFailed" and panel.Visible then
+			description.Text = "Save failed. Equipped item is unchanged."
+		elseif event == "OpenCosmetics" then
+			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
+			builds.Visible = data ~= "Shop"
+			panel.Visible = true
+			loadCategory(category)
+			remote:FireServer("CosmeticProfile")
+		end
+	end)
+	Run.RenderStepped:Connect(function(dt)
+		if not panel.Visible then
+			return
+		end
+		if
+			root:GetAttribute("RoundActive")
+			and not (player:GetAttribute("InLobby") or player:GetAttribute("InTraining"))
+		then
+			panel.Visible = false
+			return
+		end
+		angle += math.min(dt, 0.05) * 0.45
+		if showcase then
+			showcase:PivotTo(CFrame.Angles(math.sin(angle * 4) * 0.45, angle * 6, math.sin(angle * 3) * 0.34))
+		end
+		if emblem.Visible then
+			emblem.TextTransparency = 0.18 + 0.16 * math.sin(angle * 5)
+		end
+		camera.CFrame = CFrame.lookAt(Vector3.new(math.cos(angle) * 5.5, 2, math.sin(angle) * 5.5), Vector3.zero)
+	end)
+	return panel
+end

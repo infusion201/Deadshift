@@ -1,3 +1,4 @@
+local player = game:GetService("Players").LocalPlayer
 local A = require(script.Parent.Arsenal)
 local Models = require(script.Parent.Models)
 local Run = game:GetService("RunService")
@@ -201,7 +202,10 @@ return function(gui, remote, root, training)
 		draw()
 	end)
 	remote.OnClientEvent:Connect(function(kind, id, build)
-		if kind == "Presets" then
+		if kind == "OpenLocker" then
+			page.Visible = true
+			draw()
+		elseif kind == "Presets" then
 			saved = id
 		elseif kind == "Saved" then
 			saved[id] = saved[id] or {}
@@ -211,7 +215,10 @@ return function(gui, remote, root, training)
 	end)
 	local angle = 0
 	Run.RenderStepped:Connect(function(dt)
-		open.Visible = training or not root:GetAttribute("RoundActive")
+		open.Visible = training
+			or player:GetAttribute("InTraining")
+			or player:GetAttribute("InLobby")
+			or not root:GetAttribute("RoundActive")
 		if not open.Visible then
 			page.Visible = false
 		end

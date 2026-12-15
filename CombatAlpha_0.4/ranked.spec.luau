@@ -10,7 +10,15 @@ assert(Ranked.expected(800, 1200) < 0.1)
 local p = Ranked.profile()
 local members = { 1, 2, 3, 4, 5, 6, 7, 8 }
 local function result(id, score)
-	return { id = id, valid = true, season = Ranked.Season, queue = "TeamElimination", members = members, score = score, opponent = 1000 }
+	return {
+		id = id,
+		valid = true,
+		season = Ranked.Season,
+		queue = "TeamElimination",
+		members = members,
+		score = score,
+		opponent = 1000,
+	}
 end
 for i = 1, 5 do
 	p = assert(Ranked.apply(p, result("match000" .. i, 1), 1))
@@ -63,5 +71,56 @@ for _, id in A.Order do
 	assert(Movement.slideSpeed(sprint, Movement.Duration) < sprint)
 	assert(Movement.jumpCarry(sprint, start) <= sprint * 1.08)
 end
-assert(Config.DashCooldown == 2)
-print("Passed slide entry, speed decay, carry caps and dash configuration")
+print("Passed slide entry, speed decay, carry caps")
+
+local dash = Dash.state()
+assert(not Dash.begin(dash, 0, false))
+assert(Dash.begin(dash, 0, true))
+assert(Dash.label(dash, 0) == "DASHING")
+dash.started = nil
+assert(not Dash.begin(dash, 100, true))
+assert(Dash.distance(0) == 8 and Dash.distance(0.6) == 24 and Dash.distance(2) == 24)
+Dash.equip(dash, "Gun", 4)
+assert(Dash.label(dash, 4.499) == "RECHARGING")
+Dash.equip(dash, "Knife", 5, Dash.holster(dash, 4.499))
+assert(not dash.available)
+Dash.equip(dash, "Gun", 6)
+assert(Dash.label(dash, 6.5) == "EQUIP KNIVES")
+local qualified = Dash.holster(dash, 6.5)
+assert(qualified and not dash.available)
+Dash.equip(dash, "Knife", 6.8, qualified)
+assert(Dash.label(dash, 6.8) == "DASH READY")
+local queues = {}
+assert(Lobby.toggle(queues, 1, "Duel") == "Duel")
+assert(Lobby.toggle(queues, 1, "Duos") == "Duos")
+assert(not Lobby.toggle(queues, 1, "Duos"))
+assert(not MatchRules.winner({ Blue = 39, Red = 20 }, 40, false))
+assert(MatchRules.winner({ Blue = 40, Red = 20 }, 40, false) == "Blue")
+assert(MatchRules.winner({ Blue = 20, Red = 20 }, 40, true) == "Draw")
+local tag = { team = "Red" }
+assert(MatchRules.collect(tag, "Blue") and not MatchRules.collect(tag, "Blue"))
+assert(not MatchRules.collect({ team = "Red" }, "Red"))
+print("Passed dash recharge boundaries, exclusive queues and score rules")
+assert(MatchRules.escort({ distance = 0.8, time = 300 }, { distance = 0.6, time = 300 }) == "Blue")
+assert(MatchRules.escort({ distance = 1, time = 90 }, { distance = 1, time = 88 }) == "Red")
+assert(MatchRules.escort({ distance = 0.6, time = 300 }, { distance = 0.6, time = 300 }) == "Draw")
+
+local q = { tickets = {}, matches = {} }
+local function ticket(users, mode, joined, season)
+	return { users = users, mode = mode, joined = joined, expires = 100, season = season, rating = 1000 }
+end
+assert(QueueState.join(q, "a", ticket({ 1, 2 }, "Duos", 1)))
+assert(not QueueState.join(q, "duplicate", ticket({ 2 }, "Duel", 1)))
+assert(QueueState.join(q, "b", ticket({ 3 }, "Duos", 2)))
+assert(QueueState.join(q, "c", ticket({ 4 }, "Duos", 3)))
+local teams = assert(QueueState.pick(q, "Duos", 2, 5))
+assert(QueueState.commit(q, teams, "match", { mode = "Duos", privateId = "server" }, 5))
+assert(not QueueState.commit(q, teams, "match2", { mode = "Duos", privateId = "server" }, 5))
+assert(QueueState.admit(q.matches.match, "server", 1, 6) == QueueState.admit(q.matches.match, "server", 2, 6))
+assert(not QueueState.admit(q.matches.match, "wrong", 1, 6))
+assert(not QueueState.admit(q.matches.match, "server", 99, 6))
+assert(not QueueState.admit(q.matches.match, "server", 1, 1900))
+assert(Season.id(0, 100) == nil)
+assert(Season.id(10, 10) == "s10-1")
+assert(Season.id(10, 10 + 56 * 86400) == "s10-2")
+print("Passed queue isolation, party placement, atomic claim rules, reserved admission and season rollover")

@@ -7,3 +7,23 @@ Fixed feints shortening cooldowns, reloads completing across swaps, guard releas
 # Combat Alpha 0.4
 
 Based on 60d8e1e. Added eight power prototypes, shared power definitions and runtime, unique team reservations, lock-in, persistent preset architecture and a disabled ranked foundation. Added mock persistence and ranked rule tests. Feint defaults to H to reserve E for future interactions. Remaining live services are documented in RANKED.md.
+
+# Studio playtest candidate
+
+Based on e81cb81. Replaced dash cooldown with hold/release displacement and a confirmed weapon cycle. Added the local industrial lobby, nine selectable mode prototypes, objective scoring, Bunker, Dead City, a first-person gun model, and session FOV and reduced motion controls. Ranked and purchases remain disabled.
+
+# Beta development
+
+Based on b961a98. Added cosmetic presets and ownership checks, procedural finishes and knife silhouettes, isolated catalog previews, capped defeat and dash effects, streaks, recharge progress, and server-local parties. Real purchases, online ranked and cross-server queue transport remain disabled or pending.
+
+# Beta finalization
+
+Based on 4c24458. Added opt-in MemoryStore queues, reserved match admission and return, ranked seasons and leaderboard projection, replay-safe cosmetic receipts, saved FOV and motion settings, teammate spectating, Sovereign collection previews and an asset-gated audio renderer. Published services, ranked and purchases default to disabled.
+
+# Visual overhaul
+
+Based on d37c06e. Added the Blender asset library and inspection reel, GLB exports, Studio import helper, local arm rig, avatar and gear animation, R15 bake script and geometry and pose tests. Existing Part models remain available as fallbacks. See CombatAlpha_0.4/art/README.md for the separate mesh import step.
+
+# Main consolidation and exchange foundation
+
+Preserved the complete development history through c52cb0c and backed up the previous main. Added disabled exchange rules and configurable free crate definitions. The exchange module is an isolated atomic-ledger prototype with revision confirmation, gifting and replay checks. Live inventory migration, UI, distributed recovery and earned crate integration remain unfinished.

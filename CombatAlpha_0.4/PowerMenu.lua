@@ -45,7 +45,10 @@ return function(gui, remote, root, training)
 	open.Text = "POWERS [P]"
 	open.Parent = gui
 	local function toggle()
-		if training or not root:GetAttribute("RoundActive") then
+		if
+			(training or player:GetAttribute("InTraining") or not root:GetAttribute("RoundActive"))
+			and not player:GetAttribute("InLobby")
+		then
 			panel.Visible = not panel.Visible
 		end
 	end
@@ -56,7 +59,8 @@ return function(gui, remote, root, training)
 		end
 	end)
 	game:GetService("RunService").RenderStepped:Connect(function()
-		local allowed = training or not root:GetAttribute("RoundActive")
+		local allowed = (training or player:GetAttribute("InTraining") or not root:GetAttribute("RoundActive"))
+			and not player:GetAttribute("InLobby")
 		open.Visible = allowed
 		if not allowed then
 			panel.Visible = false
