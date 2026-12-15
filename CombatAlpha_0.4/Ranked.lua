@@ -35,10 +35,10 @@ function R.rank(rp, played)
 	end
 	return "Iron III"
 end
-function R.profile()
+function R.profile(season)
 	return {
 		version = 1,
-		season = R.Season,
+		season = season or R.Season,
 		mmr = 1000,
 		rp = 1000,
 		played = 0,
@@ -53,10 +53,10 @@ function R.expected(rating, opponent)
 	return 1 / (1 + 10 ^ ((opponent - rating) / 400))
 end
 function R.apply(old, result, user)
-	if type(old) ~= "table" or old.version ~= 1 or old.season ~= R.Season then
+	if type(old) ~= "table" or old.version ~= 1 then
 		return nil, "schema"
 	end
-	if type(result) ~= "table" or result.valid ~= true or result.season ~= R.Season or not R.Queues[result.queue] then
+	if type(result) ~= "table" or result.valid ~= true or result.season ~= old.season or not R.Queues[result.queue] then
 		return nil, "result"
 	end
 	if type(result.id) ~= "string" or #result.id < 8 or type(result.members) ~= "table" then

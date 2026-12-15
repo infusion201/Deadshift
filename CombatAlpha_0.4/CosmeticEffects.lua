@@ -75,7 +75,8 @@ function Effects.play(parent, position, id, reduced)
 		part.CanTouch = false
 		part.CanQuery = false
 		part.CastShadow = false
-		part.Color = Color3.fromRGB(table.unpack(item.Look.Color))
+		part.Color = item.Look.Crown and index % 3 == 0 and Color3.fromRGB(66, 52, 87)
+			or Color3.fromRGB(table.unpack(item.Look.Color))
 		part.Material = pattern == "Puff" and Enum.Material.SmoothPlastic or Enum.Material.Neon
 		part.Shape = (cubes[pattern] or long[pattern] or pattern == "Crystal" or winged[pattern])
 				and Enum.PartType.Block

@@ -15,3 +15,7 @@ Based on e81cb81. Replaced dash cooldown with hold/release displacement and a co
 # Beta development
 
 Based on b961a98. Added cosmetic presets and ownership checks, procedural finishes and knife silhouettes, isolated catalog previews, capped defeat and dash effects, streaks, recharge progress, and server-local parties. Real purchases, online ranked and cross-server queue transport remain disabled or pending.
+
+# Beta finalization
+
+Based on 4c24458. Added opt-in MemoryStore queues, reserved match admission and return, ranked seasons and leaderboard projection, replay-safe cosmetic receipts, saved FOV and motion settings, teammate spectating, Sovereign collection previews and an asset-gated audio renderer. Published services, ranked and purchases default to disabled.

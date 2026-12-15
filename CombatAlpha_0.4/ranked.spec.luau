@@ -104,3 +104,23 @@ print("Passed dash recharge boundaries, exclusive queues and score rules")
 assert(MatchRules.escort({ distance = 0.8, time = 300 }, { distance = 0.6, time = 300 }) == "Blue")
 assert(MatchRules.escort({ distance = 1, time = 90 }, { distance = 1, time = 88 }) == "Red")
 assert(MatchRules.escort({ distance = 0.6, time = 300 }, { distance = 0.6, time = 300 }) == "Draw")
+
+local q = { tickets = {}, matches = {} }
+local function ticket(users, mode, joined, season)
+	return { users = users, mode = mode, joined = joined, expires = 100, season = season, rating = 1000 }
+end
+assert(QueueState.join(q, "a", ticket({ 1, 2 }, "Duos", 1)))
+assert(not QueueState.join(q, "duplicate", ticket({ 2 }, "Duel", 1)))
+assert(QueueState.join(q, "b", ticket({ 3 }, "Duos", 2)))
+assert(QueueState.join(q, "c", ticket({ 4 }, "Duos", 3)))
+local teams = assert(QueueState.pick(q, "Duos", 2, 5))
+assert(QueueState.commit(q, teams, "match", { mode = "Duos", privateId = "server" }, 5))
+assert(not QueueState.commit(q, teams, "match2", { mode = "Duos", privateId = "server" }, 5))
+assert(QueueState.admit(q.matches.match, "server", 1, 6) == QueueState.admit(q.matches.match, "server", 2, 6))
+assert(not QueueState.admit(q.matches.match, "wrong", 1, 6))
+assert(not QueueState.admit(q.matches.match, "server", 99, 6))
+assert(not QueueState.admit(q.matches.match, "server", 1, 1900))
+assert(Season.id(0, 100) == nil)
+assert(Season.id(10, 10) == "s10-1")
+assert(Season.id(10, 10 + 56 * 86400) == "s10-2")
+print("Passed queue isolation, party placement, atomic claim rules, reserved admission and season rollover")

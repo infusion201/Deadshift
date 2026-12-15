@@ -52,6 +52,9 @@ return function(gui, remote, root, player, gunsmith)
 	local category = "GunSkin"
 	local gunIndex = 1
 	local angle = 0
+	local showcase
+	local emblem = widget("TextLabel", panel, "", 0.37, 0.29, 0.56, 0.25)
+	emblem.Visible = false
 
 	local function dummy()
 		for _, shape in
@@ -73,18 +76,40 @@ return function(gui, remote, root, player, gunsmith)
 
 	local function draw()
 		world:ClearAllChildren()
+		showcase = nil
+		emblem.Visible = false
 		if not picked then
 			return
 		end
 		local selected = picked
 		if selected.Category == "GunSkin" then
-			local gun = A.Order[gunIndex]
+			local gun = selected.Look.Weapon or A.Order[gunIndex]
 			Models.gun(world, nil, A.calculate(gun, {}), {}, selected.Id)
 		elseif selected.Category == "KnifeSkin" or selected.Category == "KnifeStyle" then
 			local skin = selected.Category == "KnifeSkin" and selected.Id or profile.equipped.KnifeSkin
 			local style = selected.Category == "KnifeStyle" and selected.Id or profile.equipped.KnifeStyle
 			Models.knife(world, nil, CFrame.new(-0.52, 0, 0), skin, style)
 			Models.knife(world, nil, CFrame.new(0.52, 0, 0), skin, style)
+		elseif selected.Look.Inspect or selected.Category == "Charm" then
+			showcase = Instance.new("Model", world)
+			if selected.Category == "GunInspect" then
+				Models.gun(showcase, nil, A.calculate("Raptor", {}), {}, "sovereignRaptor")
+			elseif selected.Category == "KnifeInspect" then
+				Models.knife(showcase, nil, CFrame.new(-0.52, 0, 0), "sovereignBlade", "sovereignPair")
+				Models.knife(showcase, nil, CFrame.new(0.52, 0, 0), "sovereignBlade", "sovereignPair")
+			else
+				local charm = Instance.new("Part", showcase)
+				charm.Anchored = true
+				charm.Size = Vector3.new(0.75, 0.75, 0.24)
+				charm.Color = Color3.fromRGB(233, 194, 104)
+				charm.Material = Enum.Material.Metal
+				charm.CFrame = CFrame.Angles(0, 0, math.pi / 4)
+			end
+			showcase.WorldPivot = CFrame.identity
+		elseif selected.Look.Symbol then
+			emblem.Visible = true
+			emblem.Text = selected.Look.Symbol
+			emblem.TextColor3 = Color3.fromRGB(238, 201, 116)
 		else
 			dummy()
 			Effects.play(world, Vector3.zero, selected.Id, false)
@@ -92,7 +117,10 @@ return function(gui, remote, root, player, gunsmith)
 		local owned = Catalog.owns(profile.owned, selected.Id)
 		local equipped = profile.equipped[selected.Category] == selected.Id
 		local availability = selected.Free and "Free"
-			or tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+			or (
+				selected.ProposedPrice and tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+				or "Collection preview"
+			)
 		local ownership = equipped and "Equipped" or owned and "Owned" or "Unowned"
 		description.Text = selected.Name
 			.. "  •  "
@@ -215,6 +243,12 @@ return function(gui, remote, root, player, gunsmith)
 			return
 		end
 		angle += math.min(dt, 0.05) * 0.45
+		if showcase then
+			showcase:PivotTo(CFrame.Angles(math.sin(angle * 4) * 0.45, angle * 6, math.sin(angle * 3) * 0.34))
+		end
+		if emblem.Visible then
+			emblem.TextTransparency = 0.18 + 0.16 * math.sin(angle * 5)
+		end
 		camera.CFrame = CFrame.lookAt(Vector3.new(math.cos(angle) * 5.5, 2, math.sin(angle) * 5.5), Vector3.zero)
 	end)
 	return panel

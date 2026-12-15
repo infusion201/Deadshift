@@ -1,0 +1,107 @@
+local Ranked = require(script.Parent.Ranked)
+local Config = require(script.Parent.ReleaseConfig)
+local Season = require(script.Parent.Season)
+local Data = game:GetService("DataStoreService")
+local profiles = Data:GetDataStore("DeadshiftRankedProfiles_v1")
+local board
+local Competitive = {}
+function Competitive.season()
+	return Season.id(Config.SeasonStart, os.time())
+end
+function Competitive.active()
+	return Ranked.Enabled and Competitive.season() ~= nil
+end
+local function key(user, season)
+	return season .. ":" .. user
+end
+function Competitive.load(user, season)
+	local ok, value = pcall(function()
+		return profiles:GetAsync(key(user, season))
+	end)
+	if
+		not ok or (value ~= nil and (type(value) ~= "table" or value.season ~= season or type(value.mmr) ~= "number"))
+	then
+		return nil
+	end
+	return value or Ranked.profile(season)
+end
+function Competitive.reward(user)
+	if not Competitive.active() then
+		return nil
+	end
+	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
+	if not previous then
+		return nil
+	end
+	local profile = Competitive.load(user, previous)
+	if profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
+		return previous
+	end
+	return nil
+end
+function Competitive.record(id, assignment, winner)
+	local season = assignment.season
+	if not Competitive.active() or season ~= Competitive.season() or (winner ~= "Blue" and winner ~= "Red") then
+		return
+	end
+	local members, totals, counts = {}, { 0, 0 }, { 0, 0 }
+	for _, member in ipairs(assignment.roster) do
+		table.insert(members, member.user)
+		totals[member.side] += member.rating
+		counts[member.side] += 1
+	end
+	if counts[1] ~= 4 or counts[2] ~= 4 then
+		return
+	end
+	local winnerSide = winner == "Blue" and 1 or 2
+	local leaderboard = Data:GetOrderedDataStore("DeadshiftRP_" .. season)
+	for _, member in ipairs(assignment.roster) do
+		local opposite = 3 - member.side
+		local result = {
+			id = id,
+			queue = "TeamElimination",
+			season = season,
+			valid = true,
+			members = members,
+			score = member.side == winnerSide and 1 or 0,
+			opponent = totals[opposite] / counts[opposite],
+		}
+		for attempt = 1, 3 do
+			local ok, value = pcall(function()
+				return profiles:UpdateAsync(key(member.user, season), function(old)
+					return (Ranked.apply(old or Ranked.profile(season), result, member.user))
+				end)
+			end)
+			if ok then
+				if value and value.played >= Ranked.LeaderboardMinimum then
+					pcall(function()
+						leaderboard:SetAsync(tostring(member.user), value.rp)
+					end)
+				end
+				break
+			end
+			if attempt < 3 then
+				task.wait(attempt)
+			end
+		end
+	end
+end
+function Competitive.top()
+	if not Competitive.active() then
+		return {}
+	end
+	local season = Competitive.season()
+	local now = os.clock()
+	if board and board.season == season and now - board.time < 60 then
+		return board.rows
+	end
+	local ok, value = pcall(function()
+		return Data:GetOrderedDataStore("DeadshiftRP_" .. season):GetSortedAsync(false, 100):GetCurrentPage()
+	end)
+	if not ok then
+		return {}
+	end
+	board = { season = season, time = now, rows = value }
+	return value
+end
+return Competitive

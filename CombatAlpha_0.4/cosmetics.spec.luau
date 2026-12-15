@@ -11,7 +11,7 @@ local counts = {}
 for _, item in Cosmetics.Order do
 	counts[item.Category] = (counts[item.Category] or 0) + 1
 end
-assert(counts.GunSkin == 20 and counts.KnifeStyle == 10 and counts.Elimination == 16 and counts.Dash == 8)
+assert(counts.GunSkin == 26 and counts.KnifeStyle == 11 and counts.Elimination == 17 and counts.Dash == 9)
 assert(not Cosmetics.selection({}, "Elimination", "ko16"))
 assert(not Cosmetics.selection({ ko16 = true }, "GunSkin", "ko16"))
 assert(Cosmetics.selection({ ko16 = true }, "Elimination", "ko16") == "ko16")
@@ -83,3 +83,13 @@ assert(Dash.sweptDistance(8, 3) == 2.75)
 assert(Dash.sweptDistance(8, 0.05) == 0)
 assert(Dash.sweptDistance(8, nil) == 8)
 print("Passed party expiry, leadership, intact teams and dash sweep distances")
+
+local account = { owned = {} }
+assert(Receipts.grant(account, "receipt-1", { "sovereignWasp", "sovereignPair" }))
+assert(Receipts.grant(account, "receipt-1", { "sovereignFalcon" }))
+assert(account.owned.sovereignWasp and not account.owned.sovereignFalcon)
+assert(not Receipts.grant(account, "receipt-2", { "sovereignFalcon", "unknown" }))
+assert(not account.owned.sovereignFalcon and not account.receipts["receipt-2"])
+assert(Settings.clean({ fov = 85, reduced = true }).reduced)
+assert(not Settings.clean({ fov = 250, reduced = true }))
+print("Passed receipt replay protection, atomic entitlement validation and settings validation")
