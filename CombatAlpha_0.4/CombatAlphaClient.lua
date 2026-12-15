@@ -76,8 +76,7 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
-local models = require(root:WaitForChild("Models"))
-local viewmodel, viewKey
+local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
 	local button = Instance.new("TextButton")
 	button.Text = text
@@ -148,54 +147,6 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashRecharge")
 	end
 end)
-local function updateView(cam, visible)
-	local parts = {}
-	local gun = p:GetAttribute("Gun")
-	local weapon = p:GetAttribute("Weapon")
-	local skin = p:GetAttribute("Cosmetic_GunSkin")
-	local bladeSkin = p:GetAttribute("Cosmetic_KnifeSkin")
-	local bladeStyle = p:GetAttribute("Cosmetic_KnifeStyle")
-	local key = table.concat({ weapon or "", gun or "", skin or "", bladeSkin or "", bladeStyle or "" }, "|")
-	for _, slot in A.Slots do
-		parts[slot] = p:GetAttribute("Part_" .. slot)
-		key ..= "|" .. (parts[slot] or "")
-	end
-	if not visible or not cam or not gun or not weapon or p:GetAttribute("Stance") then
-		if viewmodel then
-			viewmodel:Destroy()
-			viewmodel = nil
-		end
-		return
-	end
-	if not viewmodel or viewmodel.Parent ~= cam or viewKey ~= key then
-		if viewmodel then
-			viewmodel:Destroy()
-		end
-		local stats = A.calculate(gun, parts)
-		if not stats then
-			return
-		end
-		viewmodel = Instance.new("Model")
-		viewmodel.Name = "DeadshiftView"
-		if weapon == "Knife" then
-			models.knife(viewmodel, nil, CFrame.new(-0.46, 0, 0), bladeSkin, bladeStyle)
-			models.knife(viewmodel, nil, CFrame.new(0.46, 0, 0), bladeSkin, bladeStyle)
-		else
-			models.gun(viewmodel, nil, stats, parts, skin)
-		end
-		viewmodel.WorldPivot = CFrame.identity
-		viewmodel.Parent = cam
-		viewKey = key
-	end
-	local aiming = p:GetAttribute("Aiming")
-	local lowered = p:GetAttribute("Sprint") or p:GetAttribute("Action") == "Reload"
-	local position = aiming and Vector3.new(0, -0.67, -1.55) or Vector3.new(0.68, lowered and -1.25 or -0.77, -1.65)
-	if weapon == "Knife" then
-		position = Vector3.new(0, -0.83, -1.3)
-	end
-	local frame = cam.CFrame * CFrame.new(position) * CFrame.Angles(lowered and -0.28 or 0, 0, 0)
-	viewmodel:PivotTo(frame)
-end
 local hitUntil = 0
 local cameraToggle = Instance.new("TextButton")
 cameraToggle.Size = UDim2.fromOffset(125, 30)
@@ -716,7 +667,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	if cam and not reducedMotion then
 		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
 	end
-	updateView(cam, firstPerson)
+	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion)
 	local decay = math.exp(-dt * 19)
 	recoilPitch *= decay
 	recoilYaw *= decay
@@ -851,4 +802,6 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
 	end
 end)
-require(root:WaitForChild("Animations"))(Players, Run)
+require(root:WaitForChild("Animations"))(Players, Run, function()
+	return reducedMotion
+end)

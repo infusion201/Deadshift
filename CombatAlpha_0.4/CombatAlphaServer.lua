@@ -328,6 +328,13 @@ local function stop(p, s, now)
 	p:SetAttribute("Aiming", false)
 	p:SetAttribute("Sprint", false)
 end
+-- Cosmetic telemetry only. Gameplay timers and validated state stay independent.
+local function pose(p, id, startup, duration)
+	p:SetAttribute("PoseStartup", startup)
+	p:SetAttribute("PoseDuration", duration)
+	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
+	p:SetAttribute("Pose", id)
+end
 local function reset(p)
 	local s = state(p)
 	s.eliminated = false
@@ -344,6 +351,9 @@ local function reset(p)
 	s.anchor = nil
 	s.pending = nil
 	s.wallStart = nil
+	s.visualWall = 0
+	p:SetAttribute("WallSide", 0)
+	p:SetAttribute("Pose", "")
 	s.wallNormal = nil
 	s.jumped = false
 	s.lastBlock = 0
@@ -1336,6 +1346,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.strike and now < s.strike.feintUntil and cooldown(s, "Feint", 1.2) then
 			s.strike = nil
 			s.recoveryUntil = now + 0.22
+			pose(p, "Feint", 0.075, 0.22)
 			p:SetAttribute("Action", "")
 			p:SetAttribute("AttackDirection", "")
 		end
@@ -1350,6 +1361,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			r.AssemblyLinearVelocity = s.slide.direction * speed + Vector3.yAxis * math.min(h.JumpPower, 50)
 			h:ChangeState(Enum.HumanoidStateType.Jumping)
 			s.carryUntil = now + Movement.CarryTime
+			pose(p, "SlideJump", 0.09, 0.34)
 			s.carrySpeed = speed
 			s.slide = nil
 			p:SetAttribute("Sliding", false)
@@ -1389,6 +1401,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		stop(p, s, now)
 		local token = {}
 		s.pending = token
+		pose(p, kind, duration * 0.47, duration)
 		p:SetAttribute("Action", kind)
 		task.delay(duration, function()
 			if s.pending ~= token or p.Character ~= c then
@@ -1455,6 +1468,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if r:CanSetNetworkOwnership() then
 			r:SetNetworkOwner(nil)
 		end
+		p:SetAttribute("DashStart", workspace:GetServerTimeNow())
 		p:SetAttribute("DashStatus", "DASHING")
 		local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
 		remote:FireAllClients("CosmeticFX", r.Position, selected.Dash)
@@ -1464,6 +1478,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "WallJump" and s.wallNormal and now - s.lastWall < 0.16 and not s.jumped then
 		s.jumped = true
 		s.wallUntil = 0
+		pose(p, "WallJump", 0.08, 0.32)
 		r.AssemblyLinearVelocity = s.wallNormal * 26 + Vector3.yAxis * 32
 		return
 	end
@@ -1516,8 +1531,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			return
 		end
 		stop(p, s, now)
+		pose(p, id, m.Startup, m.Startup + m.Window + m.Recovery)
 		p:SetAttribute("Action", id)
-		p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 		s.lastMove = id
 		s.moveAt = now
 		beginStrike(p, s, c, m.Side, m.Startup, true, function()
@@ -1563,6 +1578,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		stop(p, s, now)
 		p:SetAttribute(b .. "Until", workspace:GetServerTimeNow() + math.max(0, (s.cd[s.power .. b] or 0) - now))
+		pose(p, s.power .. b, ability.Startup, ability.Startup + 0.22)
 		beginStrike(p, s, c, ability.Guard, ability.Startup, false, function()
 			s.recoveryUntil = os.clock() + 0.22
 			powerRuntime.cast(p, b, dir, ability)
@@ -1666,6 +1682,7 @@ Run.Heartbeat:Connect(function(dt)
 				end
 			end
 		end
+		local wallSide = 0
 		if
 			active
 			and h
@@ -1685,11 +1702,16 @@ Run.Heartbeat:Connect(function(dt)
 				local tangent = forward - hit.Normal * forward:Dot(hit.Normal)
 				s.wallStart = s.wallStart or now
 				if not s.jumped and now - s.wallStart < 1.25 and tangent.Magnitude > 0.1 then
+					wallSide = hit.Normal:Dot(r.CFrame.RightVector) < 0 and 1 or -1
 					s.wallNormal = hit.Normal
 					s.lastWall = now
 					r.AssemblyLinearVelocity = tangent.Unit * (30 - gear.Weight * 0.7) + Vector3.new(0, 2, 0)
 				end
 			end
+		end
+		if s.visualWall ~= wallSide then
+			s.visualWall = wallSide
+			p:SetAttribute("WallSide", wallSide)
 		end
 	end
 end)

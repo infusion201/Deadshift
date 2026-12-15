@@ -19,3 +19,7 @@ Based on b961a98. Added cosmetic presets and ownership checks, procedural finish
 # Beta finalization
 
 Based on 4c24458. Added opt-in MemoryStore queues, reserved match admission and return, ranked seasons and leaderboard projection, replay-safe cosmetic receipts, saved FOV and motion settings, teammate spectating, Sovereign collection previews and an asset-gated audio renderer. Published services, ranked and purchases default to disabled.
+
+# Visual overhaul
+
+Based on d37c06e. Added the Blender asset library and inspection reel, GLB exports, Studio import helper, local arm rig, avatar and gear animation, R15 bake script and geometry and pose tests. Existing Part models remain available as fallbacks. See CombatAlpha_0.4/art/README.md for the separate mesh import step.

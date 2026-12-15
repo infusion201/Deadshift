@@ -1,6 +1,6 @@
 # DEADSHIFT • Studio playtest candidate
 
-This beta development build starts from b961a98. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
+This visual development build continues PR #6 at d37c06e. See [Blender assets and Studio import](art/README.md) for the model pack, renders and editable animation workflow. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
 
 ## Studio installation
 
@@ -54,14 +54,14 @@ The tests check the installer against its template and sources, compile every Lu
 
 - [ ] Install twice. Check one copy of each managed object and preservation of unrelated objects. Check Output on server and clients.
 - [ ] Verify hand alignment on R6 and R15, startup poses, touch placement, HUD and crosshair alignment at phone and desktop sizes.
-- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Time Q at 1.99 and 2 seconds. Test wall exits, air control and collision under latency.
+- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Check Q release and the 0.49/0.50 second fully equipped gun boundary. Test wall exits, air control and collision under latency.
 - [ ] Compare all six defaults and presets. Measure ADS and sprint release, taps versus held fire, swap locks, recoil, falloff and finite reloads. Change builds in Training and verify competitive lockout.
 - [ ] Test all three roster sizes. Check death, disconnects, ties, score updates, five wins and next-match opt-in. Check cooldown continuity through replacement characters.
 - [ ] Verify Training target respawn, damage feedback, movement, guard warnings and accuracy reset on loadout change.
 
 ## Assets and next work
 
-[Animations.lua](Animations.lua) uses procedural joint poses. To replace a pose, publish an experience-authorized animation for the target rig and enter its numeric ID in the clips table under a Moves.List key or Equip, Reload or Inspect. Rebuild and reinstall. Verify priority, timing and cancellation on each rig. Final clips, sound design, detailed meshes and effects remain outstanding.
+The installer includes the first-person rig, procedural avatar poses and original Part fallbacks. **Import the GLB pack separately** for the detailed meshes. [Follow the art guide](art/README.md) to load complete sets, preview the inspection reel and bake R15 sequences. The game uses no invented asset IDs. Final rig review and licensed sound remain pending.
 
 All eight styles have prototype Z/X/V implementations and manual stance modifiers. Press P to select a power, then lock it before opening Gunsmith. Teams reserve one instance of each style. Preparation timeouts retain the assigned unique defaults. Training permits switching between actions. Cooldowns remain keyed to each power.
 

@@ -1,4 +1,13 @@
 local Models = {}
+local MeshLibrary = require(script.Parent.MeshLibrary)
+
+local function grip(hand)
+	if not hand then
+		return CFrame.identity
+	end
+	local r6 = string.find(hand.Name, " Arm")
+	return CFrame.new(0, r6 and -hand.Size.Y * 0.39 or 0, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+end
 local Catalog = require(script.Parent.Cosmetics)
 local cyan = Color3.fromRGB(54, 216, 243)
 local dark = Color3.fromRGB(46, 54, 70)
@@ -24,17 +33,28 @@ local function piece(parent, hand, name, size, offset, color)
 	part.Parent = parent
 end
 function Models.gun(parent, hand, g, parts, skin)
+	local frame = grip(hand)
 	local length = 1.2 + g.Weight * 0.16
 	local function box(name, w, h, l, y, z, color)
-		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
+		piece(parent, hand, name, Vector3.new(w, h, l), frame * CFrame.new(0, y, z), color)
 	end
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
-	local classes =
-		{ Wasp = "SMG", Raptor = "AR", Breach = "Shotgun", Atlas = "LMG", Longshot = "Sniper", Falcon = "DMR" }
-	if finish.Look.Weapon and classes[finish.Look.Weapon] ~= g.Class then
+	if finish.Look.Weapon and MeshLibrary.id(g.Class) ~= finish.Look.Weapon then
 		finish = Catalog.Items[Catalog.Defaults.GunSkin]
 	end
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	local anchors = MeshLibrary.gun(
+		parent,
+		hand,
+		frame,
+		g,
+		parts,
+		color,
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+	)
+	if anchors then
+		return anchors
+	end
 	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
 	if finish.Look.Stripe then
 		for i = 1, 3 do
@@ -54,16 +74,47 @@ function Models.gun(parent, hand, g, parts, skin)
 	if parts.Underbarrel then
 		box(parts.Underbarrel, 0.2, 0.4, 0.2, 0, nose + 0.2, dark)
 	end
-	box("Cell", g.Class == "LMG" and 0.52 or 0.26, 0.32 + math.sqrt(g.Magazine) * 0.065, 0.32, -0.08, -0.48, steel)
+	box("Magazine", g.Class == "LMG" and 0.52 or 0.26, 0.32 + math.sqrt(g.Magazine) * 0.065, 0.32, -0.08, -0.48, steel)
 	if parts.Optic then
-		box(parts.Optic, 0.24, 0.24, 0.24 + g.Zoom * 0.09, 0.68, -0.25, steel)
-		box("Lens", 0.19, 0.18, 0.03, 0.68, -0.12 + g.Zoom * 0.045, cyan)
+		box(parts.Optic, 0.24, 0.085, 0.24 + g.Zoom * 0.09, 0.61, -0.25, steel)
+		for _, sign in { -1, 1 } do
+			piece(
+				parent,
+				hand,
+				"Rim",
+				Vector3.new(0.034, 0.252, 0.15),
+				frame * CFrame.new(sign * 0.118, 0.728, -0.25),
+				steel
+			)
+		end
+		box("Lens", 0.19, 0.025, 0.03, 0.85, -0.25, cyan)
 	end
+	return {
+		Left = Vector3.new(0, parts.Underbarrel and 0.04 or 0.17, nose + 0.2),
+		Right = Vector3.zero,
+		Sight = parts.Optic and 0.75 or 0.62,
+		Magazine = Vector3.new(0, -0.18, -0.48),
+	}
 end
-function Models.knife(parent, hand, frame, skin, style)
+function Models.knife(parent, hand, frame, skin, style, side)
+	side = side or ((hand and hand.Name:find("Left") or frame.X < 0) and "L" or "R")
+	frame = grip(hand) * frame
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.KnifeSkin]
-	local shape = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look.Shape
+	local look = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look
+	local shape = look.Shape
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	local pivot = MeshLibrary.knife(
+		parent,
+		hand,
+		frame,
+		look,
+		side,
+		color,
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+	)
+	if pivot then
+		return pivot
+	end
 	piece(parent, hand, "Grip", Vector3.new(0.2, 0.2, 0.8), frame, dark)
 	local widths = { 0.25, 0.17, 0.32, 0.26, 0.31, 0.13, 0.35, 0.26, 0.28, 0.33 }
 	local lengths = { 1.12, 0.98, 0.61, 1.12, 0.77, 1.25, 1.07, 0.77, 1.24, 1.03 }
@@ -91,7 +142,7 @@ function Models.knife(parent, hand, frame, skin, style)
 			piece(
 				parent,
 				hand,
-				"Split grip",
+				side == 1 and "Hinge" or "Split grip",
 				Vector3.new(0.11, 0.15, 0.68),
 				frame * CFrame.new(side * 0.13, 0, 0.03),
 				steel
@@ -120,6 +171,42 @@ function Models.knife(parent, hand, frame, skin, style)
 			gold
 		)
 	end
+	return Vector3.new(0, 0, -0.34)
+end
+-- Articulate each rigid cluster with a single cosmetic motor. All decorative
+-- pieces stay massless and outside collision and combat queries.
+local function articulate(model, hand, prefix, shape)
+	local roots = {}
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		local weld = part:FindFirstChildOfClass("WeldConstraint")
+		if not weld or weld.Part0 ~= hand then
+			continue
+		end
+		local key = (part.Name == "Hinge" or part.Name == "Magazine") and part.Name or "Main"
+		if roots[key] then
+			weld.Part0 = roots[key]
+		else
+			weld:Destroy()
+			roots[key] = part
+		end
+	end
+	local origin = hand.CFrame * grip(hand)
+	for key, part in roots do
+		local motor = Instance.new("Motor6D")
+		motor.Name = prefix .. key
+		local base = key == "Main" and hand or roots.Main
+		motor.C0 = base.CFrame:ToObjectSpace(origin)
+		motor.C1 = part.CFrame:ToObjectSpace(origin)
+		motor.Part0 = base
+		motor.Part1 = part
+		motor.Parent = model
+	end
+	if shape then
+		model:SetAttribute("Shape", shape)
+	end
 end
 function Models.equip(character, weapon, g, parts, cosmetics)
 	cosmetics = cosmetics or Catalog.Defaults
@@ -138,9 +225,13 @@ function Models.equip(character, weapon, g, parts, cosmetics)
 			continue
 		end
 		if weapon == "Knife" then
-			Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
+			local pivot = Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
+			model:SetAttribute("Pivot", pivot)
+			local style = Catalog.Items[cosmetics.KnifeStyle] or Catalog.Items[Catalog.Defaults.KnifeStyle]
+			articulate(model, hand, side, style.Look.Shape)
 		elseif weapon == "Gun" and side == "Right" then
 			Models.gun(model, hand, g, parts, cosmetics.GunSkin)
+			articulate(model, hand, side, nil)
 		end
 	end
 	model.Parent = character
