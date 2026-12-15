@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "test": "python3 build.py --check && node test.mjs",
-    "lint": "stylua --syntax Luau --check Dash.lua Lobby.lua MatchRules.lua Movement.lua Gunsmith.lua Moves.lua Models.lua CombatAlphaClient.lua Config.lua Ranked.lua PowerRuntime.lua Profiles.lua PowerMenu.lua Powers.lua Animations.lua RankedStore.lua CombatAlphaServer.lua Arsenal.lua"
+    "lint": "stylua --syntax Luau --check Cosmetics.lua CosmeticStore.lua CosmeticEffects.lua CosmeticMenu.lua EliminationEffects.lua Parties.lua PartyMenu.lua Dash.lua Lobby.lua MatchRules.lua Movement.lua Gunsmith.lua Moves.lua Models.lua CombatAlphaClient.lua Config.lua Ranked.lua PowerRuntime.lua Profiles.lua PowerMenu.lua Powers.lua Animations.lua RankedStore.lua CombatAlphaServer.lua Arsenal.lua"
   },
   "devDependencies": {
     "luau-web": "1.5.1",

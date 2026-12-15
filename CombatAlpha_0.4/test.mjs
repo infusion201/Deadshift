@@ -9,11 +9,14 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
 }
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
-const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules'].map(name =>
+const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties'].map(name =>
     'local '+(name==='Arsenal'?'A':name)+'=(function()\n'+files[name+'.lua']+'\nend)()').join('\n')
 await state.loadstring(modules+'\n'+readFileSync('spec.luau','utf8').replace('-- SERVER',logic),'simulation',true)()
 await state.loadstring(modules+'\n'+readFileSync('ranked.spec.luau','utf8'),'ranked',true)()
 const profileCode = files['Profiles.lua'].replace('local A = require(script.Parent.Arsenal)', '').replace('return Profiles', 'return Profiles')
 const wrapper = 'local Profiles=(function()\n'+profileCode+'\nend)()'
 await state.loadstring(modules+'\n'+readFileSync('persistence.spec.luau','utf8').replace('-- PROFILES',wrapper),'persistence',true)()
+const cosmeticsStore = files['CosmeticStore.lua'].replace('local Catalog = require(script.Parent.Cosmetics)', 'local Catalog = Cosmetics')
+const cosmeticSpec = readFileSync('cosmetics.spec.luau','utf8').replace('-- STORE','local Store=(function()\n'+cosmeticsStore+'\nend)()')
+await state.loadstring(modules+'\n'+cosmeticSpec,'cosmetics',true)()
 state.destroy()

@@ -1,6 +1,6 @@
 # DEADSHIFT • Studio playtest candidate
 
-This release builds on e81cb81. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
+This beta development build starts from b961a98. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
 
 ## Studio installation
 
@@ -67,7 +67,7 @@ All eight styles have prototype Z/X/V implementations and manual stance modifier
 
 Preset slots use DataStore UpdateAsync with a versioned schema and bounded retries. The menu reports storage status. Enable Studio API services only in a separate published test experience to verify persistence. A failed load prevents saving. Session builds still work while storage is unavailable. Preset display names use the restricted ASCII alphabet.
 
-Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. The lobby runs one local match or Training session at a time. Reserved-server matchmaking, parties, reconnection, leaderboards and seasons remain outstanding.
+Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. The lobby runs one local match or Training session at a time. Reserved-server matchmaking, cross-server parties, reconnection, leaderboards and seasons remain outstanding.
 
 The new power runtime compiles, but its world physics and collision paths require Studio testing. CLI simulations exercise the server input gates with a substituted power dispatcher. They do not validate every ability in a Roblox world. Distinct stance timing and force modifiers reuse the manual moves and procedural poses. Full per-style animation sets, professional assets, a selection avatar preview and ranked UI remain pending.
 
@@ -85,4 +85,4 @@ Studio checklist for this update
 - Verify lobby safe-zone behavior, queue toggles, player return, respawn and objective interactions with multiple clients. Ranked continues in development mode.
 
 
-See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV and reduced motion are session settings. The locker currently opens weapon presets. The shop pillar displays Coming soon.
+See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV and reduced motion are session settings. The Locker opens cosmetic equipment and Gunsmith. The Shop previews the catalog with purchases disabled. See [Cosmetics](COSMETICS.md), [Studio tests](STUDIO_TESTS.md) and [asset manifest](ASSETS.md).

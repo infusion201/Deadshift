@@ -13,10 +13,25 @@
 | Power and weapon selection | Partially implemented | Server reserves powers and validates loadouts. Avatar previews and safe respawn loadout window are pending |
 | Training | Partially implemented | Drill modes and counters exist. Guided interactive tutorial and spectating are pending |
 | Ranked rating rules | Implemented and automatically tested | Calculation, placement, overtime and replay checks. Live RP disabled |
-| Ranked online flow and interface | Not implemented | Verified match records, reserved servers, parties, penalties, reconnection, leaderboards, seasons and results UI |
+| Ranked online flow and interface | Not implemented | Verified match records, reserved servers, cross-server parties, penalties, reconnection, leaderboards, seasons and results UI |
 | Locker and shop | Partially implemented | Locker opens Gunsmith. Cosmetic catalog, preview, ownership, profiles and checkout remain pending |
 | Real purchases | Blocked by external configuration | Legitimate IDs, receipt retry and ownership validation, secure data tests |
 | Animation and sound | Blocked by missing assets | Procedural poses are present. Supply experience-owned R6 and R15 clips for equip, dash, melee, guard, reload and power moves. See Animations.lua and README. Supply licensed gunfire, impact, reload, round and UI audio |
 | Published verification | Blocked by external configuration | Separate test experience, Studio API access, device and latency tests, storage budgets and telemetry |
 
 Automated verification uses Luau compilation, StyLua, deterministic installer generation, server simulation and mock storage. Native Studio, network replication and published services require separate runs. The release candidate is for playtesting. Ranked progression and purchases stay disabled.
+
+
+| Beta systems | Status | Evidence or remaining work |
+|---|---|---|
+| Cosmetic ownership validation | Implemented and automatically tested | Defaults, invalid category, stale ownership, failure and schema checks |
+| Cosmetic appearance and effects | Implemented but requires Studio testing | 20 gun finishes, 10 blade finishes, 10 paired silhouettes, 16 elimination and 8 dash effects |
+| Cosmetic DataStore | Implemented but requires published-server testing | Test concurrent writes, failure, rejoin and shutdown |
+| Local parties | Implemented and automatically tested | Invite expiry, leader transfer, membership and intact team selection. UI and transport need Studio checks |
+| Sovereign and matching bundles | Partially implemented | Concept previews. Final variants, animated banners, inspect and charm still missing |
+| Cross-server queue and reconnect | Not implemented | Deployment configuration, leases, match reservations and failure handling remain pending |
+| Professional animation and sound | Blocked by missing assets | See ASSETS.md |
+
+## Stack integration
+
+This draft targets the release-candidate branch at b961a98, the head of PR #4. When ready, merge PR #4 to main, then retarget the beta draft to main and verify its displayed diff and installer checks before merging. If PR #4 is squash merged, replay only beta-specific changes onto the resulting main and run the checks again to avoid showing already integrated changes. Keep production ranked and purchasing flags off during consolidation.

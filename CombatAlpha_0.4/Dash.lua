@@ -23,6 +23,13 @@ function Dash.distance(elapsed)
 	return Dash.TapDistance + (Dash.MaxDistance - Dash.TapDistance) * math.clamp(elapsed / Dash.MaxHold, 0, 1)
 end
 
+function Dash.sweptDistance(requested, obstacle)
+	if obstacle == nil then
+		return requested
+	end
+	return math.clamp(obstacle - 0.25, 0, requested)
+end
+
 function Dash.holster(state, now)
 	local qualified = state.gunSince ~= nil and now - state.gunSince >= Dash.GunHold
 	state.gunSince = nil
