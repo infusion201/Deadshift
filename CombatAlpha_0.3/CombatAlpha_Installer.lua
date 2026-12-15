@@ -1,0 +1,2198 @@
+-- Run once in Roblox Studio Command Bar (Edit mode, not Play mode).
+local RS=game:GetService("ReplicatedStorage")
+local SS=game:GetService("ServerStorage")
+local SSS=game:GetService("ServerScriptService")
+local SPS=game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+assert(not game:GetService("RunService"):IsRunning(), "Run the Deadshift installer in Studio Edit mode.")
+local slots = {
+    {RS, "CombatAlpha"}, {SS, "CombatAlphaMaps"}, {SSS, "CombatAlphaServer"},
+    {SPS, "CombatAlphaClient"}, {workspace, "CombatAlphaPreview"},
+}
+for _, slot in slots do
+    local existing = slot[1]:FindFirstChild(slot[2])
+    assert(not existing or existing:GetAttribute("DeadshiftManaged") == true,
+        "Deadshift installation stopped at existing object: " .. slot[1]:GetFullName() .. "." .. slot[2])
+end
+assert(not workspace:FindFirstChild("ActiveCombatArena"),
+    "Deadshift installation stopped because ActiveCombatArena is already present.")
+local root=Instance.new("Folder");root.Name="CombatAlpha"
+local re=Instance.new("RemoteEvent");re.Name="Action";re.Parent=root
+local maps=Instance.new("Folder");maps.Name="CombatAlphaMaps"
+local palette={floor=Color3.fromRGB(68,72,76),wall=Color3.fromRGB(89,95,99),cover=Color3.fromRGB(46,51,56),trim=Color3.fromRGB(122,123,111),blue=Color3.fromRGB(65,107,140),red=Color3.fromRGB(143,76,69)}
+local function part(parent,name,size,cf,color,mat)
+    local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Color=color;p.Material=mat or Enum.Material.Concrete;p.Anchored=true;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth;p.Parent=parent;return p
+end
+local function map(name,w,l,medium)
+    local m=Instance.new("Model");m.Name=name;m.Parent=maps
+    local function add(n,s,x,y,z,c,mat) return part(m,n,s,CFrame.new(x,y,z),c,mat) end
+    add("Floor",Vector3.new(w,2,l),0,-1,0,palette.floor)
+    for _,side in ipairs({-1,1}) do
+        local wall=add("WallRunLane",Vector3.new(2,18,l-8),side*(w/2-1),9,0,palette.wall);wall:SetAttribute("WallRunnable",true)
+        add("EndWall",Vector3.new(w,18,2),0,9,side*(l/2-1),palette.wall)
+        add("SideTrim",Vector3.new(1,0.15,l-10),side*(w/2-3),.08,0,palette.trim,Enum.Material.Metal)
+        add("SpawnStripe",Vector3.new(w-10,.12,4),0,.07,side*(l/2-8),side==1 and palette.blue or palette.red,Enum.Material.Metal)
+        for _,side2 in ipairs({-1,1}) do
+            add("Cover",Vector3.new(medium and 17 or 9,7,medium and 10 or 7),side2*w*.25,3.5,side*l*.23,palette.cover,Enum.Material.Metal)
+        end
+    end
+    add("CenterDeck",Vector3.new(medium and 30 or 15,3,medium and 22 or 12),0,1.5,0,palette.wall,Enum.Material.Metal)
+    for _,side in ipairs({-1,1}) do
+        for i=1,3 do add("Stair",Vector3.new(12, i,3),0,i/2,side*((medium and 11 or 6)+(4-i)*3-1.5),palette.wall,Enum.Material.Metal) end
+    end
+    if medium then
+        for _,x in ipairs({-32,32}) do
+            local wall=add("InteriorRunWall",Vector3.new(2,11,25),x,5.5,0,palette.wall);wall:SetAttribute("WallRunnable",true)
+            add("Cover",Vector3.new(11,5,9),x,2.5,25,palette.cover,Enum.Material.Metal)
+            add("Cover",Vector3.new(11,5,9),x,2.5,-25,palette.cover,Enum.Material.Metal)
+        end
+    end
+    local sp=Instance.new("Folder");sp.Name="Spawns";sp.Parent=m
+    for _,entry in ipairs({{"Blue",1},{"Red",-1}}) do
+        for i=1,4 do
+            local x=(i-2.5)*(medium and 12 or 6);if not medium and i==1 then x=0 end;local z=entry[2]*(l/2-8)
+            local marker=part(sp,entry[1]..i,Vector3.new(3,.1,3),CFrame.lookAt(Vector3.new(x,.1,z),Vector3.new(x,.1,0)),entry[1]=="Blue" and palette.blue or palette.red)
+            marker.Transparency=1;marker.CanCollide=false;marker.CanQuery=false
+        end
+    end
+    return m
+end
+local duel=map("Warehouse",80,66,false);local medium=map("Industrial District",180,140,true)
+local preview=Instance.new("Folder");preview.Name="CombatAlphaPreview"
+local a=medium:Clone();a.Parent=preview;local b=duel:Clone();b.Parent=preview;b:PivotTo(b:GetPivot()+Vector3.new(155,0,0))
+local moduleAnimations = Instance.new("ModuleScript")
+moduleAnimations.Name = "Animations"
+moduleAnimations.Source = [====[
+-- Optional experience-owned clip IDs keyed by Moves.List name, Equip or Reload.
+local clips = {}
+local moves = require(script.Parent.Moves)
+local kicks = { Kick = true, Roundhouse = true, Spin = true, Backflip = true }
+return function(players, run)
+	local function watch(player)
+		local track
+		local function refresh()
+			if track then
+				track:Stop(0.08)
+				track = nil
+			end
+			local id = clips[player:GetAttribute("Action")]
+			local character = player.Character
+			local animator = character and character:FindFirstChildWhichIsA("Animator", true)
+			if animator and id then
+				local clip = Instance.new("Animation")
+				clip.AnimationId = "rbxassetid://" .. id
+				track = animator:LoadAnimation(clip)
+				track.Priority = Enum.AnimationPriority.Action
+				track:Play(0.05)
+			end
+		end
+		player:GetAttributeChangedSignal("Action"):Connect(refresh)
+	end
+	for _, player in players:GetPlayers() do
+		watch(player)
+	end
+	players.PlayerAdded:Connect(watch)
+	run.PreSimulation:Connect(function()
+		for _, player in players:GetPlayers() do
+			local c = player.Character
+			local torso = c and (c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso"))
+			if not torso then
+				continue
+			end
+			local action = player:GetAttribute("Action") or ""
+			if clips[action] then
+				continue
+			end
+			local move = moves.List[action]
+			local age = workspace:GetServerTimeNow() - (player:GetAttribute("MotionStart") or 0)
+			local swing = move and math.sin(math.clamp(age / move.Startup, 0, 1) * math.pi * 0.75) or 0
+			if kicks[action] then
+				local thigh = c:FindFirstChild("RightUpperLeg")
+				local hip = thigh and thigh:FindFirstChild("RightHip") or torso:FindFirstChild("Right Hip")
+				if hip then
+					local arc = action == "Roundhouse" and 0.85 or action == "Spin" and 1.25 or 0
+					hip.Transform = thigh and CFrame.Angles(1.6 * swing, arc * swing, 0)
+						or CFrame.Angles(0, 0, 1.6 * swing)
+				end
+			end
+			local guard = player:GetAttribute("Guard") or ""
+			local side = player:GetAttribute("AttackDirection") or ""
+			for _, arm in { "Right", "Left" } do
+				local limb = c:FindFirstChild(arm .. "UpperArm")
+				local joint = limb and limb:FindFirstChild(arm .. "Shoulder")
+					or torso:FindFirstChild(arm .. " Shoulder")
+				if not joint then
+					continue
+				end
+				local angle = player:GetAttribute("Weapon") == "Gun" and 68 or 20
+				if player:GetAttribute("Aiming") then
+					angle = 86
+				end
+				if player:GetAttribute("Sprint") then
+					angle = 10
+				end
+				if action == "Inspect" then
+					angle = 90 + math.sin(os.clock() * 6) * 20
+				end
+				if action == "Reload" or action == "Equip" then
+					angle = 38
+				end
+				if guard ~= "" then
+					angle = guard == "High" and 125 or guard == "Low" and 45 or arm == guard and 105 or 63
+				end
+				if side ~= "" then
+					angle = side == arm and 115 or side == "High" and 140 or 52
+				end
+				if move and not kicks[action] and (side == arm or side == "High" or side == "Low") then
+					angle = angle - 35 + 50 * swing
+				end
+				if workspace:GetServerTimeNow() - (player:GetAttribute("DashTime") or 0) < 0.18 then
+					angle = -38
+				end
+				local sign = arm == "Left" and -1 or 1
+				joint.Transform = limb and CFrame.Angles(math.rad(angle), 0, sign * 0.12)
+					or CFrame.Angles(0, 0, sign * math.rad(angle))
+			end
+		end
+	end)
+end
+]====]
+moduleAnimations.Parent = root
+local moduleArsenal = Instance.new("ModuleScript")
+moduleArsenal.Name = "Arsenal"
+moduleArsenal.Source = [====[
+-- Timings are seconds. Spread and camera kick are in degrees.
+local A = { Limit = 5, Order = { "Wasp", "Raptor", "Breach", "Atlas", "Longshot", "Falcon" } }
+A.Knife = { Run = 22, Sprint = 30, Equip = 0.14, Holster = 0.1, Weight = 0 }
+A.Guns = {
+	Wasp = {
+		Class = "SMG",
+		Damage = 12,
+		Magazine = 32,
+		RPM = 900,
+		ADS = 0.18,
+		Ready = 0.14,
+		Reload = 1.7,
+		Run = 20,
+		Sprint = 27,
+		Strafe = 13,
+		Weight = 1,
+		Range = 46,
+		Hip = 2,
+		Aim = 0.45,
+		Vertical = 0.6,
+		Horizontal = 0.42,
+		Auto = true,
+	},
+	Raptor = {
+		Class = "AR",
+		Damage = 18,
+		Magazine = 30,
+		RPM = 480,
+		ADS = 0.25,
+		Ready = 0.20,
+		Reload = 1.9,
+		Run = 18,
+		Sprint = 24,
+		Strafe = 10,
+		Weight = 3,
+		Range = 90,
+		Hip = 2.5,
+		Aim = 0.22,
+		Vertical = 0.9,
+		Horizontal = 0.34,
+		Auto = true,
+	},
+	Breach = {
+		Class = "Shotgun",
+		Damage = 8,
+		Pellets = 8,
+		Magazine = 5,
+		RPM = 75,
+		ADS = 0.22,
+		Ready = 0.18,
+		Reload = 2.2,
+		Run = 18,
+		Sprint = 25,
+		Strafe = 11,
+		Weight = 2,
+		Range = 18,
+		Hip = 5,
+		Aim = 3.5,
+		Vertical = 3,
+		Horizontal = 0.8,
+	},
+	Atlas = {
+		Class = "LMG",
+		Damage = 20,
+		Magazine = 75,
+		RPM = 420,
+		ADS = 0.42,
+		Ready = 0.35,
+		Reload = 4.2,
+		Run = 15,
+		Sprint = 20,
+		Strafe = 7,
+		Weight = 6,
+		Range = 105,
+		Hip = 3,
+		Aim = 0.32,
+		Vertical = 1,
+		Horizontal = 0.5,
+		Auto = true,
+	},
+	Longshot = {
+		Class = "Sniper",
+		Damage = 75,
+		Magazine = 5,
+		RPM = 48,
+		ADS = 0.45,
+		Ready = 0.38,
+		Reload = 3,
+		Run = 15.5,
+		Sprint = 21,
+		Strafe = 7.5,
+		Weight = 5,
+		Range = 200,
+		Hip = 6,
+		Aim = 0.02,
+		Vertical = 4,
+		Horizontal = 0.7,
+	},
+	Falcon = {
+		Class = "DMR",
+		Damage = 35,
+		Magazine = 15,
+		RPM = 240,
+		ADS = 0.32,
+		Ready = 0.26,
+		Reload = 2.3,
+		Run = 16.5,
+		Sprint = 22,
+		Strafe = 9,
+		Weight = 4,
+		Range = 135,
+		Hip = 3,
+		Aim = 0.1,
+		Vertical = 1.6,
+		Horizontal = 0.35,
+	},
+}
+A.Slots = { "Optic", "Muzzle", "Barrel", "Underbarrel", "Magazine", "Grip", "Stock", "Module" }
+A.Parts = {}
+local function add(slot, id, mods, allowed, zoom)
+	A.Parts[id] = { Slot = slot, Mods = mods, Allowed = allowed, Zoom = zoom }
+end
+local precision = { Longshot = true, Falcon = true }
+local compact = { Wasp = true, Raptor = true, Breach = true }
+for i, id in ipairs({ "Mini", "Reflex", "Holo", "2x", "3x", "4x", "6x", "8x" }) do
+	add("Optic", id, { ADS = i * 2, Weight = i }, i >= 7 and precision or nil, ({ 1.1, 1.2, 1.35, 2, 3, 4, 6, 8 })[i])
+end
+add("Muzzle", "Compensator", { Vertical = -15, ADS = 5, Weight = 2 })
+add("Muzzle", "Brake", { Horizontal = -18, Ready = 5 })
+add("Muzzle", "Light tip", { Ready = -5, Vertical = 8 })
+add("Barrel", "Short", { ADS = -8, Ready = -8, Sprint = 3, Range = -15, Vertical = 8, Horizontal = 8 }, compact)
+add("Barrel", "Long", { Range = 20, ADS = 10, Sprint = -5, Weight = 8 })
+add("Barrel", "Heavy", { Vertical = -12, Horizontal = -12, Aim = -8, Sprint = -6, ADS = 10, Weight = 10 })
+add("Barrel", "Light", { Sprint = 5, Equip = -7, Vertical = 10, Horizontal = 10, Aim = 8 })
+add("Underbarrel", "Vertical", { Vertical = -18, ADS = 8 })
+add("Underbarrel", "Angled", { Horizontal = -15, Strafe = -5 })
+add("Underbarrel", "Handguard", { ADS = -6, Equip = -4, Vertical = 10 })
+add("Underbarrel", "Tactical", { Aim = -10, Recovery = -10, Ready = 7 })
+add("Magazine", "Extended", { Magazine = 35, Reload = 15, Sprint = -3, ADS = 5, Weight = 6 })
+add("Magazine", "Fast", { Reload = -20, Magazine = -15 })
+add("Magazine", "Slim", { Run = 3, Equip = -6, Magazine = -20, Weight = -5 })
+add("Grip", "Quickdraw", { ADS = -15, Vertical = 10, Horizontal = 10 })
+add("Grip", "Sprint", { Ready = -15, Equip = -4, Aim = 10 })
+add("Grip", "Stability", { Vertical = -12, Horizontal = -12, ADS = 8 })
+add("Grip", "Precision", { Recovery = -15, Aim = -8, Ready = 8 })
+add("Stock", "Light stock", { Sprint = 5, Strafe = 8, Vertical = 12, Horizontal = 12, Aim = 6 })
+add("Stock", "Heavy stock", { Vertical = -15, Horizontal = -15, Aim = -8, Sprint = -5, Strafe = -10, Weight = 8 })
+add("Stock", "Mobile", { Strafe = 10, Horizontal = 10 })
+add("Stock", "Collapsed", { Sprint = 8, Ready = -10, Vertical = 18, Horizontal = 18 }, compact)
+add("Module", "Focus", { Hip = -20, Weight = 4 })
+add("Module", "Align", { Aim = -12, ADS = -4, Strafe = -6 })
+A.Examples = {
+	Wasp = { "Mini", "Short", "Sprint", "Light stock", "Fast" },
+	Raptor = { "Reflex", "Compensator", "Heavy", "Vertical", "Heavy stock" },
+	Breach = { "Short", "Sprint", "Light stock", "Fast" },
+	Atlas = { "Holo", "Compensator", "Heavy", "Extended", "Stability" },
+	Longshot = { "6x", "Long", "Stability", "Heavy stock", "Fast" },
+	Falcon = { "2x", "Light", "Quickdraw", "Light stock", "Brake" },
+}
+A.Min = { ADS = -35, Ready = -35, Vertical = -40, Horizontal = -40, Reload = -25 }
+A.Max = { Sprint = 12, Range = 30 }
+function A.calculate(id, parts)
+	local base = A.Guns[id]
+	if not base or type(parts) ~= "table" then
+		return
+	end
+	local g = table.clone(base)
+	g.Zoom = 1
+	g.Equip = base.Equip or 0.12 + 0.05 * g.Weight
+	g.Holster = base.Holster or 0.07 + 0.025 * g.Weight
+	g.Recovery = base.Recovery or 0.24
+	g.Reserve = base.Reserve or g.Magazine * 4
+	local sums = {}
+	local count = 0
+	for slot, key in pairs(parts) do
+		local item = A.Parts[key]
+		count += 1
+		if count > A.Limit or not item or item.Slot ~= slot or (item.Allowed and not item.Allowed[id]) then
+			return
+		end
+		g.Zoom = item.Zoom or g.Zoom
+		for stat, value in pairs(item.Mods) do
+			sums[stat] = (sums[stat] or 0) + value
+		end
+	end
+	for stat, value in pairs(sums) do
+		g[stat] *= 1 + math.clamp(value, A.Min[stat] or -50, A.Max[stat] or 80) / 100
+	end
+	g.Magazine = math.round(g.Magazine)
+	g.Sprint = math.min(29.5, g.Sprint)
+	g.Empty = g.Reload * (base.EmptyFactor or 1.16)
+	g.Count = count
+	return g
+end
+function A.speed(g, sprint, aim)
+	if aim then
+		return g.Strafe
+	end
+	return sprint and g.Sprint or g.Run
+end
+function A.hit(g, distance, part)
+	local falloff = math.clamp((distance - g.Range) / g.Range, 0, 1)
+	local multiplier = part == "Head" and (g.Head or 1.25)
+		or (string.find(part, "Torso") or part == "HumanoidRootPart") and 1
+		or (g.Limb or 0.85)
+	return g.Damage * multiplier * (1 - falloff * (g.Falloff or (g.Pellets and 0.9 or 0.65)))
+end
+return A
+]====]
+moduleArsenal.Parent = root
+local client = Instance.new("LocalScript")
+client.Name = "CombatAlphaClient"
+client.Source = [====[
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
+local Run = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local p = Players.LocalPlayer
+local root = RS:WaitForChild("CombatAlpha")
+local remote = root:WaitForChild("Action")
+local gui = Instance.new("ScreenGui")
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Name = "CombatAlphaHUD"
+gui.ResetOnSpawn = false
+gui.Parent = p:WaitForChild("PlayerGui")
+local config = require(root:WaitForChild("Config"))
+local A = require(root:WaitForChild("Arsenal"))
+local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+local function label(name, size, pos, text)
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.Size = size
+	l.Position = pos
+	l.BackgroundColor3 = Color3.fromRGB(22, 25, 33)
+	l.BackgroundTransparency = 0.2
+	l.TextColor3 = Color3.fromRGB(240, 242, 247)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 16
+	l.Text = text
+	l.Parent = gui
+	return l
+end
+local status = label("Status", UDim2.new(0.6, 0, 0, 38), UDim2.new(0.2, 0, 0, 15), "Waiting")
+local info = label("Info", UDim2.new(0.8, 0, 0, 32), UDim2.new(0.1, 0, 1, -40), "Vector")
+local notice = label("Notice", UDim2.new(0.4, 0, 0, 30), UDim2.new(0.3, 0, 0.7, 0), "")
+notice.Visible = false
+local dot = label("Crosshair", UDim2.fromOffset(6, 6), UDim2.new(0.5, -3, 0.5, -3), "")
+dot.BackgroundColor3 = Color3.new(1, 1, 1)
+dot.BackgroundTransparency = 0
+gui.IgnoreGuiInset = true
+local guard = false
+local firing = false
+local jumping = false
+local lastWall = 0
+local function aim()
+	local cam = workspace.CurrentCamera
+	local c = p.Character
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if not cam or not r then
+		return Vector3.new(0, 0, -1)
+	end
+	local ray = cam:ViewportPointToRay(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { c }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 250, rp)
+	local dest = hit and hit.Position or ray.Origin + ray.Direction * 250
+	local dir = dest - (r.Position + Vector3.new(0, 1.5, 0))
+	return dir.Magnitude > 0.01 and dir.Unit or ray.Direction
+end
+local function send(action, a, b)
+	remote:FireServer(action, a, b)
+end
+local function melee()
+	return p:GetAttribute("Stance") or p:GetAttribute("Weapon") == "Knife"
+end
+local function attack(right, axis)
+	if guard or page.Visible then
+		return
+	end
+	if melee() then
+		if not axis then
+			for _, key in { "W", "S", "A", "D" } do
+				if UIS:IsKeyDown(Enum.KeyCode[key]) then
+					axis = key
+					break
+				end
+			end
+		end
+		send("Melee", aim(), { axis = axis, secondary = right })
+	elseif not right then
+		send("Shoot", aim())
+	end
+end
+local touchIndex = 0
+local function bind(name, keys, fn, touch)
+	if #keys > 0 then
+		CAS:BindAction(name, function(_, phase)
+			if page.Visible or UIS:GetFocusedTextBox() or not root:GetAttribute("RoundActive") then
+				return Enum.ContextActionResult.Pass
+			end
+			fn(phase)
+			return Enum.ContextActionResult.Sink
+		end, false, table.unpack(keys))
+	end
+	if not touch or not UIS.TouchEnabled then
+		return
+	end
+	local button = Instance.new("TextButton")
+	button.Text = name
+	button.TextScaled = true
+	button.BackgroundColor3 = Color3.fromRGB(32, 44, 56)
+	button.TextColor3 = Color3.new(1, 1, 1)
+
+	button.Size = UDim2.fromScale(0.081, 0.08)
+	button.Position = UDim2.fromScale(0.47 + 0.086 * (touchIndex % 6), 0.60 - 0.09 * math.floor(touchIndex / 6))
+	touchIndex += 1
+	button.Parent = gui
+	local function visibility()
+		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true
+	end
+	visibility()
+	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
+	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		fn(Enum.UserInputState.Begin)
+		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if
+				input.UserInputState == Enum.UserInputState.End
+				or input.UserInputState == Enum.UserInputState.Cancel
+			then
+				fn(Enum.UserInputState.End)
+			end
+		end)
+	end)
+end
+local function once(fn)
+	return function(phase)
+		if phase == Enum.UserInputState.Begin then
+			fn()
+		end
+	end
+end
+local nextFire = 0
+local function fire()
+	local g = A.Guns[p:GetAttribute("Gun")]
+	if not g or melee() or guard or page.Visible then
+		firing = false
+		return
+	end
+	attack(false)
+	nextFire = os.clock() + 60 / g.RPM
+	firing = g.Auto == true
+end
+bind("Attack", { Enum.UserInputType.MouseButton1 }, function(phase)
+	if phase ~= Enum.UserInputState.Begin then
+		firing = false
+		return
+	end
+	if melee() then
+		attack(false)
+		return
+	end
+	if p:GetAttribute("Sprint") then
+		send("Sprint", false)
+	end
+	firing = true
+	nextFire = os.clock() + math.max(0, (p:GetAttribute("FireAt") or 0) - workspace:GetServerTimeNow())
+	if p:GetAttribute("Sprint") then
+		nextFire = os.clock() + (p:GetAttribute("Ready") or 0.4) + 0.02
+	elseif nextFire <= os.clock() then
+		fire()
+	end
+end, true)
+bind("Kick/ADS", { Enum.UserInputType.MouseButton2 }, function(phase)
+	local down = phase == Enum.UserInputState.Begin
+	if down and melee() then
+		attack(true)
+	else
+		send("ADS", down)
+	end
+end, true)
+bind(
+	"Inspect",
+	{ Enum.KeyCode.G },
+	once(function()
+		send("Inspect")
+	end),
+	false
+)
+bind("Sprint", { Enum.KeyCode.LeftShift }, function(phase)
+	send("Sprint", phase == Enum.UserInputState.Begin)
+end, true)
+bind(
+	"Dash",
+	{ Enum.KeyCode.Q },
+	once(function()
+		local c = p.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local d = h and h.MoveDirection or Vector3.zero
+		send("Dash", d.Magnitude > 0.1 and d or aim())
+	end),
+	true,
+	UDim2.new(1, -85, 1, -225)
+)
+bind(
+	"Stance",
+	{ Enum.KeyCode.C },
+	once(function()
+		send("Stance")
+	end),
+	true,
+	UDim2.new(1, -160, 1, -225)
+)
+bind(
+	"Gun",
+	{ Enum.KeyCode.One },
+	once(function()
+		send("Equip", "Gun")
+	end),
+	true,
+	UDim2.new(1, -235, 1, -150)
+)
+bind(
+	"Knife",
+	{ Enum.KeyCode.Two },
+	once(function()
+		send("Equip", "Knife")
+	end),
+	true,
+	UDim2.new(1, -235, 1, -225)
+)
+bind(
+	"Reload",
+	{ Enum.KeyCode.R },
+	once(function()
+		send("Reload")
+	end),
+	true,
+	UDim2.new(1, -85, 1, -300)
+)
+for i, k in ipairs({ "Z", "X", "V" }) do
+	bind(
+		k,
+		{ Enum.KeyCode[k] },
+		once(function()
+			send("Power", aim(), k)
+		end),
+		true,
+		UDim2.new(1, -85 - (i - 1) * 75, 1, -375)
+	)
+end
+
+bind(
+	"Feint",
+	{ Enum.KeyCode[config.FeintKey] },
+	once(function()
+		send("Feint")
+	end),
+	true,
+	UDim2.new(1, -160, 1, -300)
+)
+local power = Instance.new("TextButton")
+power.Name = "PowerSelect"
+power.Size = UDim2.fromOffset(110, 34)
+power.Position = UDim2.fromOffset(12, 62)
+power.BackgroundColor3 = Color3.fromRGB(22, 25, 33)
+power.TextColor3 = Color3.fromRGB(240, 242, 247)
+power.Text = "Select Vector"
+power.Parent = gui
+power.Activated:Connect(function()
+	send("PowerSelect", "Vector")
+end)
+local keys = { W = "High", A = "Left", S = "Low", D = "Right" }
+local function heldDirection()
+	for _, key in { "A", "S", "D", "W" } do
+		if UIS:IsKeyDown(Enum.KeyCode[key]) then
+			return keys[key]
+		end
+	end
+	return "High"
+end
+local function clearGuard()
+	guard = false
+	send("Guard", "None")
+end
+bind("Guard", { Enum.KeyCode.F }, function(s)
+	if s == Enum.UserInputState.Begin then
+		guard = true
+		send("Guard", heldDirection())
+	elseif s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
+		clearGuard()
+	end
+end, false)
+for k, d in pairs(keys) do
+	CAS:BindActionAtPriority("Guard" .. k, function(_, s)
+		if not guard then
+			return Enum.ContextActionResult.Pass
+		end
+		if s == Enum.UserInputState.Begin then
+			send("Guard", d)
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, 3000, Enum.KeyCode[k])
+end
+if UIS.TouchEnabled then
+	for _, axis in { "W", "S", "A", "D" } do
+		bind(
+			axis .. " hit",
+			{},
+			once(function()
+				if melee() then
+					attack(false, axis)
+				end
+			end),
+			true
+		)
+	end
+	bind(
+		"W kick",
+		{},
+		once(function()
+			if melee() then
+				attack(true, "W")
+			end
+		end),
+		true
+	)
+	bind(
+		"S kick",
+		{},
+		once(function()
+			if melee() then
+				attack(true, "S")
+			end
+		end),
+		true
+	)
+	for i, d in ipairs({ "Left", "High", "Low", "Right" }) do
+		bind("Block " .. d, {}, function(s)
+			if s == Enum.UserInputState.Begin then
+				guard = true
+				send("Guard", d)
+			elseif s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
+				clearGuard()
+			end
+		end, true, UDim2.new(0.12, (i - 1) * 58, 1, -105))
+	end
+end
+UIS.InputBegan:Connect(function(input, gp)
+	if not gp and input.KeyCode == Enum.KeyCode.Space then
+		jumping = true
+	end
+end)
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Space then
+		jumping = false
+		send("WallJump", aim())
+	end
+end)
+page:GetPropertyChangedSignal("Visible"):Connect(function()
+	firing = false
+	if page.Visible then
+		clearGuard()
+		send("ADS", false)
+		send("Sprint", false)
+	end
+end)
+root:GetAttributeChangedSignal("RoundActive"):Connect(function()
+	firing = false
+	guard = false
+	jumping = false
+end)
+local rematch = Instance.new("TextButton")
+rematch.Size = UDim2.fromOffset(180, 42)
+rematch.Position = UDim2.new(0.5, -90, 0.5, -21)
+rematch.Text = "JOIN NEXT MATCH"
+rematch.BackgroundColor3 = Color3.fromRGB(62, 220, 202)
+rematch.Parent = gui
+rematch.Activated:Connect(function()
+	send("Rematch")
+end)
+local vitals = label("Vitals", UDim2.fromOffset(210, 28), UDim2.new(0, 12, 1, -76), "")
+vitals.TextScaled = true
+local drill = Instance.new("TextButton")
+drill.Size = UDim2.fromOffset(170, 34)
+drill.Position = UDim2.fromOffset(12, 148)
+drill.BackgroundColor3 = Color3.fromRGB(35, 48, 60)
+drill.TextColor3 = Color3.new(1, 1, 1)
+drill.Parent = gui
+drill.Activated:Connect(function()
+	send("Drill")
+end)
+bind(
+	"Drill",
+	{ Enum.KeyCode.T },
+	once(function()
+		send("Drill")
+	end),
+	false
+)
+local function update()
+	drill.Visible = config.Mode == "Training" and not page.Visible
+	drill.Text =
+		string.format("[T] %s   •   Hits %d%%", p:GetAttribute("Drill") or "Stand", p:GetAttribute("Accuracy") or 0)
+	local character = p.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	vitals.Visible = humanoid ~= nil and not page.Visible
+	if humanoid then
+		vitals.Text =
+			string.format("VECTOR   •   %d HP   •   %.1f studs/s", math.ceil(humanoid.Health), humanoid.WalkSpeed)
+	end
+	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not page.Visible
+	power.Visible = not page.Visible and root:GetAttribute("RoundActive") ~= true
+	power.Text = p:GetAttribute("Power") == "Vector" and "Vector selected" or "Select Vector"
+
+	status.Text = string.format(
+		"%s   |   BLUE %s : %s RED",
+		root:GetAttribute("Status") or "Waiting",
+		root:GetAttribute("BlueScore") or 0,
+		root:GetAttribute("RedScore") or 0
+	)
+	local dash = math.max(0, 2 - (workspace:GetServerTimeNow() - (p:GetAttribute("DashTime") or 0)))
+	local function cd(key)
+		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
+	end
+	info.TextScaled = true
+	info.Text = string.format(
+		"%s   %s   %d / %d   |   Q %.1f   |   %s Guard %d   |   Z %d   X %d   C Stance   V %d",
+		p:GetAttribute("Stance") and "Hands" or melee() and "Knives" or p:GetAttribute("Gun") or "",
+		p:GetAttribute("Action") or "",
+		p:GetAttribute("Ammo") or 0,
+		p:GetAttribute("Reserve") or 0,
+		dash,
+		p:GetAttribute("Guard") or "",
+		p:GetAttribute("GuardStamina") or 100,
+		cd("Z"),
+		cd("X"),
+		cd("V")
+	)
+end
+local zoom = 0
+Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function()
+	if UIS.MouseEnabled then
+		local lock = root:GetAttribute("RoundActive") and not page.Visible and not UIS:GetFocusedTextBox()
+		UIS.MouseBehavior = lock and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+		UIS.MouseIconEnabled = not lock
+		local c = p.Character
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if h then
+			h.AutoRotate = not lock
+		end
+		if lock and r and h and h.Health > 0 then
+			local forward = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			if forward.Magnitude > 0.01 then
+				r.CFrame = CFrame.lookAt(r.Position, r.Position + forward)
+			end
+		end
+	end
+end)
+Run.RenderStepped:Connect(function(dt)
+	update()
+	local now = os.clock()
+	if firing and now >= nextFire then
+		fire()
+	end
+	local cam = workspace.CurrentCamera
+	local target = p:GetAttribute("Aiming") and 1 or 0
+	local step = dt / (p:GetAttribute("ADS") or 0.25)
+	zoom += math.clamp(target - zoom, -step, step)
+	if cam then
+		cam.FieldOfView = 70 + (55 / (p:GetAttribute("Zoom") or 1) - 70) * zoom
+	end
+	local c = p.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	if h then
+		h.CameraOffset = Vector3.new(1.5, 0.45, 0)
+	end
+	if (jumping or (UIS.TouchEnabled and h and h.Jump)) and now - lastWall > 0.15 then
+		lastWall = now
+		send("Wall", aim())
+	end
+end)
+local function fx(pos, color, size)
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.one * size
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.35
+	part.CanCollide = false
+	part.CanQuery = false
+	part.Anchored = true
+	part.Position = pos
+	part.Parent = workspace
+	Debris:AddItem(part, 0.18)
+end
+remote.OnClientEvent:Connect(function(kind, a, b)
+	if kind == "Kick" then
+		local cam = workspace.CurrentCamera
+		cam.CFrame *= CFrame.Angles(math.rad(a), math.rad((math.random() - 0.5) * 2 * b), 0)
+	elseif kind == "Impact" then
+		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
+	elseif kind == "Notice" then
+		notice.Text = a
+		notice.Visible = true
+		task.delay(0.65, function()
+			notice.Visible = false
+		end)
+	elseif kind == "PowerFX" then
+		fx(a, Color3.fromRGB(65, 165, 255), 5)
+	elseif kind == "Shot" then
+		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
+	end
+end)
+require(root:WaitForChild("Animations"))(Players, Run)
+]====]
+local server = Instance.new("Script")
+server.Name = "CombatAlphaServer"
+server.Source = [====[
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local SS = game:GetService("ServerStorage")
+local Teams = game:GetService("Teams")
+local Run = game:GetService("RunService")
+local root = RS:WaitForChild("CombatAlpha")
+local Config = require(root.Config)
+local remote = root.Action
+local A = require(root.Arsenal)
+local Moves = require(root.Moves)
+local Models = require(root.Models)
+local mode = assert(Config.Modes[Config.Mode], "Invalid combat mode")
+local maps = SS:WaitForChild("CombatAlphaMaps")
+local preview = workspace:FindFirstChild("CombatAlphaPreview")
+if preview and preview:GetAttribute("DeadshiftManaged") then
+	preview:Destroy()
+end
+local old = workspace:FindFirstChild("ActiveCombatArena")
+if old and old:GetAttribute("DeadshiftManaged") then
+	old:Destroy()
+end
+local arena = maps[mode.Map]:Clone()
+arena:SetAttribute("DeadshiftManaged", true)
+arena.Name = "ActiveCombatArena"
+arena.Parent = workspace
+local function team(name, color)
+	local t = Teams:FindFirstChild(name) or Instance.new("Team")
+	t.Name = name
+	t.TeamColor = BrickColor.new(color)
+	t.AutoAssignable = false
+	t.Parent = Teams
+	return t
+end
+local blue = team("Blue", "Bright blue")
+local red = team("Red", "Bright red")
+Players.CharacterAutoLoads = false
+local states = {}
+local participants = {}
+local active = false
+local matchRunning = false
+local scores = { Blue = 0, Red = 0 }
+local trainingDummy
+local function status(msg)
+	root:SetAttribute("RoundActive", active)
+	root:SetAttribute("Status", msg)
+	root:SetAttribute("BlueScore", scores.Blue)
+	root:SetAttribute("RedScore", scores.Red)
+end
+local function state(p)
+	if not states[p] then
+		states[p] = { gun = "Raptor", parts = {}, builds = {}, cd = {}, stats = A.calculate("Raptor", {}) }
+	end
+	return states[p]
+end
+local function body(p)
+	local c = p:IsA("Model") and p or p.Character
+	if not c then
+		return
+	end
+	local h = c:FindFirstChildOfClass("Humanoid")
+	local r = c:FindFirstChild("HumanoidRootPart")
+	if h and r and h.Health > 0 then
+		return h, r, c
+	end
+	return nil
+end
+local function ready(p)
+	return active and participants[p] and body(p) ~= nil
+end
+local function cooldown(s, key, seconds)
+	local n = os.clock()
+	if (s.cd[key] or 0) > n then
+		return false
+	end
+	s.cd[key] = n + seconds
+	return true
+end
+local function vector(v)
+	return typeof(v) == "Vector3"
+		and v.Magnitude > 0.001
+		and v.Magnitude < 100000
+		and v.X == v.X
+		and v.Y == v.Y
+		and v.Z == v.Z
+end
+local function params(c)
+	local r = RaycastParams.new()
+	r.FilterType = Enum.RaycastFilterType.Exclude
+	r.FilterDescendantsInstances = { c }
+	return r
+end
+local function target(p, dir, range)
+	local h, r, c = body(p)
+	if not h then
+		return
+	end
+	local hit = workspace:Raycast(r.Position + Vector3.new(0, 1.5, 0), dir.Unit * range, params(c))
+	if not hit then
+		return
+	end
+	local model = hit.Instance:FindFirstAncestorOfClass("Model")
+	local victim = model and Players:GetPlayerFromCharacter(model)
+	if model and model == trainingDummy then
+		return model, hit
+	end
+	if victim and victim.Team ~= p.Team and participants[victim] then
+		return victim, hit
+	end
+	return nil
+end
+local function setGuard(p, s, direction)
+	s.guard = direction
+	s.guardTime = os.clock()
+	p:SetAttribute("Guard", direction or "")
+end
+
+local function guardMeter(p, s, value)
+	s.guardMeter = math.clamp(value, 0, 100)
+	p:SetAttribute("GuardStamina", math.floor(s.guardMeter))
+end
+
+local function damage(p, v, amount, direction, impulse)
+	local vh, vr = body(v)
+	local _, ar = body(p)
+	if not vh or not ar then
+		return
+	end
+	local attackerState = state(p)
+	local time = os.clock()
+	if direction and amount > 0 then
+		if attackerState.lastVictim ~= v or time - attackerState.lastHit > 1.2 then
+			attackerState.chain = 0
+		end
+		amount *= Moves.scale(attackerState.chain)
+	end
+	local function landed()
+		if direction and amount > 0 then
+			attackerState.lastVictim = v
+			attackerState.lastHit = time
+			attackerState.chain += 1
+		end
+		if mode.Training and p ~= trainingDummy then
+			remote:FireClient(p, "Notice", string.format("%.1f damage", amount))
+		end
+	end
+	if v == trainingDummy then
+		landed()
+		if amount > 0 then
+			vh:TakeDamage(amount)
+		end
+		if impulse and vh.Health > 0 then
+			vr.AssemblyLinearVelocity = impulse
+		end
+		return
+	end
+	local vs = state(v)
+	local now = os.clock()
+	local toAttacker = ar.Position - vr.Position
+	local reduction = Moves.block(vs.guard, direction, vr.CFrame.LookVector:Dot(toAttacker.Unit), now - vs.guardTime)
+	if reduction < 1 then
+		local perfect = reduction == 0
+		vs.lastBlock = now
+		guardMeter(v, vs, vs.guardMeter - (perfect and 8 or 14 + amount))
+		if perfect then
+			state(p).recoveryUntil = now + 0.45
+		end
+		if not perfect then
+			vh:TakeDamage(amount * reduction)
+		end
+		if vs.guardMeter == 0 then
+			setGuard(v, vs, nil)
+			vs.brokenUntil = now + 0.8
+			-- Restore enough stamina after the break to defend again.
+			remote:FireClient(v, "Notice", "GUARD BROKEN")
+		elseif perfect then
+			remote:FireClient(v, "Notice", "PERFECT BLOCK")
+		else
+			remote:FireClient(v, "Notice", "BLOCKED")
+		end
+		return
+	end
+	landed()
+	if amount > 0 then
+		vh:TakeDamage(amount)
+	end
+	if impulse and vh.Health > 0 and now > vs.ccUntil then
+		vs.ccUntil = now + 0.65
+		vs.impulseUntil = now + 0.35
+		if vr:CanSetNetworkOwnership() then
+			vr:SetNetworkOwner(nil)
+		end
+		vr.AssemblyLinearVelocity = impulse
+	end
+end
+
+local function beginStrike(p, s, character, direction, startup, feintable, resolve)
+	local strike = { feintUntil = feintable and os.clock() + startup * 0.55 or 0 }
+	s.strike = strike
+	p:SetAttribute("AttackDirection", direction)
+	task.delay(startup, function()
+		if s.strike ~= strike then
+			return
+		end
+		s.strike = nil
+		if p.Character ~= character or not ready(p) then
+			return
+		end
+		p:SetAttribute("AttackDirection", "")
+		resolve()
+	end)
+end
+
+local function publish(p, s)
+	p:SetAttribute("Ammo", s.ammo)
+	p:SetAttribute("Reserve", s.reserve)
+	p:SetAttribute("Gun", s.gun)
+	p:SetAttribute("Zoom", s.stats.Zoom)
+	p:SetAttribute("Ready", s.stats.Ready)
+	p:SetAttribute("ADS", s.stats.ADS)
+	p:SetAttribute("Weapon", s.weapon)
+	p:SetAttribute("Stance", s.stance)
+	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts)
+end
+local function stop(p, s, now)
+	if s.sprint then
+		s.readyAt = now + s.stats.Ready
+		p:SetAttribute("FireAt", workspace:GetServerTimeNow() + s.stats.Ready)
+	end
+	s.sprint = false
+	s.aim = nil
+	p:SetAttribute("Aiming", false)
+	p:SetAttribute("Sprint", false)
+end
+local function reset(p)
+	local s = state(p)
+	s.weapon = "Knife"
+	s.stance = false
+	s.ammo = s.stats.Magazine
+	s.reserve = s.stats.Reserve
+	s.guard = nil
+	s.guardTime = 0
+	s.strike = nil
+	s.lastVictim = nil
+	s.bloom = 0
+	s.anchor = nil
+	s.pending = nil
+	s.wallStart = nil
+	s.wallNormal = nil
+	s.jumped = false
+	s.lastBlock = 0
+	s.ccUntil = 0
+	s.wallUntil = 0
+	s.dashUntil = 0
+	s.brokenUntil = 0
+	s.recoveryUntil = 0
+	s.impulseUntil = 0
+	stop(p, s, os.clock())
+	s.readyAt = 0
+	guardMeter(p, s, 100)
+	p:SetAttribute("Guard", "")
+	p:SetAttribute("AttackDirection", "")
+	p:SetAttribute("Action", "")
+	p:SetAttribute("Power", "Vector")
+end
+local function spawn(p, side, i)
+	reset(p)
+	p.Team = side
+	p.Neutral = false
+	local ok, err = pcall(function()
+		p:LoadCharacterAsync()
+	end)
+	if not ok then
+		warn("Deadshift could not spawn " .. p.Name .. ": " .. tostring(err))
+		return
+	end
+	local c = p.Character
+	if not c then
+		return
+	end
+	local h = c:WaitForChild("Humanoid", 5)
+	local marker = arena.Spawns:FindFirstChild(side.Name .. i)
+	if c and marker then
+		c:PivotTo(marker.CFrame * CFrame.new(0, 3, 0))
+	end
+	publish(p, state(p))
+	if h then
+		local shield = c:FindFirstChildOfClass("ForceField")
+		if shield then
+			shield:Destroy()
+		end
+		h.WalkSpeed = 0
+		h.MaxHealth = 100
+		h.Health = 100
+	end
+end
+local function alive(t)
+	local n = 0
+	for p in pairs(participants) do
+		if p.Parent and p.Team == t and body(p) then
+			n += 1
+		end
+	end
+	return n
+end
+local function roster()
+	local a = {}
+	for _, player in Players:GetPlayers() do
+		if not player:GetAttribute("AwaitRematch") then
+			table.insert(a, player)
+		end
+	end
+	table.sort(a, function(x, y)
+		return x.UserId < y.UserId
+	end)
+	return a
+end
+local function rosterPresent(required)
+	local count = 0
+	for p in pairs(participants) do
+		if p.Parent == Players then
+			count += 1
+		end
+	end
+	return count == required
+end
+
+local function runMatch()
+	if matchRunning then
+		return
+	end
+	matchRunning = true
+	scores = { Blue = 0, Red = 0 }
+	participants = {}
+	local a = roster()
+	local n = mode.PerTeam
+	for i = 1, n * 2 do
+		local p = a[i]
+		if p then
+			participants[p] = true
+			p.Team = i <= n and blue or red
+		end
+	end
+	for _, p in ipairs(a) do
+		if not participants[p] then
+			p.Neutral = true
+		end
+	end
+	while scores.Blue < mode.Wins and scores.Red < mode.Wins do
+		if not rosterPresent(n * 2) then
+			break
+		end
+		active = false
+		local bi, ri = 0, 0
+		for _, p in ipairs(a) do
+			if p.Parent and participants[p] then
+				if p.Team == blue then
+					bi += 1
+					spawn(p, blue, bi)
+				else
+					ri += 1
+					spawn(p, red, ri)
+				end
+			end
+		end
+		for i = 12, 1, -1 do
+			status("Round starts in " .. i)
+			task.wait(1)
+		end
+		if not rosterPresent(n * 2) then
+			break
+		end
+		active = true
+		local deadline = os.clock() + mode.RoundSeconds
+		while alive(blue) > 0 and alive(red) > 0 and os.clock() < deadline do
+			status("FIGHT  |  " .. math.max(0, math.ceil(deadline - os.clock())) .. "s")
+			task.wait(0.25)
+		end
+		active = false
+		if not rosterPresent(n * 2) then
+			break
+		end
+		local b, r = alive(blue), alive(red)
+		if b > r then
+			scores.Blue += 1
+			status("Blue wins round")
+		elseif r > b then
+			scores.Red += 1
+			status("Red wins round")
+		else
+			status("Draw — replay round")
+		end
+		task.wait(3)
+	end
+	status(
+		scores.Blue >= mode.Wins and "BLUE WINS MATCH" or scores.Red >= mode.Wins and "RED WINS MATCH" or "Match ended"
+	)
+	active = false
+	for player in participants do
+		player:SetAttribute("AwaitRematch", true)
+		if player.Character then
+			player.Character:Destroy()
+		end
+	end
+	participants = {}
+	task.wait(5)
+	matchRunning = false
+end
+remote.OnServerEvent:Connect(function(p, action, a, b)
+	local s = state(p)
+	if typeof(action) ~= "string" then
+		return
+	end
+	local time = os.clock()
+	if time - (s.inputWindow or 0) >= 1 then
+		s.inputWindow = time
+		s.inputCount = 0
+	end
+	s.inputCount = (s.inputCount or 0) + 1
+	if s.inputCount > 45 then
+		return
+	end
+	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
+		s.drill = ((s.drill or 0) + 1) % 3
+		p:SetAttribute("Drill", ({ "Stand", "Move", "Guard" })[s.drill + 1])
+		return
+	end
+	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
+		p:SetAttribute("AwaitRematch", false)
+		return
+	end
+	if action == "PowerSelect" and not active and a == "Vector" then
+		p:SetAttribute("Power", a)
+		return
+	end
+	if action == "Build" and (not active or mode.Training) then
+		if type(a) ~= "string" or type(b) ~= "table" or not cooldown(s, "Build", 0.25) then
+			return
+		end
+		local g = A.calculate(a, b.parts)
+		if not g or type(b.slot) ~= "number" or b.slot % 1 ~= 0 or b.slot < 1 or b.slot > 5 then
+			return
+		end
+		if type(b.name) ~= "string" or #b.name > 24 or not b.name:match("^[%w _%-]+$") then
+			return
+		end
+		if active and (s.pending or s.strike or s.guard or not ready(p)) then
+			return
+		end
+		s.builds[a] = s.builds[a] or {}
+		local build = { parts = b.parts, name = b.name, slot = b.slot }
+		s.builds[a][b.slot] = build
+		s.gun, s.parts, s.stats = a, b.parts, g
+		s.shots, s.hits = 0, 0
+		p:SetAttribute("Accuracy", 0)
+		s.ammo, s.reserve = g.Magazine, g.Reserve
+		s.weapon, s.stance = "Knife", false
+		stop(p, s, time)
+		publish(p, s)
+		remote:FireClient(p, "Saved", a, build)
+		return
+	end
+	if not ready(p) then
+		return
+	end
+	local h, r, c = body(p)
+	local now = os.clock()
+	local g = s.stats
+	if action == "Guard" and a == "None" then
+		setGuard(p, s, nil)
+		return
+	end
+	if action == "ADS" and a == false then
+		s.aim = nil
+		p:SetAttribute("Aiming", false)
+		return
+	end
+	if action == "Sprint" and a == false then
+		if s.sprint then
+			stop(p, s, now)
+		end
+		return
+	end
+	if s.pending then
+		return
+	end
+	if action == "Guard" then
+		if s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
+			return
+		end
+		if a == "Left" or a == "Right" or a == "High" or a == "Low" then
+			if s.guard ~= a then
+				local canPerfect = cooldown(s, "GuardSwitch", 0.25)
+				stop(p, s, now)
+				setGuard(p, s, a)
+				if not canPerfect then
+					s.guardTime = now - 1
+				end
+			end
+		end
+		return
+	end
+	if action == "Feint" then
+		if s.strike and now < s.strike.feintUntil and cooldown(s, "Feint", 1.2) then
+			s.strike = nil
+			s.recoveryUntil = now + 0.22
+			p:SetAttribute("Action", "")
+			p:SetAttribute("AttackDirection", "")
+		end
+		return
+	end
+	if s.guard or s.strike or now < math.max(s.recoveryUntil, s.brokenUntil, s.dashUntil) then
+		return
+	end
+	if action == "Sprint" and a == true then
+		if not s.aim then
+			s.sprint = true
+			p:SetAttribute("Sprint", true)
+		end
+		return
+	end
+	if action == "ADS" and a == true and s.weapon == "Gun" and not s.stance then
+		stop(p, s, now)
+		s.aim = now + g.ADS
+		p:SetAttribute("Aiming", true)
+		return
+	end
+	local function transition(kind, duration, finish)
+		stop(p, s, now)
+		local token = {}
+		s.pending = token
+		p:SetAttribute("Action", kind)
+		task.delay(duration, function()
+			if s.pending ~= token or p.Character ~= c then
+				return
+			end
+			s.pending = nil
+			p:SetAttribute("Action", "")
+			if ready(p) then
+				finish()
+				publish(p, s)
+			end
+		end)
+	end
+	if action == "Equip" or action == "Stance" then
+		local stance = action == "Stance" and not s.stance
+		local dest = action == "Stance" and s.weapon or a
+		if dest ~= "Gun" and dest ~= "Knife" then
+			return
+		end
+		if dest == s.weapon and stance == s.stance then
+			return
+		end
+		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
+		local new = dest == "Gun" and not stance and g or A.Knife
+		transition("Equip", old.Holster + new.Equip, function()
+			s.weapon, s.stance = dest, stance
+		end)
+		return
+	end
+	if action == "Inspect" and cooldown(s, "Inspect", 1.5) then
+		transition("Inspect", 0.85, function() end)
+		return
+	end
+	if action == "Reload" then
+		if s.weapon ~= "Gun" or s.stance or s.ammo >= g.Magazine or s.reserve <= 0 then
+			return
+		end
+		transition("Reload", s.ammo == 0 and g.Empty or g.Reload, function()
+			local transfer = math.min(g.Magazine - s.ammo, s.reserve)
+			s.ammo += transfer
+			s.reserve -= transfer
+		end)
+		return
+	end
+	if not vector(a) then
+		return
+	end
+	local dir = a.Unit
+	if action == "Dash" then
+		if not cooldown(s, "Dash", Config.DashCooldown) then
+			return
+		end
+		stop(p, s, now)
+		s.dashUntil = now + Config.DashDuration
+		s.weapon = "Knife"
+		s.stance = false
+		p:SetAttribute("Weapon", "Knife")
+		p:SetAttribute("Stance", false)
+		p:SetAttribute("DashTime", workspace:GetServerTimeNow())
+		local flat = Vector3.new(dir.X, 0, dir.Z)
+		publish(p, s)
+		if flat.Magnitude < 0.01 then
+			flat = r.CFrame.LookVector
+		end
+		if r:CanSetNetworkOwnership() then
+			r:SetNetworkOwner(nil)
+			s.impulseUntil = now + Config.DashDuration
+		end
+		r.AssemblyLinearVelocity = flat.Unit * Config.DashSpeed
+			+ Vector3.new(0, math.clamp(r.AssemblyLinearVelocity.Y, -16, 16), 0)
+		return
+	end
+	if action == "WallJump" and s.wallNormal and now - s.lastWall < 0.16 and not s.jumped then
+		s.jumped = true
+		s.wallUntil = 0
+		r.AssemblyLinearVelocity = s.wallNormal * 26 + Vector3.yAxis * 32
+		return
+	end
+	if action == "Wall" then
+		s.wallUntil = now + 0.3
+		return
+	end
+	if action == "Shoot" and s.weapon == "Gun" and not s.stance then
+		if s.sprint then
+			stop(p, s, now)
+		end
+		if now < s.readyAt or s.ammo <= 0 or not cooldown(s, "Fire", 60 / g.RPM) then
+			return
+		end
+		s.ammo -= 1
+		p:SetAttribute("Ammo", s.ammo)
+		local spread = s.aim and now >= s.aim and g.Aim or g.Hip
+		local frame = CFrame.lookAt(Vector3.zero, dir)
+		local bloom = math.max(0, (s.bloom or 0) - (now - (s.lastShot or 0)) / g.Recovery * 4)
+		s.bloom = math.min(4, bloom + 1)
+		s.lastShot = now
+		local connected = false
+		for i = 1, g.Pellets or 1 do
+			local yaw = (math.random() - 0.5) * (spread * 2 + bloom * g.Horizontal)
+			local pitch = (math.random() - 0.5) * spread * 2 + bloom * g.Vertical * 0.18
+			local ray = (frame * CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)).LookVector
+			local v, hit = target(p, ray, math.max(85, g.Range * 2))
+			if v then
+				connected = true
+				damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name))
+			end
+		end
+		if mode.Training then
+			s.shots = (s.shots or 0) + 1
+			s.hits = (s.hits or 0) + (connected and 1 or 0)
+			p:SetAttribute("Accuracy", math.round(s.hits * 100 / s.shots))
+		end
+		remote:FireClient(p, "Kick", g.Vertical, g.Horizontal)
+		remote:FireAllClients("Shot", r.Position + Vector3.new(0, 1.5, 0), dir)
+		return
+	end
+	if action == "Melee" and (s.stance or s.weapon == "Knife") and type(b) == "table" then
+		local id = Moves.select(not s.stance, b.axis, b.secondary == true, h.FloorMaterial == Enum.Material.Air)
+		local m = Moves.List[id]
+		if not cooldown(s, "Melee", m.Startup + m.Window + m.Recovery) then
+			return
+		end
+		stop(p, s, now)
+		p:SetAttribute("Action", id)
+		p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
+		beginStrike(p, s, c, m.Side, m.Startup, true, function()
+			s.recoveryUntil = os.clock() + m.Window + m.Recovery
+			p:SetAttribute("Action", "")
+			local deadline = os.clock() + m.Window
+			repeat
+				if p.Character ~= c or not ready(p) then
+					return
+				end
+				local v = target(p, dir, m.Range)
+				if v then
+					damage(p, v, m.Damage, m.Side, dir * m.Push + Vector3.yAxis * (id == "Uppercut" and 24 or 3))
+					remote:FireAllClients("Impact", r.Position + dir * 4, m.Side)
+					break
+				end
+				Run.Heartbeat:Wait()
+			until os.clock() > deadline
+		end)
+		return
+	end
+	if action == "Power" then
+		local power = Config.Powers.Vector[b]
+		if not power or not cooldown(s, b, power.Cooldown) then
+			return
+		end
+		stop(p, s, now)
+		p:SetAttribute(b .. "Until", workspace:GetServerTimeNow() + power.Cooldown)
+		beginStrike(p, s, c, power.Guard, power.Startup, false, function()
+			local v = target(p, dir, power.Range)
+			if not v then
+				return
+			end
+			local _, vr = body(v)
+			if not vr then
+				return
+			end
+			local offset = vr.Position - r.Position
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			local away = flat.Magnitude > 0.01 and flat.Unit or r.CFrame.LookVector
+			local impulse
+			if b == "Z" then
+				impulse = away * 23 + Vector3.new(0, 39.84, 0)
+			elseif b == "X" then
+				if offset.Magnitude < 0.1 then
+					return
+				end
+				impulse = -offset.Unit * 54 + Vector3.new(0, 12, 0)
+			else
+				impulse = away * 48 + Vector3.new(0, 10, 0)
+			end
+			damage(p, v, power.Damage, power.Guard, impulse)
+			remote:FireAllClients("PowerFX", vr.Position, b)
+		end)
+	end
+end)
+Run.Heartbeat:Connect(function(dt)
+	for p in pairs(participants) do
+		local s = state(p)
+		local h, r, c = body(p)
+		local now = os.clock()
+		if h and s.impulseUntil and s.impulseUntil > 0 and now >= s.impulseUntil then
+			s.impulseUntil = 0
+			if r:CanSetNetworkOwnership() then
+				r:SetNetworkOwnershipAuto()
+			end
+		end
+		if h and s.brokenUntil and s.brokenUntil > 0 and now >= s.brokenUntil then
+			s.brokenUntil = 0
+			guardMeter(p, s, 35)
+		end
+		if h and s.lastBlock and now - s.lastBlock >= 2 and s.guardMeter < 100 then
+			guardMeter(p, s, s.guardMeter + 24 * dt)
+		end
+		if h and h.FloorMaterial ~= Enum.Material.Air then
+			s.wallStart = nil
+			s.jumped = false
+			s.wallNormal = nil
+		end
+		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
+		if h then
+			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
+			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
+			if not active or not s.anchor or now < s.impulseUntil or now < s.dashUntil then
+				s.anchor = r.CFrame
+				s.distanceBudget = 12
+			elseif r.Position and s.anchor.Position then
+				local delta = (r.Position - s.anchor.Position) * Vector3.new(1, 0, 1)
+				local allowed = math.max(h.WalkSpeed, s.wallNormal and now - s.lastWall < 0.35 and 32 or 0)
+				s.distanceBudget = math.min(14, s.distanceBudget + allowed * dt * 1.18)
+				if delta.Magnitude > s.distanceBudget then
+					r.CFrame = s.anchor
+					r.AssemblyLinearVelocity = Vector3.zero
+				else
+					s.distanceBudget -= delta.Magnitude
+					s.anchor = r.CFrame
+				end
+			end
+		end
+		if
+			active
+			and h
+			and not s.pending
+			and not s.strike
+			and now >= math.max(s.brokenUntil, s.impulseUntil)
+			and (s.wallUntil or 0) > os.clock()
+			and (s.dashUntil or 0) < os.clock()
+			and not s.guard
+			and h.FloorMaterial == Enum.Material.Air
+		then
+			local ray = params(c)
+			local hit = workspace:Raycast(r.Position, r.CFrame.RightVector * 3.5, ray)
+				or workspace:Raycast(r.Position, -r.CFrame.RightVector * 3.5, ray)
+			if hit and hit.Instance:GetAttribute("WallRunnable") then
+				local forward = r.CFrame.LookVector
+				local tangent = forward - hit.Normal * forward:Dot(hit.Normal)
+				s.wallStart = s.wallStart or now
+				if not s.jumped and now - s.wallStart < 1.25 and tangent.Magnitude > 0.1 then
+					s.wallNormal = hit.Normal
+					s.lastWall = now
+					r.AssemblyLinearVelocity = tangent.Unit * (30 - gear.Weight * 0.7) + Vector3.new(0, 2, 0)
+				end
+			end
+		end
+	end
+end)
+Players.PlayerRemoving:Connect(function(p)
+	states[p] = nil
+	participants[p] = nil
+end)
+status("Waiting for players")
+local function train(p)
+	participants = { [p] = true }
+	spawn(p, blue, 1)
+	local _, _, character = body(p)
+	if not character then
+		return
+	end
+	local archivable = character.Archivable
+	character.Archivable = true
+	local template = character:Clone()
+	character.Archivable = archivable
+	for _, child in template:GetDescendants() do
+		if
+			child:IsA("ForceField")
+			or child.Name == "DeadshiftGear"
+			or child:IsA("LuaSourceContainer")
+			or child:IsA("Tool")
+		then
+			child:Destroy()
+		end
+	end
+	local marker = arena.Spawns:FindFirstChild("Red1")
+	active = true
+	status("Training | Practice against the dummy")
+	local nextHit = 0
+	local cycle = 0
+	while p.Parent == Players do
+		if not body(p) then
+			spawn(p, blue, 1)
+		end
+		if not trainingDummy or not body(trainingDummy) then
+			if trainingDummy then
+				states[trainingDummy] = nil
+				trainingDummy:Destroy()
+			end
+			trainingDummy = template:Clone()
+			trainingDummy.Name = "Training Dummy"
+			trainingDummy:PivotTo(marker.CFrame * CFrame.new(0, 3, 0))
+			trainingDummy.Parent = arena
+			local _, dummyRoot = body(trainingDummy)
+			if dummyRoot and dummyRoot:CanSetNetworkOwnership() then
+				dummyRoot:SetNetworkOwner(nil)
+			end
+		end
+		local s = state(p)
+		local dummy, origin = body(trainingDummy)
+		local _, targetRoot = body(p)
+		if dummy and s.drill == 1 then
+			dummy:MoveTo(marker.Position + Vector3.xAxis * math.sin(os.clock() * 1.3) * 13)
+		elseif dummy and s.drill == 2 and targetRoot and os.clock() >= nextHit then
+			local delta = targetRoot.Position - origin.Position
+			if delta.Magnitude < 8 then
+				cycle = cycle % 4 + 1
+				local side = ({ "Left", "High", "Right", "Low" })[cycle]
+				nextHit = os.clock() + 2
+				remote:FireClient(p, "Notice", "Incoming " .. side)
+				local trainer = trainingDummy
+				task.delay(0.5, function()
+					if
+						not ready(p)
+						or s.drill ~= 2
+						or trainer ~= trainingDummy
+						or not body(trainer)
+						or targetRoot.Parent ~= p.Character
+					then
+						return
+					end
+					local offset = origin.Position - targetRoot.Position
+					if offset.Magnitude > 8 or offset.Magnitude < 0.01 then
+						return
+					end
+					local hit = workspace:Raycast(origin.Position, -offset, params(trainer))
+					if hit and hit.Instance:IsDescendantOf(p.Character) then
+						damage(trainer, p, 6, side)
+					end
+				end)
+			end
+		end
+		task.wait(0.25)
+	end
+	active = false
+	if trainingDummy then
+		states[trainingDummy] = nil
+		trainingDummy:Destroy()
+		trainingDummy = nil
+	end
+	template:Destroy()
+end
+
+if mode.Training then
+	while true do
+		status("Waiting for a trainee")
+		local p = Players:GetPlayers()[1]
+		if p then
+			train(p)
+		end
+		task.wait(1)
+	end
+end
+
+while true do
+	if not matchRunning and #roster() >= mode.PerTeam * 2 then
+		task.spawn(runMatch)
+	else
+		if not matchRunning then
+			status("Waiting: " .. #roster() .. "/" .. mode.PerTeam * 2)
+		end
+	end
+	task.wait(1)
+end
+]====]
+local moduleConfig = Instance.new("ModuleScript")
+moduleConfig.Name = "Config"
+moduleConfig.Source = [====[
+return {
+	FeintKey = "E",
+	Mode = "Duel", -- Duel, Duos, TeamElimination, Training
+	Modes = {
+		Training = { Training = true, Map = "Warehouse" },
+		Duel = { PerTeam = 1, Map = "Warehouse", Wins = 5, RoundSeconds = 60 },
+		Duos = { PerTeam = 2, Map = "Warehouse", Wins = 5, RoundSeconds = 75 },
+		TeamElimination = { PerTeam = 4, Map = "Industrial District", Wins = 5, RoundSeconds = 60 },
+	},
+	DashCooldown = 2,
+	DashSpeed = 75,
+	DashDuration = 0.18,
+	Powers = {
+		Vector = {
+			Z = { Damage = 8, Cooldown = 8, Range = 18, Startup = 0.22, Guard = "High" },
+			X = { Damage = 0, Cooldown = 12, Range = 32, Startup = 0.28, Guard = "High" },
+			V = { Damage = 10, Cooldown = 18, Range = 18, Startup = 0.24, Guard = "Right" },
+		},
+	},
+	PowerRoster = { "Vector", "Voltage", "Rupture", "Singularity", "Sever", "Inferno", "Glitch", "Resonance" },
+}
+]====]
+moduleConfig.Parent = root
+local moduleGunsmith = Instance.new("ModuleScript")
+moduleGunsmith.Name = "Gunsmith"
+moduleGunsmith.Source = [====[
+local A = require(script.Parent.Arsenal)
+local Models = require(script.Parent.Models)
+local Run = game:GetService("RunService")
+local accent = Color3.fromRGB(60, 226, 210)
+local ink = Color3.fromRGB(19, 24, 32)
+local panel = Color3.fromRGB(40, 48, 61)
+return function(gui, remote, root, training)
+	local function widget(class, parent, text, x, y, w, h)
+		local v = Instance.new(class)
+		v.Position = UDim2.fromOffset(x, y)
+		v.Size = UDim2.fromOffset(w, h)
+		v.BackgroundColor3 = panel
+		v.BorderSizePixel = 0
+		if text then
+			v.Text = text
+			v.Font = Enum.Font.GothamMedium
+			v.TextSize = 15
+			v.TextColor3 = Color3.new(1, 1, 1)
+		end
+		v.Parent = parent
+		return v
+	end
+	local open = widget("TextButton", gui, "GUNSMITH [B]", 12, 104, 120, 36)
+	local page = widget("Frame", gui, nil, 0, 0, 960, 580)
+	page.BackgroundColor3 = ink
+	page.AnchorPoint = Vector2.new(0.5, 0.5)
+	page.Position = UDim2.fromScale(0.5, 0.5)
+	page.Visible = false
+	page.Active = true
+	page.ZIndex = 10
+	local scale = Instance.new("UIScale", page)
+	local title = widget("TextLabel", page, "", 16, 14, 840, 40)
+	title.TextColor3 = accent
+	local view = widget("ViewportFrame", page, nil, 234, 118, 386, 230)
+	local cam = Instance.new("Camera", view)
+	cam.FieldOfView = 36
+	view.CurrentCamera = cam
+	view.Ambient = Color3.fromRGB(185, 190, 210)
+	local preview = Instance.new("Model", view)
+	local name = widget("TextBox", page, "Custom", 234, 410, 180, 38)
+	name.ClearTextOnFocus = false
+	local gun, parts, slot = "Raptor", {}, 1
+	local saved, buttons, rows = {}, {}, {}
+	local compare = nil
+	local stats = {
+		"Damage",
+		"RPM",
+		"Magazine",
+		"Reserve",
+		"ADS",
+		"Ready",
+		"Run",
+		"Sprint",
+		"Strafe",
+		"Vertical",
+		"Horizontal",
+		"Recovery",
+		"Range",
+		"Hip",
+		"Aim",
+		"Reload",
+		"Empty",
+		"Equip",
+		"Holster",
+		"Weight",
+		"Zoom",
+	}
+	local lower = {
+		ADS = true,
+		Ready = true,
+		Vertical = true,
+		Horizontal = true,
+		Recovery = true,
+		Hip = true,
+		Aim = true,
+		Reload = true,
+		Empty = true,
+		Equip = true,
+		Holster = true,
+		Weight = true,
+	}
+	for i, key in stats do
+		rows[key] = widget("TextLabel", page, "", 634, 118 + (i - 1) * 21, 310, 20)
+	end
+	local function draw()
+		local g = A.calculate(gun, parts)
+		local base = A.calculate(gun, compare or {})
+		title.Text = string.format(
+			"DEADSHIFT   /   %s    •    %s    •    %d / %d    •    Slot %d    •    %s",
+			gun,
+			g.Class,
+			g.Count,
+			A.Limit,
+			slot,
+			compare and "Pinned comparison" or "Factory comparison"
+		)
+		preview:ClearAllChildren()
+		Models.gun(preview, nil, g, parts)
+		for key, row in rows do
+			local factor = (key == "ADS" or key == "Ready") and 1000 or 1
+			local change = (g[key] - base[key]) * factor
+			row.Text = string.format(
+				"%s%s    %g → %g    (%+g)",
+				key,
+				factor == 1000 and " ms" or "",
+				base[key] * factor,
+				g[key] * factor,
+				change
+			)
+			row.TextColor3 = change == 0 and Color3.new(1, 1, 1)
+				or (change > 0) ~= (lower[key] == true) and accent
+				or Color3.fromRGB(255, 135, 120)
+		end
+		for category, button in buttons do
+			button.Text = category .. "   /   " .. (parts[category] or "—")
+		end
+	end
+	local function button(text, x, y, w, fn)
+		local b = widget("TextButton", page, text, x, y, w, 38)
+		b.Activated:Connect(fn)
+		return b
+	end
+	for i, id in A.Order do
+		button(A.Guns[id].Class, 16 + (i - 1) * 156, 66, 148, function()
+			gun, parts, compare, slot = id, {}, nil, 1
+			name.Text = "Custom"
+			draw()
+		end)
+	end
+	for i, category in A.Slots do
+		buttons[category] = button(category, 16, 118 + (i - 1) * 47, 206, function()
+			local choices = {}
+			for id, item in A.Parts do
+				if item.Slot == category and A.calculate(gun, { [category] = id }) then
+					table.insert(choices, id)
+				end
+			end
+			table.sort(choices)
+			local index = table.find(choices, parts[category]) or 0
+			local trial = table.clone(parts)
+			trial[category] = choices[index + 1]
+			if not A.calculate(gun, trial) then
+				title.Text = "Five attachments equipped. Cycle a slot to — to remove it."
+				return
+			end
+			parts = trial
+			draw()
+		end)
+	end
+	for i = 1, 5 do
+		button(tostring(i), 234 + (i - 1) * 78, 360, 74, function()
+			slot = i
+			local build = saved[gun] and saved[gun][i]
+			parts = build and table.clone(build.parts) or {}
+			name.Text = build and build.name or "Custom"
+			draw()
+		end)
+	end
+	button("Save + equip", 424, 410, 196, function()
+		remote:FireServer("Build", gun, { slot = slot, parts = parts, name = name.Text })
+	end).BackgroundColor3 =
+		Color3.fromRGB(20, 112, 110)
+	button("Example", 234, 458, 115, function()
+		parts = {}
+		for _, id in A.Examples[gun] do
+			parts[A.Parts[id].Slot] = id
+		end
+		draw()
+	end)
+	button("Reset", 355, 458, 100, function()
+		parts = {}
+		draw()
+	end)
+	button("Pin / clear", 462, 458, 158, function()
+		compare = not compare and table.clone(parts) or nil
+		draw()
+	end)
+	local help = widget(
+		"TextLabel",
+		page,
+		"Cycle a slot to preview. ADS = time to aim. Ready = delay after sprint.\nLower times and recoil help handling. Strafe = aimed speed. Units are seconds, studs/s and degrees.",
+		16,
+		505,
+		604,
+		62
+	)
+	help.TextWrapped = true
+	button("Close", 864, 14, 80, function()
+		page.Visible = false
+	end)
+	game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.B and open.Visible then
+			page.Visible = not page.Visible
+			if page.Visible then
+				draw()
+			end
+		end
+	end)
+	open.Activated:Connect(function()
+		page.Visible = true
+		draw()
+	end)
+	remote.OnClientEvent:Connect(function(kind, id, build)
+		if kind == "Saved" then
+			saved[id] = saved[id] or {}
+			saved[id][build.slot] = build
+			page.Visible = false
+		end
+	end)
+	local angle = 0
+	Run.RenderStepped:Connect(function(dt)
+		open.Visible = training or not root:GetAttribute("RoundActive")
+		if not open.Visible then
+			page.Visible = false
+		end
+		if page.Visible then
+			local size = gui.AbsoluteSize
+			scale.Scale = math.min(size.X / 970, size.Y / 590, 1.3)
+			angle += dt * 0.55
+			local center = Vector3.new(0, 0.15, -0.55)
+			cam.CFrame = CFrame.lookAt(center + Vector3.new(4.7 * math.cos(angle), 1, 4.7 * math.sin(angle)), center)
+		end
+	end)
+	return page
+end
+]====]
+moduleGunsmith.Parent = root
+local moduleModels = Instance.new("ModuleScript")
+moduleModels.Name = "Models"
+moduleModels.Source = [====[
+local Models = {}
+local cyan = Color3.fromRGB(54, 216, 243)
+local dark = Color3.fromRGB(46, 54, 70)
+local steel = Color3.fromRGB(142, 161, 177)
+local function piece(parent, hand, name, size, offset, color)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Material = color == cyan and Enum.Material.Neon or Enum.Material.Metal
+	part.Color = color
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.Anchored = not hand
+	part.CFrame = (hand and hand.CFrame or CFrame.identity) * offset
+	if hand then
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hand
+		weld.Part1 = part
+		weld.Parent = part
+	end
+	part.Parent = parent
+end
+function Models.gun(parent, hand, g, parts)
+	local length = 1.2 + g.Weight * 0.16
+	local function box(name, w, h, l, y, z, color)
+		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
+	end
+	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, dark)
+	box("Spine", 0.36, 0.06, length * 0.8, 0.45, -0.4, cyan)
+	box("Handle", 0.23, 0.65, 0.26, 0, 0, steel)
+	box("Stock", 0.3, 0.32, parts.Stock == "Collapsed" and 0.35 or 0.8, 0.28, 0.45, dark)
+	local nose = -0.38 - length / 2
+	local tube = parts.Barrel == "Short" and 0.22 or parts.Barrel == "Long" and 1.1 or 0.58
+	box("Front", 0.18, 0.18, tube, 0.35, nose - tube / 2, steel)
+	if parts.Muzzle then
+		box(parts.Muzzle, 0.26, 0.25, 0.24, 0.35, nose - tube, dark)
+	end
+	if parts.Underbarrel then
+		box(parts.Underbarrel, 0.2, 0.4, 0.2, 0, nose + 0.2, dark)
+	end
+	box("Cell", g.Class == "LMG" and 0.52 or 0.26, 0.32 + math.sqrt(g.Magazine) * 0.065, 0.32, -0.08, -0.48, steel)
+	if parts.Optic then
+		box(parts.Optic, 0.24, 0.24, 0.24 + g.Zoom * 0.09, 0.68, -0.25, steel)
+		box("Lens", 0.19, 0.18, 0.03, 0.68, -0.12 + g.Zoom * 0.045, cyan)
+	end
+end
+function Models.equip(character, weapon, g, parts)
+	if not character then
+		return
+	end
+	local old = character:FindFirstChild("DeadshiftGear")
+	if old then
+		old:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = "DeadshiftGear"
+	for _, side in { "Left", "Right" } do
+		local hand = character:FindFirstChild(side .. "Hand") or character:FindFirstChild(side .. " Arm")
+		if not hand then
+			continue
+		end
+		if weapon == "Knife" then
+			piece(model, hand, "Hilt", Vector3.new(0.2, 0.2, 0.8), CFrame.identity, dark)
+			piece(model, hand, "Fin", Vector3.new(0.1, 0.25, 1.15), CFrame.new(0, 0, -0.94), steel)
+			piece(model, hand, "Edge", Vector3.new(0.12, 0.06, 1.25), CFrame.new(0, -0.12, -0.98), cyan)
+		elseif weapon == "Gun" and side == "Right" then
+			Models.gun(model, hand, g, parts)
+		end
+	end
+	model.Parent = character
+end
+return Models
+]====]
+moduleModels.Parent = root
+local moduleMoves = Instance.new("ModuleScript")
+moduleMoves.Name = "Moves"
+moduleMoves.Source = [====[
+local M = {}
+local function move(side, damage, startup, recovery, reach, push, air)
+	return {
+		Side = side,
+		Damage = damage,
+		Startup = startup,
+		Recovery = recovery,
+		Range = reach,
+		Push = push,
+		Air = air,
+		Window = 0.09,
+	}
+end
+M.List = {
+	Punch = move("Left", 5, 0.19, 0.14, 6, 3),
+	Kick = move("Right", 7, 0.24, 0.2, 6.5, 7),
+	Heavy = move("High", 10, 0.35, 0.28, 6, 10),
+	Roundhouse = move("High", 9, 0.31, 0.26, 7, 11),
+	Retreat = move("Low", 6, 0.23, 0.18, 6, 6),
+	Backflip = move("Low", 9, 0.32, 0.26, 6.5, 13),
+	LeftHook = move("Left", 8, 0.25, 0.21, 6, 8),
+	RightHook = move("Right", 8, 0.25, 0.21, 6, 8),
+	Uppercut = move("High", 7, 0.23, 0.19, 6, 5, true),
+	Spin = move("Right", 8, 0.26, 0.22, 7, 12, true),
+	Slash = move("Left", 25, 0.25, 0.32, 6, 6),
+	Reverse = move("Right", 25, 0.25, 0.32, 6, 6),
+	Cross = move("High", 32, 0.39, 0.42, 6.5, 9),
+	Sweep = move("Low", 28, 0.35, 0.36, 6.5, 8),
+}
+function M.select(knife, axis, secondary, air)
+	if knife then
+		if air or axis == "W" then
+			return "Cross"
+		end
+		if axis == "S" then
+			return "Sweep"
+		end
+		return secondary and "Reverse" or "Slash"
+	end
+	if air then
+		return secondary and "Spin" or "Uppercut"
+	end
+	if axis == "W" then
+		return secondary and "Roundhouse" or "Heavy"
+	end
+	if axis == "S" then
+		return secondary and "Backflip" or "Retreat"
+	end
+	if not secondary and axis == "A" then
+		return "LeftHook"
+	end
+	if not secondary and axis == "D" then
+		return "RightHook"
+	end
+	return secondary and "Kick" or "Punch"
+end
+function M.block(guard, side, facing, elapsed)
+	if not side or guard ~= side or facing <= 0.15 then
+		return 1
+	end
+	return elapsed <= 0.15 and 0 or 0.2
+end
+function M.scale(count)
+	return math.max(0.55, 1 - 0.08 * count)
+end
+return M
+]====]
+moduleMoves.Parent = root
+local objects = {root, maps, server, client, preview}
+for i, object in ipairs(objects) do
+    object:SetAttribute("DeadshiftManaged", true)
+    local parent, name = table.unpack(slots[i])
+    local old = parent:FindFirstChild(name)
+    if old then old:Destroy() end
+    object.Parent = parent
+end
+print("Deadshift Combat Alpha 0.3 installed. Default mode: Duel.")
