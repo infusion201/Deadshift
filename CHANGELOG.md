@@ -7,3 +7,7 @@ Fixed feints shortening cooldowns, reloads completing across swaps, guard releas
 # Combat Alpha 0.4
 
 Based on 60d8e1e. Added eight power prototypes, shared power definitions and runtime, unique team reservations, lock-in, persistent preset architecture and a disabled ranked foundation. Added mock persistence and ranked rule tests. Feint defaults to H to reserve E for future interactions. Remaining live services are documented in RANKED.md.
+
+# Studio playtest candidate
+
+Based on e81cb81. Replaced dash cooldown with hold/release displacement and a confirmed weapon cycle. Added the local industrial lobby, nine selectable mode prototypes, objective scoring, Bunker, Dead City, a first-person gun model, and session FOV and reduced motion controls. Ranked and purchases remain disabled.

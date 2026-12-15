@@ -68,6 +68,46 @@ end
 local thirdPerson = false
 local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
+local reducedMotion = false
+local baseFov = 75
+local models = require(root:WaitForChild("Models"))
+local viewmodel, viewKey
+local function updateView(cam, visible)
+	local parts = {}
+	local gun = p:GetAttribute("Gun")
+	local key = gun or ""
+	for _, slot in A.Slots do
+		parts[slot] = p:GetAttribute("Part_" .. slot)
+		key ..= "|" .. (parts[slot] or "")
+	end
+	if not visible or not cam or not gun or p:GetAttribute("Weapon") ~= "Gun" or p:GetAttribute("Stance") then
+		if viewmodel then
+			viewmodel:Destroy()
+			viewmodel = nil
+		end
+		return
+	end
+	if not viewmodel or viewmodel.Parent ~= cam or viewKey ~= key then
+		if viewmodel then
+			viewmodel:Destroy()
+		end
+		local stats = A.calculate(gun, parts)
+		if not stats then
+			return
+		end
+		viewmodel = Instance.new("Model")
+		viewmodel.Name = "DeadshiftView"
+		models.gun(viewmodel, nil, stats, parts)
+		viewmodel.WorldPivot = CFrame.identity
+		viewmodel.Parent = cam
+		viewKey = key
+	end
+	local aiming = p:GetAttribute("Aiming")
+	local lowered = p:GetAttribute("Sprint") or p:GetAttribute("Action") == "Reload"
+	local position = aiming and Vector3.new(0, -0.67, -1.55) or Vector3.new(0.68, lowered and -1.25 or -0.77, -1.65)
+	local frame = cam.CFrame * CFrame.new(position) * CFrame.Angles(lowered and -0.28 or 0, 0, 0)
+	viewmodel:PivotTo(frame)
+end
 local hitUntil = 0
 local cameraToggle = Instance.new("TextButton")
 cameraToggle.Size = UDim2.fromOffset(125, 30)
@@ -79,6 +119,24 @@ local function toggleView()
 	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
 end
 cameraToggle.Activated:Connect(toggleView)
+local settings = Instance.new("TextButton")
+settings.Size = UDim2.fromOffset(125, 30)
+settings.Position = UDim2.new(1, -137, 0, 48)
+settings.Text = "FOV 75"
+settings.Parent = gui
+settings.Activated:Connect(function()
+	baseFov = baseFov == 75 and 85 or baseFov == 85 and 95 or 75
+	settings.Text = "FOV " .. baseFov
+end)
+local motion = Instance.new("TextButton")
+motion.Size = UDim2.fromOffset(125, 30)
+motion.Position = UDim2.new(1, -137, 0, 82)
+motion.Text = "MOTION ON"
+motion.Parent = gui
+motion.Activated:Connect(function()
+	reducedMotion = not reducedMotion
+	motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
+end)
 UIS.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.M then
 		toggleView()
@@ -126,7 +184,12 @@ local touchIndex = 0
 local function bind(name, keys, fn, touch)
 	if #keys > 0 then
 		CAS:BindAction(name, function(_, phase)
-			if page.Visible or UIS:GetFocusedTextBox() or not root:GetAttribute("RoundActive") then
+			if
+				page.Visible
+				or UIS:GetFocusedTextBox()
+				or not root:GetAttribute("RoundActive")
+				or p:GetAttribute("InLobby")
+			then
 				return Enum.ContextActionResult.Pass
 			end
 			fn(phase)
@@ -147,11 +210,12 @@ local function bind(name, keys, fn, touch)
 	touchIndex += 1
 	button.Parent = gui
 	local function visibility()
-		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true
+		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true and not p:GetAttribute("InLobby")
 	end
 	visibility()
 	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
+	p:GetAttributeChangedSignal("InLobby"):Connect(visibility)
 	button.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.Touch then
 			return
@@ -232,18 +296,24 @@ bind(
 bind("Sprint", { Enum.KeyCode.LeftShift }, function(phase)
 	send("Sprint", phase == Enum.UserInputState.Begin)
 end, true)
-bind(
-	"Dash",
-	{ Enum.KeyCode.Q },
-	once(function()
+bind("Dash", { Enum.KeyCode.Q }, function(phase)
+	if phase == Enum.UserInputState.Begin then
 		local c = p.Character
 		local h = c and c:FindFirstChildOfClass("Humanoid")
 		local d = h and h.MoveDirection or Vector3.zero
 		send("Dash", d.Magnitude > 0.1 and d or aim())
-	end),
-	true,
-	UDim2.new(1, -85, 1, -225)
-)
+	elseif phase == Enum.UserInputState.End or phase == Enum.UserInputState.Cancel then
+		send("DashRelease")
+	end
+end, true)
+UIS.WindowFocusReleased:Connect(function()
+	send("DashRelease")
+end)
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Q then
+		send("DashRelease")
+	end
+end)
 bind(
 	"Stance",
 	{ Enum.KeyCode.C },
@@ -429,8 +499,19 @@ bind(
 	end),
 	false
 )
+local leave = label("QueueStatus", UDim2.fromOffset(175, 34), UDim2.fromOffset(12, 190), "")
+local leaveButton = Instance.new("TextButton")
+leaveButton.Size = UDim2.fromScale(1, 1)
+leaveButton.Parent = leave
+leaveButton.Activated:Connect(function()
+	send(p:GetAttribute("InTraining") and "ExitTraining" or "LeaveQueue")
+end)
 local function update()
-	drill.Visible = config.Mode == "Training" and not page.Visible
+	local queued = p:GetAttribute("QueuedMode")
+	local training = config.Mode == "Lobby" and p:GetAttribute("InTraining")
+	leave.Visible = queued ~= nil or training == true
+	leaveButton.Text = training and "Return to lobby" or "Leave " .. (queued or "") .. " queue"
+	drill.Visible = p:GetAttribute("InTraining") and not page.Visible
 	drill.Text =
 		string.format("[T] %s   •   Hits %d%%", p:GetAttribute("Drill") or "Stand", p:GetAttribute("Accuracy") or 0)
 	local character = p.Character
@@ -452,13 +533,13 @@ local function update()
 		root:GetAttribute("BlueScore") or 0,
 		root:GetAttribute("RedScore") or 0
 	)
-	local dash = math.max(0, 2 - (workspace:GetServerTimeNow() - (p:GetAttribute("DashTime") or 0)))
+	local dash = p:GetAttribute("DashStatus") or "DASH READY"
 	local function cd(key)
 		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
 	end
 	info.TextScaled = true
 	info.Text = string.format(
-		"%s   %s   %d / %d   |   Q %.1f   |   %s Guard %d   |   Z %d   X %d   C Stance   V %d",
+		"%s   %s   %d / %d   |   %s   |   %s Guard %d   |   Z %d   X %d   C Stance   V %d",
 		p:GetAttribute("Stance") and "Hands" or melee() and "Knives" or p:GetAttribute("Gun") or "",
 		p:GetAttribute("Action") or "",
 		p:GetAttribute("Ammo") or 0,
@@ -473,23 +554,21 @@ local function update()
 end
 local zoom = 0
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local combat = root:GetAttribute("RoundActive")
+	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
 	local menu = page.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
 	local firstPerson = combat and not menu and not thirdPerson
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
 	local cam = workspace.CurrentCamera
-	if cam then
+	if cam and not reducedMotion then
 		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
 	end
+	updateView(cam, firstPerson)
 	local decay = math.exp(-dt * 19)
 	recoilPitch *= decay
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
-		local lock = root:GetAttribute("RoundActive")
-			and not page.Visible
-			and not p:GetAttribute("MenuOpen")
-			and not UIS:GetFocusedTextBox()
+		local lock = combat and not page.Visible and not p:GetAttribute("MenuOpen") and not UIS:GetFocusedTextBox()
 		UIS.MouseBehavior = lock and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 		UIS.MouseIconEnabled = not lock
 		local c = p.Character
@@ -521,13 +600,13 @@ Run.RenderStepped:Connect(function(dt)
 	local step = dt / (p:GetAttribute("ADS") or 0.25)
 	zoom += math.clamp(target - zoom, -step, step)
 	if cam then
-		cam.FieldOfView = 70 + (55 / (p:GetAttribute("Zoom") or 1) - 70) * zoom
+		cam.FieldOfView = baseFov + ((baseFov - 15) / (p:GetAttribute("Zoom") or 1) - baseFov) * zoom
 	end
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
 	if h then
 		local base = thirdPerson and Vector3.new(1.5, 0.45, 0) or Vector3.zero
-		if p:GetAttribute("Sliding") then
+		if p:GetAttribute("Sliding") and not reducedMotion then
 			base -= Vector3.yAxis * 0.85
 		end
 		h.CameraOffset = h.CameraOffset:Lerp(base, 1 - math.exp(-dt * 20))
@@ -558,6 +637,9 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "HitConfirm" then
 		hitUntil = os.clock() + 0.13
 	elseif kind == "AbilityFX" then
+		if reducedMotion and b.Shape ~= "Warning" then
+			return
+		end
 		local definition = require(root.Powers).Definitions[b.Power]
 		local part = Instance.new("Part")
 		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball

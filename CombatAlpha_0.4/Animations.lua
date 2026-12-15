@@ -81,7 +81,7 @@ return function(players, run)
 				if move and not kicks[action] and (side == arm or side == "High" or side == "Low") then
 					angle = angle - 35 + 50 * swing
 				end
-				if workspace:GetServerTimeNow() - (player:GetAttribute("DashTime") or 0) < 0.18 then
+				if player:GetAttribute("DashStatus") == "DASHING" then
 					angle = -38
 				end
 				local sign = arm == "Left" and -1 or 1

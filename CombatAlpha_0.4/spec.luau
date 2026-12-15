@@ -23,19 +23,14 @@ assert(A.Knife.Run == 22 and A.Knife.Sprint == 30)
 assert(not A.calculate("Wasp", { Grip = "Mini" }))
 assert(not A.calculate("Wasp", { Optic = "Fake" }))
 assert(not A.calculate("Wasp", { Skin = "Quickdraw" }))
-assert(
-	not A.calculate(
-		"Wasp",
-		{
-			Optic = "Mini",
-			Muzzle = "Brake",
-			Barrel = "Short",
-			Underbarrel = "Angled",
-			Grip = "Sprint",
-			Stock = "Mobile",
-		}
-	)
-)
+assert(not A.calculate("Wasp", {
+	Optic = "Mini",
+	Muzzle = "Brake",
+	Barrel = "Short",
+	Underbarrel = "Angled",
+	Grip = "Sprint",
+	Stock = "Mobile",
+}))
 local ar = A.calculate("Raptor", { Grip = "Quickdraw", Barrel = "Short", Muzzle = "Compensator" })
 assert(math.abs(ar.ADS - 0.205) < 1e-6)
 assert(A.calculate("Raptor", { Magazine = "Fast" }).Magazine == 26)
@@ -142,13 +137,17 @@ local builtinType = typeof
 local function typeof(value)
 	return value == aim and "Vector3" or builtinType(value)
 end
-local profiles={saveSlot=function(_,user,weapon,build,callback) callback(false) end}
-local root={PowerRuntime="runtime"}
+local profiles = {
+	saveSlot = function(_, user, weapon, build, callback)
+		callback(false)
+	end,
+}
+local root = { PowerRuntime = "runtime" }
 local powerRuntime
 local function require()
-    return function(api)
-        return {cast=function() end}
-    end
+	return function(api)
+		return { cast = function() end }
+	end
 end
 -- SERVER
 local p, v = player(1), player(0)
@@ -156,7 +155,7 @@ local send = remote.OnServerEvent.fire
 local function build(id, parts)
 	send(p, "Build", id, { name = "test", parts = parts, slot = 1 })
 end
-state(p).locked=true
+state(p).locked = true
 build("Atlas", { Optic = "8x" })
 assert(state(p).gun == "Raptor")
 advance(0.3)
@@ -199,11 +198,6 @@ s.cd.Melee = t + 0.6
 send(p, "Feint")
 assert(not s.strike and s.cd.Melee == t + 0.6)
 advance(0.4)
-assert(cooldown(s, "Dash", Config.DashCooldown))
-advance(1.99)
-assert(not cooldown(s, "Dash", 2))
-advance(0.011)
-assert(cooldown(s, "Dash", 2))
 send(v, "Guard", "Left")
 damage(p, v, 10, "Left")
 assert(body(v).Health == 100 and s.recoveryUntil > t)
@@ -219,7 +213,7 @@ assert(state(v).guardMeter == 35)
 advance(2)
 Run.Heartbeat.fire(0.5)
 assert(state(v).guardMeter == 47)
-print("Passed server build, swap, sprint, ADS, reload, feint, dash and guard simulation")
+print("Passed server build, swap, sprint, ADS, reload, feint and guard simulation")
 
 target = function()
 	return nil
@@ -228,7 +222,7 @@ for _, key in { "Z", "X", "V" } do
 	send(p, "Power", aim, key)
 	assert(s.strike and p[key .. "Until"] == t + Config.Powers.Vector[key].Cooldown)
 	advance(0.7)
-    advance(.23)
+	advance(0.23)
 	send(p, "Power", aim, key)
 	assert(not s.strike)
 end
@@ -260,3 +254,29 @@ for _, case in cases do
 	advance(1.3)
 end
 print("Passed all ten manual startup and feint paths")
+
+-- Exercise the actual confirmed equipment transitions with a spent dash.
+body(p).FloorMaterial = "floor"
+send(p, "Equip", "Knife")
+advance(2)
+assert(s.weapon == "Knife" and not s.stance)
+assert(Dash.begin(s.dash, t, true))
+s.dash.started = nil
+send(p, "Equip", "Gun")
+advance(2)
+assert(s.weapon == "Gun" and s.dash.gunSince == t)
+advance(0.49)
+send(p, "Equip", "Knife")
+advance(2)
+assert(s.weapon == "Knife" and not s.dash.available)
+send(p, "Equip", "Gun")
+advance(2)
+advance(0.501)
+send(p, "Equip", "Knife")
+assert(s.pending and not s.dash.available)
+advance(2)
+assert(s.weapon == "Knife" and s.dash.available)
+assert(Dash.begin(s.dash, t, true))
+reset(p)
+assert(not s.dash.available and not s.dash.started and not s.dash.gunSince)
+print("Passed server weapon transition and respawn dash checks")

@@ -12,8 +12,12 @@ local Models = require(root.Models)
 local Powers = require(root.Powers)
 local profiles = require(root.Profiles).new()
 local Movement = require(root.Movement)
+local Dash = require(root.Dash)
 local powerRuntime
-local mode = assert(Config.Modes[Config.Mode], "Invalid combat mode")
+local lobbyEnabled = Config.Mode == "Lobby"
+local mode = assert(Config.Modes[lobbyEnabled and "Duel" or Config.Mode], "Invalid combat mode")
+local Lobby = require(root.Lobby)
+local Rules = require(root.MatchRules)
 local maps = SS:WaitForChild("CombatAlphaMaps")
 local preview = workspace:FindFirstChild("CombatAlphaPreview")
 if preview and preview:GetAttribute("DeadshiftManaged") then
@@ -44,6 +48,30 @@ local active = false
 local matchRunning = false
 local scores = { Blue = 0, Red = 0 }
 local trainingDummy
+local recordKill
+local tagModels = {}
+local freeScores = {}
+local queue = {}
+local signs, lobbySpawn
+local function loadArena(nextMode)
+	arena:Destroy()
+	mode = nextMode
+	arena = maps[mode.Map]:Clone()
+	arena:SetAttribute("DeadshiftManaged", true)
+	arena.Name = "ActiveCombatArena"
+	arena.Parent = workspace
+end
+local function sendToLobby(p)
+	p:SetAttribute("InTraining", false)
+	p:SetAttribute("InLobby", true)
+	p:SetAttribute("Locked", true)
+	p.Neutral = true
+	p.Team = nil
+	local c = p.Character
+	if c then
+		c:PivotTo(CFrame.new(lobbySpawn))
+	end
+end
 local function status(msg)
 	root:SetAttribute("RoundActive", active)
 	root:SetAttribute("Status", msg)
@@ -108,7 +136,7 @@ local function target(p, dir, range)
 	if model and model == trainingDummy then
 		return model, hit
 	end
-	if victim and victim.Team ~= p.Team and participants[victim] then
+	if victim and (mode.Solo or victim.Team ~= p.Team) and victim ~= p and participants[victim] then
 		return victim, hit
 	end
 	return nil
@@ -177,6 +205,9 @@ local function damage(p, v, amount, direction, impulse)
 		end
 		if not perfect then
 			vh:TakeDamage(amount * reduction)
+			if vh.Health <= 0 and mode.Target then
+				recordKill(p, v, vr.Position)
+			end
 		end
 		if vs.guardMeter == 0 then
 			setGuard(v, vs, nil)
@@ -193,6 +224,9 @@ local function damage(p, v, amount, direction, impulse)
 	landed()
 	if amount > 0 then
 		vh:TakeDamage(amount)
+		if vh.Health <= 0 and mode.Target then
+			recordKill(p, v, vr.Position)
+		end
 	end
 	if impulse and vh.Health > 0 and now > vs.ccUntil then
 		vs.ccUntil = now + 0.65
@@ -226,6 +260,9 @@ local function publish(p, s)
 	p:SetAttribute("Ammo", s.ammo)
 	p:SetAttribute("Reserve", s.reserve)
 	p:SetAttribute("Gun", s.gun)
+	for _, slot in A.Slots do
+		p:SetAttribute("Part_" .. slot, s.parts[slot])
+	end
 	p:SetAttribute("Zoom", s.stats.Zoom)
 	p:SetAttribute("Ready", s.stats.Ready)
 	p:SetAttribute("ADS", s.stats.ADS)
@@ -262,7 +299,11 @@ local function reset(p)
 	s.lastBlock = 0
 	s.ccUntil = 0
 	s.wallUntil = 0
-	s.dashUntil = 0
+	s.dash = s.dash or Dash.state()
+	s.dash.started = nil
+	s.dash.gunSince = nil
+	s.dashRoot = nil
+	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 	s.slide = nil
 	s.carryUntil = 0
 	p:SetAttribute("Sliding", false)
@@ -281,7 +322,36 @@ local function reset(p)
 	s.charge = nil
 	s.deflectUntil = 0
 end
-local function spawn(p, side, i)
+local function endDash(p, s)
+	local r = s.dashRoot
+	if r and r.Parent then
+		r.AssemblyLinearVelocity = Vector3.yAxis * r.AssemblyLinearVelocity.Y
+		if r:CanSetNetworkOwnership() and os.clock() > s.impulseUntil then
+			r:SetNetworkOwnershipAuto()
+		end
+	end
+	s.dashRoot = nil
+	s.dash.started = nil
+	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
+end
+local function moveDash(p, s, r, c, distance)
+	local delta = s.dashDirection * distance
+	local ray = params(c)
+	ray.RespectCanCollide = true
+	local hit = workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), delta, ray)
+	local amount = hit and math.max(0, hit.Distance - 0.25) or distance
+	r.AssemblyLinearVelocity = Vector3.zero
+	if amount > 0 then
+		c:PivotTo(c:GetPivot() + s.dashDirection * amount)
+	end
+	s.anchor = r.CFrame
+	s.distanceBudget = 12
+	s.dashDistance += amount
+	if hit then
+		endDash(p, s)
+	end
+end
+local function spawn(p, side, i, spawnSide)
 	reset(p)
 	p.Team = side
 	p.Neutral = false
@@ -297,7 +367,7 @@ local function spawn(p, side, i)
 		return
 	end
 	local h = c:WaitForChild("Humanoid", 5)
-	local marker = arena.Spawns:FindFirstChild(side.Name .. i)
+	local marker = arena.Spawns:FindFirstChild((spawnSide or side).Name .. i)
 	if c and marker then
 		c:PivotTo(marker.CFrame * CFrame.new(0, 3, 0))
 	end
@@ -324,7 +394,7 @@ end
 local function roster()
 	local a = {}
 	for _, player in Players:GetPlayers() do
-		if not player:GetAttribute("AwaitRematch") then
+		if not lobbyEnabled and not player:GetAttribute("AwaitRematch") then
 			table.insert(a, player)
 		end
 	end
@@ -361,7 +431,7 @@ local function selectPower(p, id)
 	if not record then
 		return false
 	end
-	if not Powers.choose(list, record, id, true) then
+	if not mode.Solo and not Powers.choose(list, record, id, true) then
 		return false
 	end
 	state(p).power = id
@@ -385,7 +455,7 @@ powerRuntime = require(root.PowerRuntime)({
 	enemies = function(p)
 		local list = {}
 		for other in participants do
-			if other.Team ~= p.Team then
+			if other ~= p and (mode.Solo or other.Team ~= p.Team) then
 				table.insert(list, other)
 			end
 		end
@@ -395,21 +465,329 @@ powerRuntime = require(root.PowerRuntime)({
 		return list
 	end,
 })
-local function runMatch()
+recordKill = function(p, v, position)
+	if not active or not participants[p] or not participants[v] then
+		return
+	end
+	if mode.Tags then
+		local tag = { team = v.Team.Name, consumed = false }
+		local token = Instance.new("Part")
+		token.Name = "Confirmation tag"
+		token.Size = Vector3.new(1.25, 0.35, 1.25)
+		token.Position = position
+		token.Anchored = true
+		token.CanCollide = false
+		token.CanQuery = false
+		token.Material = Enum.Material.Neon
+		token.Color = v.Team.TeamColor.Color
+		token.Parent = arena
+		tagModels[token] = true
+		token.Touched:Connect(function(part)
+			local model = part:FindFirstAncestorOfClass("Model")
+			local collector = model and Players:GetPlayerFromCharacter(model)
+			if not active or not collector or not ready(collector) then
+				return
+			end
+			local _, r = body(collector)
+			if not r or (r.Position - token.Position).Magnitude > 5 then
+				return
+			end
+			if Rules.collect(tag, collector.Team.Name) then
+				scores[collector.Team.Name] += 1
+			end
+			if tag.consumed then
+				tagModels[token] = nil
+				token:Destroy()
+			end
+		end)
+		task.delay(18, function()
+			if tagModels[token] then
+				tagModels[token] = nil
+				token:Destroy()
+			end
+		end)
+	elseif mode.Solo then
+		local key = tostring(p.UserId)
+		freeScores[key] = (freeScores[key] or 0) + 1
+		p:SetAttribute("Eliminations", freeScores[key])
+	else
+		scores[p.Team.Name] += 1
+	end
+end
+
+local function objectivePart(name, position, size, color)
+	local marker = Instance.new("Part")
+	marker.Name = name
+	marker.Position = position
+	marker.Size = size
+	marker.Color = color
+	marker.Material = Enum.Material.Neon
+	marker.Anchored = true
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker.Parent = arena
+	return marker
+end
+
+local function bombRound(attack, defense, required)
+	local planted, detonation, defused
+	local sites = {}
+	local deadline = os.clock() + mode.RoundSeconds
+	for index, x in { -58, 58 } do
+		local site = objectivePart(
+			index == 1 and "Site A" or "Site B",
+			Vector3.new(x, 0.3, 0),
+			Vector3.new(12, 0.25, 12),
+			Color3.fromRGB(239, 187, 77)
+		)
+		table.insert(sites, site)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Plant objective"
+		prompt.ObjectText = site.Name
+		prompt.HoldDuration = 2
+		prompt.MaxActivationDistance = 7
+		prompt.Parent = site
+		prompt.Triggered:Connect(function(p)
+			if not ready(p) then
+				return
+			end
+			local _, r, c = body(p)
+			local delta = site.Position - r.Position
+			if delta.Magnitude > 8 or workspace:Raycast(r.Position, delta * 0.85, params(c)) then
+				return
+			end
+			local now = os.clock()
+			if not planted and p.Team == attack and now < deadline then
+				planted = site
+				detonation = now + 40
+				prompt.ActionText = "Defuse objective"
+				prompt.HoldDuration = 4
+				for _, other in sites do
+					if other ~= site then
+						other.ProximityPrompt.Enabled = false
+					end
+				end
+			elseif planted == site and p.Team == defense and now < detonation then
+				defused = true
+				prompt.Enabled = false
+			end
+		end)
+	end
+	local winner
+	while rosterPresent(required) do
+		local now = os.clock()
+		if defused then
+			winner = defense
+			break
+		end
+		if alive(defense) == 0 or (planted and now >= detonation) then
+			winner = attack
+			break
+		end
+		if not planted and (alive(attack) == 0 or now >= deadline) then
+			winner = defense
+			break
+		end
+		status(
+			attack.Name
+				.. " attacks • "
+				.. (planted and "Defuse " or "Plant ")
+				.. math.ceil((detonation or deadline) - now)
+				.. "s"
+		)
+		task.wait(0.2)
+	end
+	for _, site in sites do
+		site:Destroy()
+	end
+	return winner
+end
+
+local function payloadLeg(players, attack, required)
+	local routeStart = Vector3.new(64, 3, -65)
+	local routeEnd = Vector3.new(64, 3, 65)
+	local vehicle = objectivePart("Escort vehicle", routeStart, Vector3.new(10, 5, 14), Color3.fromRGB(80, 104, 110))
+	vehicle.Material = Enum.Material.Metal
+	local checkpoint = {}
+	for i = 1, 3 do
+		checkpoint[i] = objectivePart(
+			"Checkpoint " .. i,
+			routeStart:Lerp(routeEnd, i / 3) - Vector3.yAxis * 2.5,
+			Vector3.new(16, 0.2, 3),
+			Color3.fromRGB(69, 205, 199)
+		)
+	end
+	local start = os.clock()
+	local progress = 0
+	local last = start
+	local deadAt = {}
+	while rosterPresent(required) do
+		local now = os.clock()
+		local push, contest = false, false
+		for i, p in ipairs(players) do
+			if not participants[p] then
+				continue
+			end
+			local _, r = body(p)
+			if r then
+				deadAt[p] = nil
+				if (r.Position - vehicle.Position).Magnitude <= 13 then
+					if p.Team == attack then
+						push = true
+					else
+						contest = true
+					end
+				end
+			else
+				deadAt[p] = deadAt[p] or now
+				if now - deadAt[p] >= 3 then
+					deadAt[p] = nil
+					spawn(p, p.Team, (i - 1) % mode.PerTeam + 1, p.Team == attack and red or blue)
+				end
+			end
+		end
+		if push and not contest then
+			progress = math.min(1, progress + math.min(now - last, 0.3) / 65)
+			vehicle.Position = routeStart:Lerp(routeEnd, progress)
+		end
+		last = now
+		local elapsed = now - start
+		if progress == 1 or elapsed >= mode.RoundSeconds + 15 or (elapsed >= mode.RoundSeconds and not push) then
+			break
+		end
+		status(
+			string.format(
+				"%s escorts • %d%% • checkpoint %d/3 • %s",
+				attack.Name,
+				math.floor(progress * 100),
+				math.floor(progress * 3),
+				elapsed >= mode.RoundSeconds and "OVERTIME" or tostring(math.ceil(mode.RoundSeconds - elapsed)) .. "s"
+			)
+		)
+		task.wait(0.15)
+	end
+	vehicle:Destroy()
+	for _, marker in checkpoint do
+		marker:Destroy()
+	end
+	return progress, os.clock() - start
+end
+
+local function payloadMatch(players, required)
+	local results = {}
+	for _, side in { blue, red } do
+		if not rosterPresent(required) then
+			return "Match cancelled"
+		end
+		active = false
+		for i, p in ipairs(players) do
+			if participants[p] then
+				spawn(p, p.Team, (i - 1) % mode.PerTeam + 1, p.Team == side and red or blue)
+			end
+		end
+		for t = 20, 1, -1 do
+			if not rosterPresent(required) then
+				return "Match cancelled"
+			end
+			status(side.Name .. " escorts • Prepare " .. t)
+			task.wait(1)
+		end
+		active = true
+		local distance, time = payloadLeg(players, side, required)
+		results[side.Name] = { distance = distance, time = time }
+	end
+	if not rosterPresent(required) then
+		return "Match cancelled"
+	end
+	local winner = Rules.escort(results.Blue, results.Red)
+	return winner == "Draw" and winner or winner .. " wins escort"
+end
+
+local function respawnMatch(players, required)
+	local locations = {}
+	local deadAt = {}
+	freeScores = {}
+	for i, p in ipairs(players) do
+		if not participants[p] then
+			continue
+		end
+		local side = p.Team
+		local index = (i - 1) % mode.PerTeam + 1
+		locations[p] = { side, index }
+		spawn(p, side, index)
+		p:SetAttribute("Eliminations", 0)
+		freeScores[tostring(p.UserId)] = 0
+	end
+	for i = 20, 1, -1 do
+		if not rosterPresent(required) then
+			return "Match cancelled"
+		end
+		status("Prepare • " .. i)
+		task.wait(1)
+	end
+	local deadline = os.clock() + mode.RoundSeconds
+	local winner
+	active = true
+	while rosterPresent(required) do
+		local now = os.clock()
+		winner = Rules.winner(mode.Solo and freeScores or scores, mode.Target, now >= deadline)
+		if winner then
+			break
+		end
+		for p, slot in pairs(locations) do
+			if not p.Parent or body(p) then
+				deadAt[p] = nil
+				continue
+			end
+			deadAt[p] = deadAt[p] or now
+			if now - deadAt[p] >= 3 then
+				deadAt[p] = nil
+				spawn(p, slot[1], slot[2])
+			end
+		end
+		status(
+			(mode.Solo and "Free-for-all" or mode.Tags and "Kill Confirmed" or "Deathmatch")
+				.. " • "
+				.. math.max(0, math.ceil(deadline - now))
+				.. "s"
+		)
+		task.wait(0.25)
+	end
+	active = false
+	for token in pairs(tagModels) do
+		token:Destroy()
+	end
+	table.clear(tagModels)
+	if winner == "Draw" then
+		return "Draw"
+	end
+	if not winner then
+		return "Match cancelled"
+	end
+	local player = mode.Solo and Players:GetPlayerByUserId(tonumber(winner))
+	return (player and player.DisplayName or winner) .. " wins"
+end
+
+local function runMatch(selected)
 	if matchRunning then
 		return
 	end
 	matchRunning = true
 	scores = { Blue = 0, Red = 0 }
 	participants = {}
-	local a = roster()
+	local a = selected or roster()
 	local n = mode.PerTeam
 	for i = 1, n * 2 do
 		local p = a[i]
 		if p then
 			participants[p] = true
 			p.Team = i <= n and blue or red
+			p:SetAttribute("InLobby", false)
+			queue[p] = nil
+			p:SetAttribute("QueuedMode", nil)
 			state(p).power = Powers.Order[(i - 1) % n + 1]
+			state(p).locked = false
+			p:SetAttribute("Locked", false)
 		end
 	end
 	for _, p in ipairs(a) do
@@ -417,7 +795,14 @@ local function runMatch()
 			p.Neutral = true
 		end
 	end
-	while scores.Blue < mode.Wins and scores.Red < mode.Wins do
+	local result
+	if mode.Target then
+		result = respawnMatch(a, n * 2)
+	elseif mode.Payload then
+		result = payloadMatch(a, n * 2)
+	end
+	local round = 0
+	while not mode.Target and not mode.Payload and scores.Blue < mode.Wins and scores.Red < mode.Wins do
 		if not rosterPresent(n * 2) then
 			break
 		end
@@ -450,20 +835,30 @@ local function runMatch()
 			p:SetAttribute("Locked", true)
 		end
 		active = true
-		local deadline = os.clock() + mode.RoundSeconds
-		while alive(blue) > 0 and alive(red) > 0 and os.clock() < deadline do
-			status("FIGHT  |  " .. math.max(0, math.ceil(deadline - os.clock())) .. "s")
-			task.wait(0.25)
+		round += 1
+		local blueLeft, redLeft
+		if mode.Bomb then
+			local attack = round % 2 == 1 and blue or red
+			local defense = attack == blue and red or blue
+			local winner = bombRound(attack, defense, n * 2)
+			blueLeft = winner == blue and 1 or 0
+			redLeft = winner == red and 1 or 0
+		else
+			local deadline = os.clock() + mode.RoundSeconds
+			while alive(blue) > 0 and alive(red) > 0 and os.clock() < deadline and rosterPresent(n * 2) do
+				status("FIGHT  |  " .. math.max(0, math.ceil(deadline - os.clock())) .. "s")
+				task.wait(0.25)
+			end
+			blueLeft, redLeft = alive(blue), alive(red)
 		end
 		active = false
 		if not rosterPresent(n * 2) then
 			break
 		end
-		local b, r = alive(blue), alive(red)
-		if b > r then
+		if blueLeft > redLeft then
 			scores.Blue += 1
 			status("Blue wins round")
-		elseif r > b then
+		elseif redLeft > blueLeft then
 			scores.Red += 1
 			status("Red wins round")
 		else
@@ -472,12 +867,32 @@ local function runMatch()
 		task.wait(3)
 	end
 	status(
-		scores.Blue >= mode.Wins and "BLUE WINS MATCH" or scores.Red >= mode.Wins and "RED WINS MATCH" or "Match ended"
+		result
+			or (
+				scores.Blue >= mode.Wins and "BLUE WINS MATCH"
+				or scores.Red >= mode.Wins and "RED WINS MATCH"
+				or "Match ended"
+			)
 	)
 	active = false
 	for player in participants do
-		player:SetAttribute("AwaitRematch", true)
-		if player.Character then
+		player:SetAttribute("AwaitRematch", not lobbyEnabled)
+		if lobbyEnabled then
+			sendToLobby(player)
+			if player.Character then
+				local hum = player.Character:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 then
+					hum.WalkSpeed = 16
+				else
+					task.spawn(function()
+						pcall(function()
+							player:LoadCharacterAsync()
+						end)
+						sendToLobby(player)
+					end)
+				end
+			end
+		elseif player.Character then
 			player.Character:Destroy()
 		end
 	end
@@ -496,12 +911,27 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		s.inputCount = 0
 	end
 	s.inputCount = (s.inputCount or 0) + 1
+	if action == "DashRelease" then
+		if s.dash and s.dash.started then
+			endDash(p, s)
+		end
+		return
+	end
 	if s.inputCount > 45 then
 		return
 	end
 	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
 		s.drill = ((s.drill or 0) + 1) % 3
 		p:SetAttribute("Drill", ({ "Stand", "Move", "Guard" })[s.drill + 1])
+		return
+	end
+	if action == "LeaveQueue" and lobbyEnabled then
+		queue[p] = nil
+		p:SetAttribute("QueuedMode", nil)
+		return
+	end
+	if action == "ExitTraining" and lobbyEnabled and mode.Training and participants[p] then
+		p:SetAttribute("InTraining", false)
 		return
 	end
 	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
@@ -523,7 +953,10 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "PowerSelect" and (not active or mode.Training) then
-		if mode.Training and (s.strike or s.pending or time < s.recoveryUntil or time < s.dashUntil) then
+		if
+			mode.Training
+			and (not participants[p] or not s.dash or s.strike or s.pending or time < s.recoveryUntil or s.dash.started)
+		then
 			return
 		end
 		if selectPower(p, a) then
@@ -546,8 +979,11 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		p:SetAttribute("Locked", true)
 		return
 	end
-	if action == "Build" and (not active or mode.Training) then
-		if not s.locked or s.loading then
+	if
+		action == "Build"
+		and (not active or (mode.Training and participants[p]) or (lobbyEnabled and not participants[p]))
+	then
+		if (not s.locked and not (lobbyEnabled and not participants[p])) or s.loading then
 			return
 		end
 		if type(a) ~= "string" or type(b) ~= "table" or not cooldown(s, "Build", 0.25) then
@@ -560,7 +996,11 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if type(b.name) ~= "string" or #b.name > 24 or not b.name:match("^[%w _%-]+$") then
 			return
 		end
-		if active and (s.pending or s.strike or s.guard or not ready(p)) then
+		if
+			active
+			and participants[p]
+			and (not s.dash or s.pending or s.strike or s.guard or s.dash.started or not ready(p))
+		then
 			return
 		end
 		s.builds[a] = s.builds[a] or {}
@@ -571,6 +1011,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		p:SetAttribute("Accuracy", 0)
 		s.ammo, s.reserve = g.Magazine, g.Reserve
 		s.weapon, s.stance = "Knife", false
+		if s.dash then
+			Dash.holster(s.dash, time)
+		end
 		stop(p, s, time)
 		publish(p, s)
 		remote:FireClient(p, "Saved", a, build)
@@ -606,7 +1049,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Guard" then
-		if s.slide or s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
+		if s.slide or s.strike or s.dash.started or now < math.max(s.brokenUntil, s.recoveryUntil) then
 			return
 		end
 		if a == "Left" or a == "Right" or a == "High" or a == "Low" then
@@ -630,7 +1073,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		return
 	end
-	if s.guard or s.strike or now < math.max(s.recoveryUntil, s.brokenUntil, s.dashUntil) then
+	if s.guard or s.strike or s.dash.started or now < math.max(s.recoveryUntil, s.brokenUntil) then
 		return
 	end
 	if s.slide then
@@ -702,8 +1145,11 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
 		local new = dest == "Gun" and not stance and g or A.Knife
+		local qualified = Dash.holster(s.dash, now)
 		transition("Equip", old.Holster + new.Equip, function()
 			s.weapon, s.stance = dest, stance
+			Dash.equip(s.dash, stance and "Stance" or dest, os.clock(), qualified and action == "Equip")
+			p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 		end)
 		return
 	end
@@ -727,27 +1173,20 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	end
 	local dir = a.Unit
 	if action == "Dash" then
-		if not cooldown(s, "Dash", Config.DashCooldown) then
+		if now < s.impulseUntil or not Dash.begin(s.dash, now, s.weapon == "Knife" and not s.stance) then
 			return
 		end
 		stop(p, s, now)
-		s.dashUntil = now + Config.DashDuration
-		s.weapon = "Knife"
-		s.stance = false
-		p:SetAttribute("Weapon", "Knife")
-		p:SetAttribute("Stance", false)
-		p:SetAttribute("DashTime", workspace:GetServerTimeNow())
+		s.wallUntil = 0
 		local flat = Vector3.new(dir.X, 0, dir.Z)
-		publish(p, s)
-		if flat.Magnitude < 0.01 then
-			flat = r.CFrame.LookVector
-		end
+		s.dashDirection = (flat.Magnitude > 0.01 and flat or r.CFrame.LookVector).Unit
+		s.dashDistance = 0
+		s.dashRoot = r
 		if r:CanSetNetworkOwnership() then
 			r:SetNetworkOwner(nil)
-			s.impulseUntil = now + Config.DashDuration
 		end
-		r.AssemblyLinearVelocity = flat.Unit * Config.DashSpeed
-			+ Vector3.new(0, math.clamp(r.AssemblyLinearVelocity.Y, -16, 16), 0)
+		p:SetAttribute("DashStatus", "DASHING")
+		moveDash(p, s, r, c, Dash.TapDistance)
 		return
 	end
 	if action == "WallJump" and s.wallNormal and now - s.lastWall < 0.16 and not s.jumped then
@@ -892,6 +1331,26 @@ Run.Heartbeat:Connect(function(dt)
 			s.jumped = false
 			s.wallNormal = nil
 		end
+		if s.dash and s.dash.started then
+			if not active or not h or r ~= s.dashRoot or now < s.impulseUntil then
+				endDash(p, s)
+			else
+				local elapsed = now - s.dash.started
+				local remaining = Dash.distance(elapsed) - s.dashDistance
+				if remaining > 0 then
+					moveDash(p, s, r, c, remaining)
+				end
+				if s.dash.started and elapsed >= Dash.MaxHold then
+					endDash(p, s)
+				end
+			end
+		elseif s.dash then
+			local label = Dash.label(s.dash, now)
+			if label ~= s.dashLabel then
+				s.dashLabel = label
+				p:SetAttribute("DashStatus", label)
+			end
+		end
 		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
 		if h then
 			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
@@ -914,7 +1373,7 @@ Run.Heartbeat:Connect(function(dt)
 				end
 			end
 			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
-			if not active or not s.anchor or now < s.impulseUntil or now < s.dashUntil then
+			if not active or not s.anchor or now < s.impulseUntil or s.dash.started then
 				s.anchor = r.CFrame
 				s.distanceBudget = 12
 			elseif r.Position and s.anchor.Position then
@@ -942,7 +1401,7 @@ Run.Heartbeat:Connect(function(dt)
 			and not s.strike
 			and now >= math.max(s.brokenUntil, s.impulseUntil)
 			and (s.wallUntil or 0) > os.clock()
-			and (s.dashUntil or 0) < os.clock()
+			and not s.dash.started
 			and not s.guard
 			and h.FloorMaterial == Enum.Material.Air
 		then
@@ -964,14 +1423,21 @@ Run.Heartbeat:Connect(function(dt)
 end)
 Players.PlayerRemoving:Connect(function(p)
 	states[p] = nil
+	queue[p] = nil
 	participants[p] = nil
 end)
 status("Waiting for players")
 local function train(p)
+	p:SetAttribute("InTraining", true)
+	p:SetAttribute("InLobby", false)
 	participants = { [p] = true }
 	spawn(p, blue, 1)
 	local _, _, character = body(p)
 	if not character then
+		participants = {}
+		if lobbyEnabled and p.Parent == Players then
+			sendToLobby(p)
+		end
 		return
 	end
 	local archivable = character.Archivable
@@ -993,7 +1459,7 @@ local function train(p)
 	status("Training | Practice against the dummy")
 	local nextHit = 0
 	local cycle = 0
-	while p.Parent == Players do
+	while p.Parent == Players and p:GetAttribute("InTraining") do
 		if not body(p) then
 			spawn(p, blue, 1)
 		end
@@ -1054,6 +1520,103 @@ local function train(p)
 		trainingDummy = nil
 	end
 	template:Destroy()
+	participants = {}
+	if lobbyEnabled and p.Parent == Players then
+		sendToLobby(p)
+		local h = body(p)
+		if h then
+			h.WalkSpeed = 16
+		else
+			pcall(function()
+				p:LoadCharacterAsync()
+			end)
+			sendToLobby(p)
+		end
+	end
+end
+
+if lobbyEnabled then
+	lobbySpawn, signs = Lobby.build(workspace, Config.Modes, function(p, id)
+		if participants[p] or not p:GetAttribute("InLobby") then
+			return
+		end
+		if id == "Locker" then
+			remote:FireClient(p, "OpenLocker")
+		elseif Config.Modes[id] then
+			p:SetAttribute("QueuedMode", Lobby.toggle(queue, p, id))
+		end
+	end)
+	local function join(p)
+		p.CharacterAdded:Connect(function()
+			if not participants[p] then
+				sendToLobby(p)
+			end
+		end)
+		if p.Character then
+			sendToLobby(p)
+		else
+			p:SetAttribute("LobbyRespawning", true)
+			pcall(function()
+				p:LoadCharacterAsync()
+			end)
+			p:SetAttribute("LobbyRespawning", false)
+		end
+	end
+	Players.PlayerAdded:Connect(join)
+	for _, p in Players:GetPlayers() do
+		task.spawn(join, p)
+	end
+	task.spawn(function()
+		while true do
+			Lobby.refresh(signs, queue)
+			for _, p in Players:GetPlayers() do
+				if not participants[p] and not body(p) and not p:GetAttribute("LobbyRespawning") then
+					p:SetAttribute("LobbyRespawning", true)
+					task.spawn(function()
+						pcall(function()
+							p:LoadCharacterAsync()
+						end)
+						p:SetAttribute("LobbyRespawning", false)
+					end)
+				end
+			end
+			task.wait(1)
+		end
+	end)
+	while true do
+		local byMode = {}
+		for p, id in pairs(queue) do
+			if p.Parent == Players and not p:GetAttribute("LobbyRespawning") and body(p) then
+				byMode[id] = byMode[id] or {}
+				table.insert(byMode[id], p)
+			end
+		end
+		for _, id in Lobby.Order do
+			local candidates = byMode[id]
+			local nextMode = Config.Modes[id]
+			if not candidates then
+				continue
+			end
+			table.sort(candidates, function(a, b)
+				return a.UserId < b.UserId
+			end)
+			local required = nextMode.Training and 1 or nextMode.PerTeam * 2
+			if #candidates >= required then
+				loadArena(nextMode)
+				if nextMode.Training then
+					local trainee = candidates[1]
+					queue[trainee] = nil
+					trainee:SetAttribute("QueuedMode", nil)
+					train(trainee)
+					status("Lobby")
+				else
+					runMatch(candidates)
+				end
+				break
+			end
+		end
+		task.wait(1)
+	end
 end
 
 if mode.Training then
