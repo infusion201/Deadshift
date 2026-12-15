@@ -11,6 +11,7 @@ local Moves = require(root.Moves)
 local Models = require(root.Models)
 local Powers = require(root.Powers)
 local profiles = require(root.Profiles).new()
+local Movement = require(root.Movement)
 local powerRuntime
 local mode = assert(Config.Modes[Config.Mode], "Invalid combat mode")
 local maps = SS:WaitForChild("CombatAlphaMaps")
@@ -262,6 +263,9 @@ local function reset(p)
 	s.ccUntil = 0
 	s.wallUntil = 0
 	s.dashUntil = 0
+	s.slide = nil
+	s.carryUntil = 0
+	p:SetAttribute("Sliding", false)
 	s.brokenUntil = 0
 	s.recoveryUntil = 0
 	s.impulseUntil = 0
@@ -602,7 +606,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Guard" then
-		if s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
+		if s.slide or s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
 			return
 		end
 		if a == "Left" or a == "Right" or a == "High" or a == "Low" then
@@ -627,6 +631,34 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.guard or s.strike or now < math.max(s.recoveryUntil, s.brokenUntil, s.dashUntil) then
+		return
+	end
+	if s.slide then
+		if action == "SlideJump" and now - s.slide.start < Movement.Duration then
+			local speed = Movement.jumpCarry(s.slide.sprint, Movement.slideSpeed(s.slide.sprint, now - s.slide.start))
+			r.AssemblyLinearVelocity = s.slide.direction * speed + Vector3.yAxis * math.min(h.JumpPower, 50)
+			h:ChangeState(Enum.HumanoidStateType.Jumping)
+			s.carryUntil = now + Movement.CarryTime
+			s.carrySpeed = speed
+			s.slide = nil
+			p:SetAttribute("Sliding", false)
+		end
+		return
+	end
+	if action == "Slide" then
+		local gear = s.weapon == "Gun" and not s.stance and g or A.Knife
+		local horizontal = r.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		if
+			not Movement.canSlide(s.sprint, h.FloorMaterial ~= Enum.Material.Air, horizontal.Magnitude, gear.Sprint)
+			or not cooldown(s, "Slide", Movement.Cooldown)
+		then
+			return
+		end
+		stop(p, s, now)
+		s.slide = { start = now, direction = horizontal.Unit, sprint = gear.Sprint }
+		r.AssemblyLinearVelocity = horizontal.Unit * Movement.slideSpeed(gear.Sprint, 0)
+			+ Vector3.yAxis * r.AssemblyLinearVelocity.Y
+		p:SetAttribute("Sliding", true)
 		return
 	end
 	if action == "Sprint" and a == true then
@@ -732,9 +764,10 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.sprint then
 			stop(p, s, now)
 		end
-		if now < s.readyAt or s.ammo <= 0 or not cooldown(s, "Fire", 60 / g.RPM) then
+		if now < s.readyAt or s.ammo <= 0 or now < (s.cd.Fire or 0) - (g.Auto and 0.012 or 0) then
 			return
 		end
+		s.cd.Fire = math.max(now - (g.Auto and 0.012 or 0), s.cd.Fire or 0) + 60 / g.RPM
 		s.ammo -= 1
 		p:SetAttribute("Ammo", s.ammo)
 		local spread = s.aim and now >= s.aim and g.Aim or g.Hip
@@ -749,8 +782,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			local ray = (frame * CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)).LookVector
 			local v, hit = target(p, ray, math.max(85, g.Range * 2))
 			if v then
-				connected = true
-				damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name))
+				connected = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name)) or connected
 			end
 		end
 		if mode.Training then
@@ -759,6 +791,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			p:SetAttribute("Accuracy", math.round(s.hits * 100 / s.shots))
 		end
 		remote:FireClient(p, "Kick", g.Vertical, g.Horizontal)
+		if connected then
+			remote:FireClient(p, "HitConfirm")
+		end
 		remote:FireAllClients("Shot", r.Position + Vector3.new(0, 1.5, 0), dir)
 		return
 	end
@@ -860,13 +895,36 @@ Run.Heartbeat:Connect(function(dt)
 		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
 		if h then
 			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
+			local slideSpeed = 0
+			if s.slide then
+				local elapsed = now - s.slide.start
+				local slide = s.slide
+				if
+					not active
+					or elapsed >= Movement.Duration
+					or now < s.impulseUntil
+					or h.FloorMaterial == Enum.Material.Air
+					or workspace:Raycast(r.Position, slide.direction * 2.1, params(c))
+				then
+					s.slide = nil
+					p:SetAttribute("Sliding", false)
+				else
+					slideSpeed = Movement.slideSpeed(slide.sprint, elapsed)
+					r.AssemblyLinearVelocity = slide.direction * slideSpeed + Vector3.yAxis * r.AssemblyLinearVelocity.Y
+				end
+			end
 			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
 			if not active or not s.anchor or now < s.impulseUntil or now < s.dashUntil then
 				s.anchor = r.CFrame
 				s.distanceBudget = 12
 			elseif r.Position and s.anchor.Position then
 				local delta = (r.Position - s.anchor.Position) * Vector3.new(1, 0, 1)
-				local allowed = math.max(h.WalkSpeed, s.wallNormal and now - s.lastWall < 0.35 and 32 or 0)
+				local allowed = math.max(
+					h.WalkSpeed,
+					slideSpeed,
+					now < (s.carryUntil or 0) and s.carrySpeed or 0,
+					s.wallNormal and now - s.lastWall < 0.35 and 32 or 0
+				)
 				s.distanceBudget = math.min(14, s.distanceBudget + allowed * dt * 1.18)
 				if delta.Magnitude > s.distanceBudget then
 					r.CFrame = s.anchor

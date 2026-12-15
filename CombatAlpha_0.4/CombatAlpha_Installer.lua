@@ -440,6 +440,45 @@ end
 local function melee()
 	return p:GetAttribute("Stance") or p:GetAttribute("Weapon") == "Knife"
 end
+local thirdPerson = false
+local originalMinZoom = p.CameraMinZoomDistance
+local recoilPitch, recoilYaw = 0, 0
+local hitUntil = 0
+local cameraToggle = Instance.new("TextButton")
+cameraToggle.Size = UDim2.fromOffset(125, 30)
+cameraToggle.Position = UDim2.new(1, -137, 0, 14)
+cameraToggle.Text = "VIEW [M]"
+cameraToggle.Parent = gui
+local function toggleView()
+	thirdPerson = not thirdPerson
+	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
+end
+cameraToggle.Activated:Connect(toggleView)
+UIS.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.M then
+		toggleView()
+	end
+end)
+local jumpConsumed = false
+UIS.JumpRequest:Connect(function()
+	if p:GetAttribute("Sliding") and not jumpConsumed then
+		jumpConsumed = true
+		send("SlideJump")
+	end
+end)
+CAS:BindActionAtPriority("DeadshiftSlideJump", function(_, phase)
+	if not p:GetAttribute("Sliding") then
+		return Enum.ContextActionResult.Pass
+	end
+	if phase == Enum.UserInputState.Begin and not jumpConsumed then
+		jumpConsumed = true
+		send("SlideJump")
+	end
+	return Enum.ContextActionResult.Sink
+end, false, 3000, Enum.KeyCode.Space)
+p:GetAttributeChangedSignal("Sliding"):Connect(function()
+	jumpConsumed = false
+end)
 local function attack(right, axis)
 	if guard or page.Visible or p:GetAttribute("MenuOpen") then
 		return
@@ -556,6 +595,14 @@ bind(
 		send("Inspect")
 	end),
 	false
+)
+bind(
+	"Slide",
+	{ Enum.KeyCode.LeftControl, Enum.KeyCode.LeftAlt },
+	once(function()
+		send("Slide")
+	end),
+	true
 )
 bind("Sprint", { Enum.KeyCode.LeftShift }, function(phase)
 	send("Sprint", phase == Enum.UserInputState.Begin)
@@ -800,7 +847,19 @@ local function update()
 	)
 end
 local zoom = 0
-Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function()
+Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local combat = root:GetAttribute("RoundActive")
+	local menu = page.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local firstPerson = combat and not menu and not thirdPerson
+	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
+	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
+	end
+	local decay = math.exp(-dt * 19)
+	recoilPitch *= decay
+	recoilYaw *= decay
 	if UIS.MouseEnabled then
 		local lock = root:GetAttribute("RoundActive")
 			and not page.Visible
@@ -824,6 +883,10 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 end)
 Run.RenderStepped:Connect(function(dt)
 	update()
+	local hit = os.clock() < hitUntil
+	dot.BackgroundColor3 = hit and Color3.fromRGB(72, 255, 218) or Color3.new(1, 1, 1)
+	dot.Size = hit and UDim2.fromOffset(10, 10) or UDim2.fromOffset(6, 6)
+	dot.Position = hit and UDim2.new(0.5, -5, 0.5, -5) or UDim2.new(0.5, -3, 0.5, -3)
 	local now = os.clock()
 	if firing and now >= nextFire then
 		fire()
@@ -838,7 +901,11 @@ Run.RenderStepped:Connect(function(dt)
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
 	if h then
-		h.CameraOffset = Vector3.new(1.5, 0.45, 0)
+		local base = thirdPerson and Vector3.new(1.5, 0.45, 0) or Vector3.zero
+		if p:GetAttribute("Sliding") then
+			base -= Vector3.yAxis * 0.85
+		end
+		h.CameraOffset = h.CameraOffset:Lerp(base, 1 - math.exp(-dt * 20))
 	end
 	if (jumping or (UIS.TouchEnabled and h and h.Jump)) and now - lastWall > 0.15 then
 		lastWall = now
@@ -861,8 +928,10 @@ local function fx(pos, color, size)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "Kick" then
-		local cam = workspace.CurrentCamera
-		cam.CFrame *= CFrame.Angles(math.rad(a), math.rad((math.random() - 0.5) * 2 * b), 0)
+		recoilPitch = math.min(6, recoilPitch + a)
+		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
+	elseif kind == "HitConfirm" then
+		hitUntil = os.clock() + 0.13
 	elseif kind == "AbilityFX" then
 		local definition = require(root.Powers).Definitions[b.Power]
 		local part = Instance.new("Part")
@@ -914,6 +983,7 @@ local Moves = require(root.Moves)
 local Models = require(root.Models)
 local Powers = require(root.Powers)
 local profiles = require(root.Profiles).new()
+local Movement = require(root.Movement)
 local powerRuntime
 local mode = assert(Config.Modes[Config.Mode], "Invalid combat mode")
 local maps = SS:WaitForChild("CombatAlphaMaps")
@@ -1165,6 +1235,9 @@ local function reset(p)
 	s.ccUntil = 0
 	s.wallUntil = 0
 	s.dashUntil = 0
+	s.slide = nil
+	s.carryUntil = 0
+	p:SetAttribute("Sliding", false)
 	s.brokenUntil = 0
 	s.recoveryUntil = 0
 	s.impulseUntil = 0
@@ -1505,7 +1578,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Guard" then
-		if s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
+		if s.slide or s.strike or now < math.max(s.dashUntil, s.brokenUntil, s.recoveryUntil) then
 			return
 		end
 		if a == "Left" or a == "Right" or a == "High" or a == "Low" then
@@ -1530,6 +1603,34 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.guard or s.strike or now < math.max(s.recoveryUntil, s.brokenUntil, s.dashUntil) then
+		return
+	end
+	if s.slide then
+		if action == "SlideJump" and now - s.slide.start < Movement.Duration then
+			local speed = Movement.jumpCarry(s.slide.sprint, Movement.slideSpeed(s.slide.sprint, now - s.slide.start))
+			r.AssemblyLinearVelocity = s.slide.direction * speed + Vector3.yAxis * math.min(h.JumpPower, 50)
+			h:ChangeState(Enum.HumanoidStateType.Jumping)
+			s.carryUntil = now + Movement.CarryTime
+			s.carrySpeed = speed
+			s.slide = nil
+			p:SetAttribute("Sliding", false)
+		end
+		return
+	end
+	if action == "Slide" then
+		local gear = s.weapon == "Gun" and not s.stance and g or A.Knife
+		local horizontal = r.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		if
+			not Movement.canSlide(s.sprint, h.FloorMaterial ~= Enum.Material.Air, horizontal.Magnitude, gear.Sprint)
+			or not cooldown(s, "Slide", Movement.Cooldown)
+		then
+			return
+		end
+		stop(p, s, now)
+		s.slide = { start = now, direction = horizontal.Unit, sprint = gear.Sprint }
+		r.AssemblyLinearVelocity = horizontal.Unit * Movement.slideSpeed(gear.Sprint, 0)
+			+ Vector3.yAxis * r.AssemblyLinearVelocity.Y
+		p:SetAttribute("Sliding", true)
 		return
 	end
 	if action == "Sprint" and a == true then
@@ -1635,9 +1736,10 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.sprint then
 			stop(p, s, now)
 		end
-		if now < s.readyAt or s.ammo <= 0 or not cooldown(s, "Fire", 60 / g.RPM) then
+		if now < s.readyAt or s.ammo <= 0 or now < (s.cd.Fire or 0) - (g.Auto and 0.012 or 0) then
 			return
 		end
+		s.cd.Fire = math.max(now - (g.Auto and 0.012 or 0), s.cd.Fire or 0) + 60 / g.RPM
 		s.ammo -= 1
 		p:SetAttribute("Ammo", s.ammo)
 		local spread = s.aim and now >= s.aim and g.Aim or g.Hip
@@ -1652,8 +1754,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			local ray = (frame * CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)).LookVector
 			local v, hit = target(p, ray, math.max(85, g.Range * 2))
 			if v then
-				connected = true
-				damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name))
+				connected = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name)) or connected
 			end
 		end
 		if mode.Training then
@@ -1662,6 +1763,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			p:SetAttribute("Accuracy", math.round(s.hits * 100 / s.shots))
 		end
 		remote:FireClient(p, "Kick", g.Vertical, g.Horizontal)
+		if connected then
+			remote:FireClient(p, "HitConfirm")
+		end
 		remote:FireAllClients("Shot", r.Position + Vector3.new(0, 1.5, 0), dir)
 		return
 	end
@@ -1763,13 +1867,36 @@ Run.Heartbeat:Connect(function(dt)
 		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
 		if h then
 			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
+			local slideSpeed = 0
+			if s.slide then
+				local elapsed = now - s.slide.start
+				local slide = s.slide
+				if
+					not active
+					or elapsed >= Movement.Duration
+					or now < s.impulseUntil
+					or h.FloorMaterial == Enum.Material.Air
+					or workspace:Raycast(r.Position, slide.direction * 2.1, params(c))
+				then
+					s.slide = nil
+					p:SetAttribute("Sliding", false)
+				else
+					slideSpeed = Movement.slideSpeed(slide.sprint, elapsed)
+					r.AssemblyLinearVelocity = slide.direction * slideSpeed + Vector3.yAxis * r.AssemblyLinearVelocity.Y
+				end
+			end
 			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
 			if not active or not s.anchor or now < s.impulseUntil or now < s.dashUntil then
 				s.anchor = r.CFrame
 				s.distanceBudget = 12
 			elseif r.Position and s.anchor.Position then
 				local delta = (r.Position - s.anchor.Position) * Vector3.new(1, 0, 1)
-				local allowed = math.max(h.WalkSpeed, s.wallNormal and now - s.lastWall < 0.35 and 32 or 0)
+				local allowed = math.max(
+					h.WalkSpeed,
+					slideSpeed,
+					now < (s.carryUntil or 0) and s.carrySpeed or 0,
+					s.wallNormal and now - s.lastWall < 0.35 and 32 or 0
+				)
 				s.distanceBudget = math.min(14, s.distanceBudget + allowed * dt * 1.18)
 				if delta.Magnitude > s.distanceBudget then
 					r.CFrame = s.anchor
@@ -2260,6 +2387,32 @@ end
 return Models
 ]====]
 moduleModels.Parent = root
+local moduleMovement = Instance.new("ModuleScript")
+moduleMovement.Name = "Movement"
+moduleMovement.Source = [====[
+local Movement = {
+	Duration = 0.64,
+	Cooldown = 1.1,
+	CarryTime = 0.32,
+}
+
+function Movement.slideSpeed(sprint, elapsed)
+	local start = math.min(34, sprint * 1.14)
+	local finish = sprint * 0.54
+	return start + (finish - start) * math.clamp(elapsed / Movement.Duration, 0, 1)
+end
+
+function Movement.canSlide(sprinting, grounded, speed, sprint)
+	return sprinting and grounded and speed >= sprint * 0.6 and speed <= sprint * 1.22
+end
+
+function Movement.jumpCarry(sprint, current)
+	return math.min(sprint * 1.08, current)
+end
+
+return Movement
+]====]
+moduleMovement.Parent = root
 local moduleMoves = Instance.new("ModuleScript")
 moduleMoves.Name = "Moves"
 moduleMoves.Source = [====[

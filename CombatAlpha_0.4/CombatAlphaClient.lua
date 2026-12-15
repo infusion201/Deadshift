@@ -65,6 +65,45 @@ end
 local function melee()
 	return p:GetAttribute("Stance") or p:GetAttribute("Weapon") == "Knife"
 end
+local thirdPerson = false
+local originalMinZoom = p.CameraMinZoomDistance
+local recoilPitch, recoilYaw = 0, 0
+local hitUntil = 0
+local cameraToggle = Instance.new("TextButton")
+cameraToggle.Size = UDim2.fromOffset(125, 30)
+cameraToggle.Position = UDim2.new(1, -137, 0, 14)
+cameraToggle.Text = "VIEW [M]"
+cameraToggle.Parent = gui
+local function toggleView()
+	thirdPerson = not thirdPerson
+	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
+end
+cameraToggle.Activated:Connect(toggleView)
+UIS.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.M then
+		toggleView()
+	end
+end)
+local jumpConsumed = false
+UIS.JumpRequest:Connect(function()
+	if p:GetAttribute("Sliding") and not jumpConsumed then
+		jumpConsumed = true
+		send("SlideJump")
+	end
+end)
+CAS:BindActionAtPriority("DeadshiftSlideJump", function(_, phase)
+	if not p:GetAttribute("Sliding") then
+		return Enum.ContextActionResult.Pass
+	end
+	if phase == Enum.UserInputState.Begin and not jumpConsumed then
+		jumpConsumed = true
+		send("SlideJump")
+	end
+	return Enum.ContextActionResult.Sink
+end, false, 3000, Enum.KeyCode.Space)
+p:GetAttributeChangedSignal("Sliding"):Connect(function()
+	jumpConsumed = false
+end)
 local function attack(right, axis)
 	if guard or page.Visible or p:GetAttribute("MenuOpen") then
 		return
@@ -181,6 +220,14 @@ bind(
 		send("Inspect")
 	end),
 	false
+)
+bind(
+	"Slide",
+	{ Enum.KeyCode.LeftControl, Enum.KeyCode.LeftAlt },
+	once(function()
+		send("Slide")
+	end),
+	true
 )
 bind("Sprint", { Enum.KeyCode.LeftShift }, function(phase)
 	send("Sprint", phase == Enum.UserInputState.Begin)
@@ -425,7 +472,19 @@ local function update()
 	)
 end
 local zoom = 0
-Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function()
+Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local combat = root:GetAttribute("RoundActive")
+	local menu = page.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local firstPerson = combat and not menu and not thirdPerson
+	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
+	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
+	end
+	local decay = math.exp(-dt * 19)
+	recoilPitch *= decay
+	recoilYaw *= decay
 	if UIS.MouseEnabled then
 		local lock = root:GetAttribute("RoundActive")
 			and not page.Visible
@@ -449,6 +508,10 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 end)
 Run.RenderStepped:Connect(function(dt)
 	update()
+	local hit = os.clock() < hitUntil
+	dot.BackgroundColor3 = hit and Color3.fromRGB(72, 255, 218) or Color3.new(1, 1, 1)
+	dot.Size = hit and UDim2.fromOffset(10, 10) or UDim2.fromOffset(6, 6)
+	dot.Position = hit and UDim2.new(0.5, -5, 0.5, -5) or UDim2.new(0.5, -3, 0.5, -3)
 	local now = os.clock()
 	if firing and now >= nextFire then
 		fire()
@@ -463,7 +526,11 @@ Run.RenderStepped:Connect(function(dt)
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
 	if h then
-		h.CameraOffset = Vector3.new(1.5, 0.45, 0)
+		local base = thirdPerson and Vector3.new(1.5, 0.45, 0) or Vector3.zero
+		if p:GetAttribute("Sliding") then
+			base -= Vector3.yAxis * 0.85
+		end
+		h.CameraOffset = h.CameraOffset:Lerp(base, 1 - math.exp(-dt * 20))
 	end
 	if (jumping or (UIS.TouchEnabled and h and h.Jump)) and now - lastWall > 0.15 then
 		lastWall = now
@@ -486,8 +553,10 @@ local function fx(pos, color, size)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "Kick" then
-		local cam = workspace.CurrentCamera
-		cam.CFrame *= CFrame.Angles(math.rad(a), math.rad((math.random() - 0.5) * 2 * b), 0)
+		recoilPitch = math.min(6, recoilPitch + a)
+		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
+	elseif kind == "HitConfirm" then
+		hitUntil = os.clock() + 0.13
 	elseif kind == "AbilityFX" then
 		local definition = require(root.Powers).Definitions[b.Power]
 		local part = Instance.new("Part")

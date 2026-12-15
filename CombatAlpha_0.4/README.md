@@ -70,3 +70,16 @@ Preset slots use DataStore UpdateAsync with a versioned schema and bounded retri
 Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. A physical lobby, reserved-server matchmaking, parties, reconnection, additional modes, leaderboards and seasons remain outstanding.
 
 The new power runtime compiles, but its world physics and collision paths require Studio testing. CLI simulations exercise the server input gates with a substituted power dispatcher. They do not validate every ability in a Roblox world. Distinct stance timing and force modifiers reuse the manual moves and procedural poses. Full per-style animation sets, professional assets, a selection avatar preview and ranked UI remain pending.
+
+## First-person movement update
+
+Combat defaults to first person. Press M or tap View for third person. Both views use the existing server character-origin hit check. Power and Gunsmith menus release the cursor. Accepted shots apply decaying camera recoil and confirmed damage flashes the reticle.
+
+Hold Shift and reach sprint speed, then press Left Control or Left Alt to slide. Touch users have a Slide button. Jump during the slide to carry a bounded amount of speed. Hold jump alongside a runnable wall and release Space to wall jump on keyboard. Dash, powers, stance, melee and gunfire each require their usual inputs. Sliding has its own cooldown and leaves the two-second dash timer intact. Standard acceleration, strafing and air input use Roblox Humanoid controls.
+
+Studio checklist for this update
+
+- Test the full movement chain with knives and light and heavy weapons. Check early and late slide jumping, walls, ledges, non-flat floors and network latency.
+- Check first-person reticle alignment, corner shots, ADS, menu focus, third-person switching, hit confirmation and recoil across frame rates.
+- Check slide and jump input on touch. Validate actual momentum, landing transitions, simultaneous movement inputs and the two-second dash under replication.
+- Ranked continues in development mode. A physical lobby and live ranked matchmaking remain outstanding from the previous milestone.
