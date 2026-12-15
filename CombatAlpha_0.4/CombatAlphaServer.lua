@@ -42,6 +42,11 @@ end
 local blue = team("Blue", "Bright blue")
 local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
+local Catalog = require(root.Cosmetics)
+local cosmetics = require(root.CosmeticStore).new()
+local Elimination = require(root.EliminationEffects)
+local Parties = require(root.Parties)
+local partyState = Parties.new()
 local states = {}
 local participants = {}
 local active = false
@@ -53,6 +58,22 @@ local tagModels = {}
 local freeScores = {}
 local queue = {}
 local signs, lobbySpawn
+local function cancelQueue(p)
+	for _, member in Parties.members(partyState, p) do
+		queue[member] = nil
+		member:SetAttribute("QueuedMode", nil)
+	end
+end
+local function partyStatus(p)
+	local members = Parties.members(partyState, p)
+	for _, member in members do
+		member:SetAttribute("PartyLeader", members[1].UserId)
+		member:SetAttribute("PartySize", #members)
+	end
+end
+local function partyEligible(p)
+	return p.Parent == Players and p:GetAttribute("InLobby") and not participants[p] and not queue[p]
+end
 local function loadArena(nextMode)
 	arena:Destroy()
 	mode = nextMode
@@ -205,7 +226,7 @@ local function damage(p, v, amount, direction, impulse)
 		end
 		if not perfect then
 			vh:TakeDamage(amount * reduction)
-			if vh.Health <= 0 and mode.Target then
+			if vh.Health <= 0 then
 				recordKill(p, v, vr.Position)
 			end
 		end
@@ -224,7 +245,7 @@ local function damage(p, v, amount, direction, impulse)
 	landed()
 	if amount > 0 then
 		vh:TakeDamage(amount)
-		if vh.Health <= 0 and mode.Target then
+		if vh.Health <= 0 then
 			recordKill(p, v, vr.Position)
 		end
 	end
@@ -268,7 +289,11 @@ local function publish(p, s)
 	p:SetAttribute("ADS", s.stats.ADS)
 	p:SetAttribute("Weapon", s.weapon)
 	p:SetAttribute("Stance", s.stance)
-	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts)
+	local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
+	for category, id in selected do
+		p:SetAttribute("Cosmetic_" .. category, id)
+	end
+	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
 local function stop(p, s, now)
 	if s.sprint then
@@ -282,6 +307,8 @@ local function stop(p, s, now)
 end
 local function reset(p)
 	local s = state(p)
+	s.eliminated = false
+	s.streak = 0
 	s.weapon = "Knife"
 	s.stance = false
 	s.ammo = s.stats.Magazine
@@ -302,6 +329,7 @@ local function reset(p)
 	s.dash = s.dash or Dash.state()
 	s.dash.started = nil
 	s.dash.gunSince = nil
+	p:SetAttribute("DashGunSince", nil)
 	s.dashRoot = nil
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 	s.slide = nil
@@ -339,7 +367,7 @@ local function moveDash(p, s, r, c, distance)
 	local ray = params(c)
 	ray.RespectCanCollide = true
 	local hit = workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), delta, ray)
-	local amount = hit and math.max(0, hit.Distance - 0.25) or distance
+	local amount = Dash.sweptDistance(distance, hit and hit.Distance)
 	r.AssemblyLinearVelocity = Vector3.zero
 	if amount > 0 then
 		c:PivotTo(c:GetPivot() + s.dashDirection * amount)
@@ -467,6 +495,19 @@ powerRuntime = require(root.PowerRuntime)({
 })
 recordKill = function(p, v, position)
 	if not active or not participants[p] or not participants[v] then
+		return
+	end
+	local attacker = state(p)
+	local confirmed, announcement = Elimination.confirm(attacker, state(v))
+	if not confirmed then
+		return
+	end
+	local selected = attacker.cosmetics and attacker.cosmetics.equipped or Catalog.Defaults
+	remote:FireAllClients("CosmeticFX", position, selected.Elimination)
+	if announcement then
+		remote:FireClient(p, "Streak", announcement)
+	end
+	if not mode.Target then
 		return
 	end
 	if mode.Tags then
@@ -926,8 +967,55 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "LeaveQueue" and lobbyEnabled then
-		queue[p] = nil
-		p:SetAttribute("QueuedMode", nil)
+		cancelQueue(p)
+		return
+	end
+	if
+		action == "Party"
+		and lobbyEnabled
+		and not participants[p]
+		and p:GetAttribute("InLobby")
+		and cooldown(s, "Party", 0.5)
+	then
+		if a == "Leave" then
+			cancelQueue(p)
+			local members = table.clone((Parties.members(partyState, p)))
+			Parties.leave(partyState, p)
+			for _, member in members do
+				partyStatus(member)
+			end
+		elseif a == "Decline" then
+			partyState.invites[p] = nil
+			p:SetAttribute("PartyInvite", "")
+		elseif a == "Accept" and partyEligible(p) then
+			if Parties.accept(partyState, p, time, partyEligible) then
+				partyStatus(p)
+			end
+			p:SetAttribute("PartyInvite", "")
+		elseif
+			(a == "Invite" or a == "Transfer")
+			and type(b) == "number"
+			and b ~= 0
+			and b > -1e15
+			and b < 1e15
+			and b % 1 == 0
+		then
+			local guest = Players:GetPlayerByUserId(b)
+			if guest and partyEligible(p) and partyEligible(guest) then
+				if a == "Invite" and Parties.invite(partyState, p, guest, time) then
+					guest:SetAttribute("PartyInvite", p.DisplayName)
+					local invite = partyState.invites[guest]
+					task.delay(30, function()
+						if partyState.invites[guest] == invite then
+							partyState.invites[guest] = nil
+							guest:SetAttribute("PartyInvite", "")
+						end
+					end)
+				elseif a == "Transfer" and Parties.transfer(partyState, p, guest) then
+					partyStatus(p)
+				end
+			end
+		end
 		return
 	end
 	if action == "ExitTraining" and lobbyEnabled and mode.Training and participants[p] then
@@ -936,6 +1024,50 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	end
 	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
 		p:SetAttribute("AwaitRematch", false)
+		return
+	end
+	if action == "TrainingCosmetics" and mode.Training and ready(p) then
+		remote:FireClient(p, "OpenCosmetics", "Locker")
+		return
+	end
+	if action == "CosmeticProfile" and not s.cosmeticBusy and cooldown(s, "CosmeticProfile", 5) then
+		s.cosmeticBusy = true
+		s.cosmetics = cosmetics.load(p.UserId)
+		s.cosmeticBusy = false
+		if p.Parent ~= Players then
+			return
+		end
+		if s.weapon then
+			publish(p, s)
+		end
+		remote:FireClient(
+			p,
+			"CosmeticProfile",
+			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
+			s.cosmetics ~= nil
+		)
+		return
+	end
+	if action == "EquipCosmetic" and not s.cosmeticBusy and cooldown(s, "EquipCosmetic", 0.6) then
+		local allowed = (not active) or not participants[p] or mode.Training
+		if not allowed or not s.cosmetics or not Catalog.selection(s.cosmetics.owned, a, b) then
+			return
+		end
+		s.cosmeticBusy = true
+		local saved = cosmetics.equip(p.UserId, s.cosmetics, a, b)
+		s.cosmeticBusy = false
+		if p.Parent ~= Players then
+			return
+		end
+		if not saved then
+			remote:FireClient(p, "CosmeticSaveFailed")
+			return
+		end
+		s.cosmetics = saved
+		if s.weapon then
+			publish(p, s)
+		end
+		remote:FireClient(p, "CosmeticProfile", saved, true)
 		return
 	end
 	if action == "LoadPresets" and not s.loading and cooldown(s, "LoadPresets", 5) then
@@ -1146,9 +1278,11 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
 		local new = dest == "Gun" and not stance and g or A.Knife
 		local qualified = Dash.holster(s.dash, now)
+		p:SetAttribute("DashGunSince", nil)
 		transition("Equip", old.Holster + new.Equip, function()
 			s.weapon, s.stance = dest, stance
 			Dash.equip(s.dash, stance and "Stance" or dest, os.clock(), qualified and action == "Equip")
+			p:SetAttribute("DashGunSince", s.dash.gunSince and workspace:GetServerTimeNow() or nil)
 			p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 		end)
 		return
@@ -1186,6 +1320,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			r:SetNetworkOwner(nil)
 		end
 		p:SetAttribute("DashStatus", "DASHING")
+		local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
+		remote:FireAllClients("CosmeticFX", r.Position, selected.Dash)
 		moveDash(p, s, r, c, Dash.TapDistance)
 		return
 	end
@@ -1422,6 +1558,14 @@ Run.Heartbeat:Connect(function(dt)
 	end
 end)
 Players.PlayerRemoving:Connect(function(p)
+	cancelQueue(p)
+	local members = table.clone((Parties.members(partyState, p)))
+	Parties.leave(partyState, p)
+	for _, member in members do
+		if member ~= p then
+			partyStatus(member)
+		end
+	end
 	states[p] = nil
 	queue[p] = nil
 	participants[p] = nil
@@ -1541,9 +1685,30 @@ if lobbyEnabled then
 			return
 		end
 		if id == "Locker" then
-			remote:FireClient(p, "OpenLocker")
+			remote:FireClient(p, "OpenCosmetics", "Locker")
+		elseif id == "Shop" then
+			remote:FireClient(p, "OpenCosmetics", "Shop")
 		elseif Config.Modes[id] then
-			p:SetAttribute("QueuedMode", Lobby.toggle(queue, p, id))
+			local members = Parties.members(partyState, p)
+			local requested = Config.Modes[id]
+			if members[1] ~= p then
+				remote:FireClient(p, "Notice", "Party leader controls the queue")
+				return
+			end
+			if #members > (requested.Training and 1 or requested.Solo and 1 or requested.PerTeam) then
+				remote:FireClient(p, "Notice", "Party is too large for this mode")
+				return
+			end
+			for _, member in members do
+				if member.Parent ~= Players or not member:GetAttribute("InLobby") or participants[member] then
+					return
+				end
+			end
+			local newMode = queue[p] ~= id and id or nil
+			for _, member in members do
+				queue[member] = newMode
+				member:SetAttribute("QueuedMode", newMode)
+			end
 		end
 	end)
 	local function join(p)
@@ -1602,6 +1767,12 @@ if lobbyEnabled then
 			end)
 			local required = nextMode.Training and 1 or nextMode.PerTeam * 2
 			if #candidates >= required then
+				if not nextMode.Training then
+					candidates = Parties.pick(partyState, candidates, nextMode.PerTeam)
+					if not candidates then
+						continue
+					end
+				end
 				loadArena(nextMode)
 				if nextMode.Training then
 					local trainee = candidates[1]

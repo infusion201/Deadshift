@@ -1,4 +1,5 @@
 local Models = {}
+local Catalog = require(script.Parent.Cosmetics)
 local cyan = Color3.fromRGB(54, 216, 243)
 local dark = Color3.fromRGB(46, 54, 70)
 local steel = Color3.fromRGB(142, 161, 177)
@@ -22,12 +23,19 @@ local function piece(parent, hand, name, size, offset, color)
 	end
 	part.Parent = parent
 end
-function Models.gun(parent, hand, g, parts)
+function Models.gun(parent, hand, g, parts, skin)
 	local length = 1.2 + g.Weight * 0.16
 	local function box(name, w, h, l, y, z, color)
 		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
 	end
-	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, dark)
+	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
+	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
+	if finish.Look.Stripe then
+		for i = 1, 3 do
+			box("Inlay", 0.346, 0.11, 0.045, 0.36, -0.22 - i * 0.17, steel)
+		end
+	end
 	box("Spine", 0.36, 0.06, length * 0.8, 0.45, -0.4, cyan)
 	box("Handle", 0.23, 0.65, 0.26, 0, 0, steel)
 	box("Stock", 0.3, 0.32, parts.Stock == "Collapsed" and 0.35 or 0.8, 0.28, 0.45, dark)
@@ -46,7 +54,57 @@ function Models.gun(parent, hand, g, parts)
 		box("Lens", 0.19, 0.18, 0.03, 0.68, -0.12 + g.Zoom * 0.045, cyan)
 	end
 end
-function Models.equip(character, weapon, g, parts)
+function Models.knife(parent, hand, frame, skin, style)
+	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.KnifeSkin]
+	local shape = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look.Shape
+	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	piece(parent, hand, "Grip", Vector3.new(0.2, 0.2, 0.8), frame, dark)
+	local widths = { 0.25, 0.17, 0.32, 0.26, 0.31, 0.13, 0.35, 0.26, 0.28, 0.33 }
+	local lengths = { 1.12, 0.98, 0.61, 1.12, 0.77, 1.25, 1.07, 0.77, 1.24, 1.03 }
+	local length = lengths[shape]
+	local curve = shape == 3 and 0.64 or shape == 5 and 0.45 or 0
+	piece(
+		parent,
+		hand,
+		"Blade",
+		Vector3.new(0.1, widths[shape], length),
+		frame * CFrame.new(0, 0, -0.36 - length / 2) * CFrame.Angles(curve, 0, 0),
+		color
+	)
+	if curve > 0 then
+		piece(
+			parent,
+			hand,
+			"Hook",
+			Vector3.new(0.1, 0.23, 0.46),
+			frame * CFrame.new(0, 0.27, -0.98) * CFrame.Angles(curve * 1.9, 0, 0),
+			color
+		)
+	elseif shape == 2 then
+		for _, side in { -1, 1 } do
+			piece(
+				parent,
+				hand,
+				"Split grip",
+				Vector3.new(0.11, 0.15, 0.68),
+				frame * CFrame.new(side * 0.13, 0, 0.03),
+				steel
+			)
+		end
+	elseif shape >= 6 then
+		piece(
+			parent,
+			hand,
+			"Inset",
+			Vector3.new(0.12, 0.12, length * 0.67),
+			frame * CFrame.new(0, 0.02, -0.39 - length / 2),
+			steel
+		)
+		piece(parent, hand, "Guard", Vector3.new(0.32, 0.28, 0.12), frame * CFrame.new(0, 0, -0.39), color)
+	end
+end
+function Models.equip(character, weapon, g, parts, cosmetics)
+	cosmetics = cosmetics or Catalog.Defaults
 	if not character then
 		return
 	end
@@ -62,11 +120,9 @@ function Models.equip(character, weapon, g, parts)
 			continue
 		end
 		if weapon == "Knife" then
-			piece(model, hand, "Hilt", Vector3.new(0.2, 0.2, 0.8), CFrame.identity, dark)
-			piece(model, hand, "Fin", Vector3.new(0.1, 0.25, 1.15), CFrame.new(0, 0, -0.94), steel)
-			piece(model, hand, "Edge", Vector3.new(0.12, 0.06, 1.25), CFrame.new(0, -0.12, -0.98), cyan)
+			Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
 		elseif weapon == "Gun" and side == "Right" then
-			Models.gun(model, hand, g, parts)
+			Models.gun(model, hand, g, parts, cosmetics.GunSkin)
 		end
 	end
 	model.Parent = character

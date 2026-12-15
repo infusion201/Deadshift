@@ -142,13 +142,30 @@ local profiles = {
 		callback(false)
 	end,
 }
-local root = { PowerRuntime = "runtime" }
+local root =
+	{ PowerRuntime = "runtime", Cosmetics = "cosmetics", CosmeticStore = "store", EliminationEffects = "eliminations" }
 local powerRuntime
-local function require()
+local function require(name)
+	if name == "cosmetics" then
+		return Cosmetics
+	end
+	if name == "eliminations" then
+		return EliminationEffects
+	end
+	if name == "store" then
+		return {
+			new = function()
+				return {}
+			end,
+		}
+	end
 	return function(api)
 		return { cast = function() end }
 	end
 end
+local Catalog = Cosmetics
+local Elimination = EliminationEffects
+local cosmetics = {}
 -- SERVER
 local p, v = player(1), player(0)
 local send = remote.OnServerEvent.fire
@@ -280,3 +297,17 @@ assert(Dash.begin(s.dash, t, true))
 reset(p)
 assert(not s.dash.available and not s.dash.started and not s.dash.gunSince)
 print("Passed server weapon transition and respawn dash checks")
+
+local effects = 0
+remote.FireAllClients = function(_, kind, position, id)
+	if kind == "CosmeticFX" then
+		assert(id == "ko1")
+		effects += 1
+	end
+end
+reset(p)
+reset(v)
+damage(p, v, 100)
+damage(p, v, 100)
+assert(effects == 1 and state(p).streak == 1 and state(v).eliminated)
+print("Passed actual server damage elimination and duplicate-hit path")

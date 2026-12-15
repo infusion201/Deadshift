@@ -11,3 +11,7 @@ Based on 60d8e1e. Added eight power prototypes, shared power definitions and run
 # Studio playtest candidate
 
 Based on e81cb81. Replaced dash cooldown with hold/release displacement and a confirmed weapon cycle. Added the local industrial lobby, nine selectable mode prototypes, objective scoring, Bunker, Dead City, a first-person gun model, and session FOV and reduced motion controls. Ranked and purchases remain disabled.
+
+# Beta development
+
+Based on b961a98. Added cosmetic presets and ownership checks, procedural finishes and knife silhouettes, isolated catalog previews, capped defeat and dash effects, streaks, recharge progress, and server-local parties. Real purchases, online ranked and cross-server queue transport remain disabled or pending.

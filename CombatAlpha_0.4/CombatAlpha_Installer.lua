@@ -399,7 +399,12 @@ local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
 local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
+local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
+require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
+remote:FireServer("CosmeticProfile")
 local function label(name, size, pos, text)
 	local l = Instance.new("TextLabel")
 	l.Name = name
@@ -458,12 +463,16 @@ local viewmodel, viewKey
 local function updateView(cam, visible)
 	local parts = {}
 	local gun = p:GetAttribute("Gun")
-	local key = gun or ""
+	local weapon = p:GetAttribute("Weapon")
+	local skin = p:GetAttribute("Cosmetic_GunSkin")
+	local bladeSkin = p:GetAttribute("Cosmetic_KnifeSkin")
+	local bladeStyle = p:GetAttribute("Cosmetic_KnifeStyle")
+	local key = table.concat({ weapon or "", gun or "", skin or "", bladeSkin or "", bladeStyle or "" }, "|")
 	for _, slot in A.Slots do
 		parts[slot] = p:GetAttribute("Part_" .. slot)
 		key ..= "|" .. (parts[slot] or "")
 	end
-	if not visible or not cam or not gun or p:GetAttribute("Weapon") ~= "Gun" or p:GetAttribute("Stance") then
+	if not visible or not cam or not gun or not weapon or p:GetAttribute("Stance") then
 		if viewmodel then
 			viewmodel:Destroy()
 			viewmodel = nil
@@ -480,7 +489,12 @@ local function updateView(cam, visible)
 		end
 		viewmodel = Instance.new("Model")
 		viewmodel.Name = "DeadshiftView"
-		models.gun(viewmodel, nil, stats, parts)
+		if weapon == "Knife" then
+			models.knife(viewmodel, nil, CFrame.new(-0.46, 0, 0), bladeSkin, bladeStyle)
+			models.knife(viewmodel, nil, CFrame.new(0.46, 0, 0), bladeSkin, bladeStyle)
+		else
+			models.gun(viewmodel, nil, stats, parts, skin)
+		end
 		viewmodel.WorldPivot = CFrame.identity
 		viewmodel.Parent = cam
 		viewKey = key
@@ -488,6 +502,9 @@ local function updateView(cam, visible)
 	local aiming = p:GetAttribute("Aiming")
 	local lowered = p:GetAttribute("Sprint") or p:GetAttribute("Action") == "Reload"
 	local position = aiming and Vector3.new(0, -0.67, -1.55) or Vector3.new(0.68, lowered and -1.25 or -0.77, -1.65)
+	if weapon == "Knife" then
+		position = Vector3.new(0, -0.83, -1.3)
+	end
 	local frame = cam.CFrame * CFrame.new(position) * CFrame.Angles(lowered and -0.28 or 0, 0, 0)
 	viewmodel:PivotTo(frame)
 end
@@ -546,7 +563,7 @@ p:GetAttributeChangedSignal("Sliding"):Connect(function()
 	jumpConsumed = false
 end)
 local function attack(right, axis)
-	if guard or page.Visible or p:GetAttribute("MenuOpen") then
+	if guard or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
 		return
 	end
 	if melee() then
@@ -569,6 +586,7 @@ local function bind(name, keys, fn, touch)
 		CAS:BindAction(name, function(_, phase)
 			if
 				page.Visible
+				or cosmeticPage.Visible
 				or UIS:GetFocusedTextBox()
 				or not root:GetAttribute("RoundActive")
 				or p:GetAttribute("InLobby")
@@ -593,10 +611,14 @@ local function bind(name, keys, fn, touch)
 	touchIndex += 1
 	button.Parent = gui
 	local function visibility()
-		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true and not p:GetAttribute("InLobby")
+		button.Visible = not page.Visible
+			and not cosmeticPage.Visible
+			and root:GetAttribute("RoundActive") == true
+			and not p:GetAttribute("InLobby")
 	end
 	visibility()
 	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
+	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
 	p:GetAttributeChangedSignal("InLobby"):Connect(visibility)
 	button.InputBegan:Connect(function(input)
@@ -841,14 +863,17 @@ UIS.InputEnded:Connect(function(input)
 		send("WallJump", aim())
 	end
 end)
-page:GetPropertyChangedSignal("Visible"):Connect(function()
+local function stopMenuInput()
 	firing = false
-	if page.Visible then
+	if page.Visible or cosmeticPage.Visible then
+		send("DashRelease")
 		clearGuard()
 		send("ADS", false)
 		send("Sprint", false)
 	end
-end)
+end
+page:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
+cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 root:GetAttributeChangedSignal("RoundActive"):Connect(function()
 	firing = false
 	guard = false
@@ -889,7 +914,26 @@ leaveButton.Parent = leave
 leaveButton.Activated:Connect(function()
 	send(p:GetAttribute("InTraining") and "ExitTraining" or "LeaveQueue")
 end)
+local recharge = Instance.new("Frame")
+recharge.Size = UDim2.fromOffset(120, 4)
+recharge.Position = UDim2.new(0.5, -60, 1, -58)
+recharge.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
+recharge.BorderSizePixel = 0
+recharge.Parent = gui
+local rechargeFill = Instance.new("Frame")
+rechargeFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
+rechargeFill.BorderSizePixel = 0
+rechargeFill.Parent = recharge
+local trainingLocker = Instance.new("TextButton")
+trainingLocker.Size = UDim2.fromOffset(170, 32)
+trainingLocker.Position = UDim2.fromOffset(12, 231)
+trainingLocker.Text = "Cosmetic previews"
+trainingLocker.Parent = gui
+trainingLocker.Activated:Connect(function()
+	send("TrainingCosmetics")
+end)
 local function update()
+	trainingLocker.Visible = p:GetAttribute("InTraining") == true and not cosmeticPage.Visible and not page.Visible
 	local queued = p:GetAttribute("QueuedMode")
 	local training = config.Mode == "Lobby" and p:GetAttribute("InTraining")
 	leave.Visible = queued ~= nil or training == true
@@ -917,6 +961,12 @@ local function update()
 		root:GetAttribute("RedScore") or 0
 	)
 	local dash = p:GetAttribute("DashStatus") or "DASH READY"
+	local gunSince = p:GetAttribute("DashGunSince")
+	recharge.Visible = dash == "RECHARGING" and gunSince ~= nil
+	if recharge.Visible then
+		rechargeFill.Size =
+			UDim2.fromScale(math.clamp((workspace:GetServerTimeNow() - gunSince) / dashRules.GunHold, 0, 1), 1)
+	end
 	local function cd(key)
 		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
 	end
@@ -938,7 +988,7 @@ end
 local zoom = 0
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
-	local menu = page.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
 	local firstPerson = combat and not menu and not thirdPerson
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
@@ -951,7 +1001,11 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilPitch *= decay
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
-		local lock = combat and not page.Visible and not p:GetAttribute("MenuOpen") and not UIS:GetFocusedTextBox()
+		local lock = combat
+			and not page.Visible
+			and not cosmeticPage.Visible
+			and not p:GetAttribute("MenuOpen")
+			and not UIS:GetFocusedTextBox()
 		UIS.MouseBehavior = lock and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 		UIS.MouseIconEnabled = not lock
 		local c = p.Character
@@ -1014,7 +1068,20 @@ local function fx(pos, color, size)
 	Debris:AddItem(part, 0.18)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
-	if kind == "Kick" then
+	if kind == "CosmeticFX" then
+		local cam = workspace.CurrentCamera
+		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
+			cosmeticEffects.play(workspace, a, b, false)
+		end
+	elseif kind == "Streak" then
+		notice.Text = a
+		notice.Visible = true
+		task.delay(1, function()
+			if notice.Text == a then
+				notice.Visible = false
+			end
+		end)
+	elseif kind == "Kick" then
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
@@ -1104,6 +1171,11 @@ end
 local blue = team("Blue", "Bright blue")
 local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
+local Catalog = require(root.Cosmetics)
+local cosmetics = require(root.CosmeticStore).new()
+local Elimination = require(root.EliminationEffects)
+local Parties = require(root.Parties)
+local partyState = Parties.new()
 local states = {}
 local participants = {}
 local active = false
@@ -1115,6 +1187,22 @@ local tagModels = {}
 local freeScores = {}
 local queue = {}
 local signs, lobbySpawn
+local function cancelQueue(p)
+	for _, member in Parties.members(partyState, p) do
+		queue[member] = nil
+		member:SetAttribute("QueuedMode", nil)
+	end
+end
+local function partyStatus(p)
+	local members = Parties.members(partyState, p)
+	for _, member in members do
+		member:SetAttribute("PartyLeader", members[1].UserId)
+		member:SetAttribute("PartySize", #members)
+	end
+end
+local function partyEligible(p)
+	return p.Parent == Players and p:GetAttribute("InLobby") and not participants[p] and not queue[p]
+end
 local function loadArena(nextMode)
 	arena:Destroy()
 	mode = nextMode
@@ -1267,7 +1355,7 @@ local function damage(p, v, amount, direction, impulse)
 		end
 		if not perfect then
 			vh:TakeDamage(amount * reduction)
-			if vh.Health <= 0 and mode.Target then
+			if vh.Health <= 0 then
 				recordKill(p, v, vr.Position)
 			end
 		end
@@ -1286,7 +1374,7 @@ local function damage(p, v, amount, direction, impulse)
 	landed()
 	if amount > 0 then
 		vh:TakeDamage(amount)
-		if vh.Health <= 0 and mode.Target then
+		if vh.Health <= 0 then
 			recordKill(p, v, vr.Position)
 		end
 	end
@@ -1330,7 +1418,11 @@ local function publish(p, s)
 	p:SetAttribute("ADS", s.stats.ADS)
 	p:SetAttribute("Weapon", s.weapon)
 	p:SetAttribute("Stance", s.stance)
-	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts)
+	local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
+	for category, id in selected do
+		p:SetAttribute("Cosmetic_" .. category, id)
+	end
+	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
 local function stop(p, s, now)
 	if s.sprint then
@@ -1344,6 +1436,8 @@ local function stop(p, s, now)
 end
 local function reset(p)
 	local s = state(p)
+	s.eliminated = false
+	s.streak = 0
 	s.weapon = "Knife"
 	s.stance = false
 	s.ammo = s.stats.Magazine
@@ -1364,6 +1458,7 @@ local function reset(p)
 	s.dash = s.dash or Dash.state()
 	s.dash.started = nil
 	s.dash.gunSince = nil
+	p:SetAttribute("DashGunSince", nil)
 	s.dashRoot = nil
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 	s.slide = nil
@@ -1401,7 +1496,7 @@ local function moveDash(p, s, r, c, distance)
 	local ray = params(c)
 	ray.RespectCanCollide = true
 	local hit = workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), delta, ray)
-	local amount = hit and math.max(0, hit.Distance - 0.25) or distance
+	local amount = Dash.sweptDistance(distance, hit and hit.Distance)
 	r.AssemblyLinearVelocity = Vector3.zero
 	if amount > 0 then
 		c:PivotTo(c:GetPivot() + s.dashDirection * amount)
@@ -1529,6 +1624,19 @@ powerRuntime = require(root.PowerRuntime)({
 })
 recordKill = function(p, v, position)
 	if not active or not participants[p] or not participants[v] then
+		return
+	end
+	local attacker = state(p)
+	local confirmed, announcement = Elimination.confirm(attacker, state(v))
+	if not confirmed then
+		return
+	end
+	local selected = attacker.cosmetics and attacker.cosmetics.equipped or Catalog.Defaults
+	remote:FireAllClients("CosmeticFX", position, selected.Elimination)
+	if announcement then
+		remote:FireClient(p, "Streak", announcement)
+	end
+	if not mode.Target then
 		return
 	end
 	if mode.Tags then
@@ -1988,8 +2096,55 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "LeaveQueue" and lobbyEnabled then
-		queue[p] = nil
-		p:SetAttribute("QueuedMode", nil)
+		cancelQueue(p)
+		return
+	end
+	if
+		action == "Party"
+		and lobbyEnabled
+		and not participants[p]
+		and p:GetAttribute("InLobby")
+		and cooldown(s, "Party", 0.5)
+	then
+		if a == "Leave" then
+			cancelQueue(p)
+			local members = table.clone((Parties.members(partyState, p)))
+			Parties.leave(partyState, p)
+			for _, member in members do
+				partyStatus(member)
+			end
+		elseif a == "Decline" then
+			partyState.invites[p] = nil
+			p:SetAttribute("PartyInvite", "")
+		elseif a == "Accept" and partyEligible(p) then
+			if Parties.accept(partyState, p, time, partyEligible) then
+				partyStatus(p)
+			end
+			p:SetAttribute("PartyInvite", "")
+		elseif
+			(a == "Invite" or a == "Transfer")
+			and type(b) == "number"
+			and b ~= 0
+			and b > -1e15
+			and b < 1e15
+			and b % 1 == 0
+		then
+			local guest = Players:GetPlayerByUserId(b)
+			if guest and partyEligible(p) and partyEligible(guest) then
+				if a == "Invite" and Parties.invite(partyState, p, guest, time) then
+					guest:SetAttribute("PartyInvite", p.DisplayName)
+					local invite = partyState.invites[guest]
+					task.delay(30, function()
+						if partyState.invites[guest] == invite then
+							partyState.invites[guest] = nil
+							guest:SetAttribute("PartyInvite", "")
+						end
+					end)
+				elseif a == "Transfer" and Parties.transfer(partyState, p, guest) then
+					partyStatus(p)
+				end
+			end
+		end
 		return
 	end
 	if action == "ExitTraining" and lobbyEnabled and mode.Training and participants[p] then
@@ -1998,6 +2153,50 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	end
 	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
 		p:SetAttribute("AwaitRematch", false)
+		return
+	end
+	if action == "TrainingCosmetics" and mode.Training and ready(p) then
+		remote:FireClient(p, "OpenCosmetics", "Locker")
+		return
+	end
+	if action == "CosmeticProfile" and not s.cosmeticBusy and cooldown(s, "CosmeticProfile", 5) then
+		s.cosmeticBusy = true
+		s.cosmetics = cosmetics.load(p.UserId)
+		s.cosmeticBusy = false
+		if p.Parent ~= Players then
+			return
+		end
+		if s.weapon then
+			publish(p, s)
+		end
+		remote:FireClient(
+			p,
+			"CosmeticProfile",
+			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
+			s.cosmetics ~= nil
+		)
+		return
+	end
+	if action == "EquipCosmetic" and not s.cosmeticBusy and cooldown(s, "EquipCosmetic", 0.6) then
+		local allowed = (not active) or not participants[p] or mode.Training
+		if not allowed or not s.cosmetics or not Catalog.selection(s.cosmetics.owned, a, b) then
+			return
+		end
+		s.cosmeticBusy = true
+		local saved = cosmetics.equip(p.UserId, s.cosmetics, a, b)
+		s.cosmeticBusy = false
+		if p.Parent ~= Players then
+			return
+		end
+		if not saved then
+			remote:FireClient(p, "CosmeticSaveFailed")
+			return
+		end
+		s.cosmetics = saved
+		if s.weapon then
+			publish(p, s)
+		end
+		remote:FireClient(p, "CosmeticProfile", saved, true)
 		return
 	end
 	if action == "LoadPresets" and not s.loading and cooldown(s, "LoadPresets", 5) then
@@ -2208,9 +2407,11 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
 		local new = dest == "Gun" and not stance and g or A.Knife
 		local qualified = Dash.holster(s.dash, now)
+		p:SetAttribute("DashGunSince", nil)
 		transition("Equip", old.Holster + new.Equip, function()
 			s.weapon, s.stance = dest, stance
 			Dash.equip(s.dash, stance and "Stance" or dest, os.clock(), qualified and action == "Equip")
+			p:SetAttribute("DashGunSince", s.dash.gunSince and workspace:GetServerTimeNow() or nil)
 			p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 		end)
 		return
@@ -2248,6 +2449,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			r:SetNetworkOwner(nil)
 		end
 		p:SetAttribute("DashStatus", "DASHING")
+		local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
+		remote:FireAllClients("CosmeticFX", r.Position, selected.Dash)
 		moveDash(p, s, r, c, Dash.TapDistance)
 		return
 	end
@@ -2484,6 +2687,14 @@ Run.Heartbeat:Connect(function(dt)
 	end
 end)
 Players.PlayerRemoving:Connect(function(p)
+	cancelQueue(p)
+	local members = table.clone((Parties.members(partyState, p)))
+	Parties.leave(partyState, p)
+	for _, member in members do
+		if member ~= p then
+			partyStatus(member)
+		end
+	end
 	states[p] = nil
 	queue[p] = nil
 	participants[p] = nil
@@ -2603,9 +2814,30 @@ if lobbyEnabled then
 			return
 		end
 		if id == "Locker" then
-			remote:FireClient(p, "OpenLocker")
+			remote:FireClient(p, "OpenCosmetics", "Locker")
+		elseif id == "Shop" then
+			remote:FireClient(p, "OpenCosmetics", "Shop")
 		elseif Config.Modes[id] then
-			p:SetAttribute("QueuedMode", Lobby.toggle(queue, p, id))
+			local members = Parties.members(partyState, p)
+			local requested = Config.Modes[id]
+			if members[1] ~= p then
+				remote:FireClient(p, "Notice", "Party leader controls the queue")
+				return
+			end
+			if #members > (requested.Training and 1 or requested.Solo and 1 or requested.PerTeam) then
+				remote:FireClient(p, "Notice", "Party is too large for this mode")
+				return
+			end
+			for _, member in members do
+				if member.Parent ~= Players or not member:GetAttribute("InLobby") or participants[member] then
+					return
+				end
+			end
+			local newMode = queue[p] ~= id and id or nil
+			for _, member in members do
+				queue[member] = newMode
+				member:SetAttribute("QueuedMode", newMode)
+			end
 		end
 	end)
 	local function join(p)
@@ -2664,6 +2896,12 @@ if lobbyEnabled then
 			end)
 			local required = nextMode.Training and 1 or nextMode.PerTeam * 2
 			if #candidates >= required then
+				if not nextMode.Training then
+					candidates = Parties.pick(partyState, candidates, nextMode.PerTeam)
+					if not candidates then
+						continue
+					end
+				end
 				loadArena(nextMode)
 				if nextMode.Training then
 					local trainee = candidates[1]
@@ -2731,6 +2969,615 @@ return {
 }
 ]====]
 moduleConfig.Parent = root
+local moduleCosmeticEffects = Instance.new("ModuleScript")
+moduleCosmeticEffects.Name = "CosmeticEffects"
+moduleCosmeticEffects.Source = [====[
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Catalog = require(script.Parent.Cosmetics)
+local Effects = {}
+local active = 0
+local forms = {
+	Drift = { 8, 0.65, 0.14 },
+	Puff = { 8, 0.55, 0.45 },
+	Pixels = { 12, 0.65, 0.19 },
+	Petals = { 10, 0.95, 0.18 },
+	Bolts = { 7, 0.45, 0.12 },
+	Glitch = { 10, 0.55, 0.17 },
+	Reaper = { 9, 0.65, 0.17 },
+	Crystal = { 10, 0.85, 0.23 },
+	Vortex = { 12, 0.75, 0.17 },
+	Phoenix = { 12, 0.85, 0.16 },
+	Dragon = { 12, 0.95, 0.2 },
+	Moon = { 9, 0.8, 0.17 },
+	Wings = { 12, 0.85, 0.16 },
+	Blade = { 9, 0.65, 0.16 },
+	Fracture = { 12, 0.75, 0.13 },
+	Nova = { 14, 0.85, 0.21 },
+}
+local long = { Bolts = true, Fracture = true, Blade = true, Glitch = true }
+local winged = { Wings = true, Phoenix = true, Reaper = true }
+local cubes = { Pixels = true, Glitch = true, Fracture = true }
+local function offset(pattern, angle, index, radius)
+	local x, z = math.cos(angle), math.sin(angle)
+	if winged[pattern] then
+		return Vector3.new(x * radius, 0.7 + math.abs(x), z * radius * 0.35)
+	end
+	if pattern == "Dragon" then
+		return Vector3.new(x * radius, index * 0.11, z * radius)
+	end
+	if pattern == "Moon" then
+		return Vector3.new(x * radius, 1.4 + z * radius, 0)
+	end
+	if pattern == "Blade" then
+		return Vector3.new(x * 0.22, index * 0.24, z * 0.22)
+	end
+	if pattern == "Petals" then
+		return Vector3.new(x * radius, 1.7 + z * 0.45, z * radius)
+	end
+	return Vector3.new(x * radius, 0.5 + (index % 3) * 0.28, z * radius)
+end
+
+function Effects.play(parent, position, id, reduced)
+	local item = Catalog.Items[id]
+	local form = item and forms[item.Look.Pattern]
+	if not form or active >= 6 then
+		return
+	end
+	active += 1
+	local pattern = item.Look.Pattern
+	local dash = item.Category == "Dash"
+	local count = reduced and 4 or dash and 5 or form[1]
+	local duration = dash and 0.28 or form[2]
+	local model = Instance.new("Model")
+	model.Name = "CosmeticFX"
+	model.Parent = parent
+	for index = 1, count do
+		local angle = index / count * math.pi * 2
+		local start = offset(pattern, angle, index, dash and 0.5 or 0.8)
+		local finish =
+			offset(pattern, angle + ((pattern == "Vortex" or pattern == "Dragon") and 1.2 or 0.15), index, 1.6)
+		if pattern == "Vortex" then
+			finish = -start * 0.1
+		end
+		if pattern == "Petals" then
+			finish -= Vector3.yAxis * 1.1
+		end
+		local part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.CastShadow = false
+		part.Color = Color3.fromRGB(table.unpack(item.Look.Color))
+		part.Material = pattern == "Puff" and Enum.Material.SmoothPlastic or Enum.Material.Neon
+		part.Shape = (cubes[pattern] or long[pattern] or pattern == "Crystal" or winged[pattern])
+				and Enum.PartType.Block
+			or Enum.PartType.Ball
+		local scale = form[3]
+		part.Size = long[pattern] and Vector3.new(scale, scale * 4, scale) or Vector3.one * scale
+		part.CFrame = CFrame.new(position + start) * CFrame.Angles(angle, 0, angle)
+		part.Transparency = pattern == "Puff" and 0.65 or 0.36
+		part.Parent = model
+		TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Quad), {
+			Position = position + finish,
+			Transparency = 1,
+			Size = part.Size * (pattern == "Puff" and 2.5 or 0.4),
+		}):Play()
+	end
+	Debris:AddItem(model, duration + 0.08)
+	task.delay(duration + 0.09, function()
+		active -= 1
+	end)
+end
+return Effects
+]====]
+moduleCosmeticEffects.Parent = root
+local moduleCosmeticMenu = Instance.new("ModuleScript")
+moduleCosmeticMenu.Name = "CosmeticMenu"
+moduleCosmeticMenu.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Models = require(script.Parent.Models)
+local A = require(script.Parent.Arsenal)
+local Effects = require(script.Parent.CosmeticEffects)
+local Run = game:GetService("RunService")
+
+return function(gui, remote, root, player, gunsmith)
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromScale(0.76, 0.77)
+	panel.Position = UDim2.fromScale(0.12, 0.11)
+	panel.BackgroundColor3 = Color3.fromRGB(24, 28, 39)
+	panel.ZIndex = 20
+	panel.Visible = false
+	panel.Parent = gui
+	local function widget(class, parent, text, x, y, w, h)
+		local o = Instance.new(class)
+		o.Position = UDim2.fromScale(x, y)
+		o.Size = UDim2.fromScale(w, h)
+		o.BackgroundColor3 = Color3.fromRGB(41, 49, 64)
+		o.BorderSizePixel = 0
+		if o:IsA("TextLabel") or o:IsA("TextButton") then
+			o.Text = text
+			o.TextScaled = true
+			o.Font = Enum.Font.GothamMedium
+			o.TextColor3 = Color3.fromRGB(227, 239, 244)
+		end
+		o.Parent = parent
+		return o
+	end
+	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
+	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
+	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
+	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
+	local list = widget("ScrollingFrame", panel, "", 0.02, 0.21, 0.29, 0.68)
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.ScrollBarThickness = 6
+	local viewport = widget("ViewportFrame", panel, "", 0.33, 0.21, 0.65, 0.45)
+	viewport.Ambient = Color3.fromRGB(170, 180, 205)
+	local world = Instance.new("WorldModel", viewport)
+	local camera = Instance.new("Camera", viewport)
+	viewport.CurrentCamera = camera
+	local description = widget("TextLabel", panel, "", 0.33, 0.67, 0.65, 0.22)
+	description.TextWrapped = true
+	description.TextYAlignment = Enum.TextYAlignment.Top
+	local preview = widget("TextButton", panel, "Replay", 0.02, 0.91, 0.24, 0.07)
+	local equip = widget("TextButton", panel, "Equip", 0.27, 0.91, 0.34, 0.07)
+	local builds = widget("TextButton", panel, "Gunsmith", 0.62, 0.91, 0.36, 0.07)
+	local profile = { owned = {}, equipped = Catalog.Defaults }
+	local loaded = false
+	local picked, bundle
+	local category = "GunSkin"
+	local gunIndex = 1
+	local angle = 0
+
+	local function dummy()
+		for _, shape in
+			{
+				{ Vector3.new(1, 1, 1), Vector3.new(0, 1.35, 0) },
+				{ Vector3.new(1.5, 1.55, 0.65), Vector3.new(0, 0, 0) },
+				{ Vector3.new(0.52, 1.5, 0.52), Vector3.new(-0.4, -1.45, 0) },
+				{ Vector3.new(0.52, 1.5, 0.52), Vector3.new(0.4, -1.45, 0) },
+			}
+		do
+			local part = Instance.new("Part")
+			part.Anchored = true
+			part.Size = shape[1]
+			part.Position = shape[2]
+			part.Color = Color3.fromRGB(64, 75, 97)
+			part.Parent = world
+		end
+	end
+
+	local function draw()
+		world:ClearAllChildren()
+		if not picked then
+			return
+		end
+		local selected = picked
+		if selected.Category == "GunSkin" then
+			local gun = A.Order[gunIndex]
+			Models.gun(world, nil, A.calculate(gun, {}), {}, selected.Id)
+		elseif selected.Category == "KnifeSkin" or selected.Category == "KnifeStyle" then
+			local skin = selected.Category == "KnifeSkin" and selected.Id or profile.equipped.KnifeSkin
+			local style = selected.Category == "KnifeStyle" and selected.Id or profile.equipped.KnifeStyle
+			Models.knife(world, nil, CFrame.new(-0.52, 0, 0), skin, style)
+			Models.knife(world, nil, CFrame.new(0.52, 0, 0), skin, style)
+		else
+			dummy()
+			Effects.play(world, Vector3.zero, selected.Id, false)
+		end
+		local owned = Catalog.owns(profile.owned, selected.Id)
+		local equipped = profile.equipped[selected.Category] == selected.Id
+		local availability = selected.Free and "Free"
+			or tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+		local ownership = equipped and "Equipped" or owned and "Owned" or "Unowned"
+		description.Text = selected.Name
+			.. "  •  "
+			.. selected.Rarity
+			.. "  •  "
+			.. ownership
+			.. "\n"
+			.. selected.Description
+			.. "  •  "
+			.. availability
+		if bundle then
+			description.Text = bundle.Name
+				.. "\n"
+				.. (bundle.Tagline or "Collection preview")
+				.. "\n"
+				.. (bundle.ProposedPrice and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
+				.. selected.Name
+		end
+		equip.Visible = owned and loaded and not bundle and not equipped
+		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
+	end
+	local function loadCategory(name)
+		category = name
+		list:ClearAllChildren()
+		local layout = Instance.new("UIListLayout", list)
+		layout.Padding = UDim.new(0, 4)
+		local function row(text, choose)
+			local button = widget("TextButton", list, text, 0, 0, 0.96, 0)
+			button.Size = UDim2.new(0.96, 0, 0, 34)
+			button.Activated:Connect(choose)
+		end
+		if name == "Bundles" then
+			bundle = Catalog.Bundles[1]
+			for _, entry in Catalog.Bundles do
+				row(entry.Name, function()
+					bundle = entry
+					picked = Catalog.Items[entry.Items[1]]
+					draw()
+				end)
+			end
+			picked = Catalog.Items[bundle.Items[1]]
+		else
+			picked = nil
+			bundle = nil
+			for _, item in Catalog.Order do
+				if item.Category ~= name then
+					continue
+				end
+				picked = picked or item
+				row(item.Name, function()
+					picked = item
+					draw()
+				end)
+			end
+		end
+		list.CanvasPosition = Vector2.zero
+		draw()
+	end
+	for i, name in ipairs(categories) do
+		widget("TextButton", panel, names[i], 0.02 + (i - 1) * 0.16, 0.115, 0.15, 0.075).Activated:Connect(function()
+			loadCategory(name)
+		end)
+	end
+	preview.Activated:Connect(function()
+		if bundle then
+			local index = table.find(bundle.Items, picked.Id) or 1
+			picked = Catalog.Items[bundle.Items[index % #bundle.Items + 1]]
+		elseif picked and picked.Category == "GunSkin" then
+			gunIndex = gunIndex % #A.Order + 1
+		end
+		draw()
+	end)
+	equip.Activated:Connect(function()
+		if picked and not bundle then
+			remote:FireServer("EquipCosmetic", picked.Category, picked.Id)
+		end
+	end)
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	builds.Activated:Connect(function()
+		panel.Visible = false
+		gunsmith.Visible = true
+	end)
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		player:SetAttribute("CosmeticMenuOpen", panel.Visible)
+		if not panel.Visible then
+			world:ClearAllChildren()
+		end
+	end)
+	remote.OnClientEvent:Connect(function(event, data, available)
+		if event == "CosmeticProfile" then
+			profile = data
+			loaded = available
+			if panel.Visible then
+				draw()
+				if not loaded then
+					description.Text ..= "\nInventory storage unavailable"
+				end
+			end
+		elseif event == "CosmeticSaveFailed" and panel.Visible then
+			description.Text = "Save failed. Equipped item is unchanged."
+		elseif event == "OpenCosmetics" then
+			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
+			builds.Visible = data ~= "Shop"
+			panel.Visible = true
+			loadCategory(category)
+			remote:FireServer("CosmeticProfile")
+		end
+	end)
+	Run.RenderStepped:Connect(function(dt)
+		if not panel.Visible then
+			return
+		end
+		if
+			root:GetAttribute("RoundActive")
+			and not (player:GetAttribute("InLobby") or player:GetAttribute("InTraining"))
+		then
+			panel.Visible = false
+			return
+		end
+		angle += math.min(dt, 0.05) * 0.45
+		camera.CFrame = CFrame.lookAt(Vector3.new(math.cos(angle) * 5.5, 2, math.sin(angle) * 5.5), Vector3.zero)
+	end)
+	return panel
+end
+]====]
+moduleCosmeticMenu.Parent = root
+local moduleCosmeticStore = Instance.new("ModuleScript")
+moduleCosmeticStore.Name = "CosmeticStore"
+moduleCosmeticStore.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Store = {}
+function Store.clean(raw)
+	if type(raw) ~= "table" or raw.version ~= 1 or type(raw.owned) ~= "table" or type(raw.equipped) ~= "table" then
+		return
+	end
+	local profile = { version = 1, owned = {}, equipped = table.clone(Catalog.Defaults) }
+	for id, owned in pairs(raw.owned) do
+		if type(id) ~= "string" or owned ~= true then
+			return
+		end
+		-- Retain entitlements for retired catalog entries.
+		profile.owned[id] = true
+	end
+	for category, id in pairs(raw.equipped) do
+		if Catalog.selection(profile.owned, category, id) then
+			profile.equipped[category] = id
+		end
+	end
+	return profile
+end
+
+function Store.empty()
+	return { version = 1, owned = {}, equipped = table.clone(Catalog.Defaults) }
+end
+
+function Store.new(dataStore, hasBudget, wait)
+	local ds = game:GetService("DataStoreService")
+	local storage = dataStore or ds:GetDataStore("DeadshiftCosmetics_v1")
+	hasBudget = hasBudget or function(requestType)
+		return ds:GetRequestBudgetForRequestType(requestType) > 0
+	end
+	wait = wait or task.wait
+	local pending = 0
+	local function request(requestType, callback)
+		for attempt = 1, 3 do
+			if hasBudget(requestType) then
+				local ok, value = pcall(callback)
+				if ok then
+					return true, value
+				end
+			end
+			if attempt < 3 then
+				wait(attempt)
+			end
+		end
+		return false
+	end
+	local service = {}
+	function service.load(user)
+		local ok, raw = request(Enum.DataStoreRequestType.GetAsync, function()
+			return storage:GetAsync(tostring(user))
+		end)
+		if not ok then
+			return nil
+		end
+		return raw == nil and Store.empty() or Store.clean(raw)
+	end
+	function service.equip(user, profile, category, id)
+		if not profile or not Catalog.selection(profile.owned, category, id) then
+			return
+		end
+		pending += 1
+		local ok, raw = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				local latest = old == nil and Store.empty() or Store.clean(old)
+				if not latest or not Catalog.selection(latest.owned, category, id) then
+					return nil
+				end
+				latest.equipped[category] = id
+				return latest
+			end)
+		end)
+		pending -= 1
+		return ok and Store.clean(raw) or nil
+	end
+	game:BindToClose(function()
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			wait(0.1)
+		end
+	end)
+	return service
+end
+return Store
+]====]
+moduleCosmeticStore.Parent = root
+local moduleCosmetics = Instance.new("ModuleScript")
+moduleCosmetics.Name = "Cosmetics"
+moduleCosmetics.Source = [====[
+local Catalog = { Items = {}, Order = {}, Defaults = {} }
+local function add(category, id, name, rarity, price, look, description)
+	local item = {
+		Id = id,
+		Name = name,
+		Category = category,
+		Rarity = rarity,
+		ProposedPrice = price,
+		Look = look,
+		Description = description,
+		Free = price == 0,
+	}
+	Catalog.Items[id] = item
+	table.insert(Catalog.Order, item)
+	if item.Free and not Catalog.Defaults[category] then
+		Catalog.Defaults[category] = id
+	end
+end
+
+local finishes = {
+	{ "Carbon Black", 29, 34, 41 },
+	{ "Whiteout", 225, 230, 240 },
+	{ "Desert Sand", 175, 144, 99 },
+	{ "Forest Camo", 74, 105, 66 },
+	{ "Arctic Steel", 141, 185, 207 },
+	{ "Crimson Fade", 174, 48, 62 },
+	{ "Neon Circuit", 42, 198, 168 },
+	{ "Toxic Chrome", 143, 199, 67 },
+	{ "Frostbite", 94, 176, 240 },
+	{ "Midnight Blue", 40, 63, 134 },
+	{ "Golden Alloy", 211, 167, 71 },
+	{ "Static Surge", 72, 162, 234 },
+	{ "Solar Burn", 238, 108, 35 },
+	{ "Violet Rift", 149, 72, 224 },
+	{ "Frozen Chrome", 143, 216, 234 },
+	{ "Plasma Core", 224, 70, 160 },
+	{ "Black Diamond", 27, 32, 47 },
+	{ "Celestial Phantom", 225, 204, 145 },
+	{ "Void Reaper", 75, 35, 115 },
+	{ "Founder's Genesis", 189, 119, 53 },
+}
+for i, finish in ipairs(finishes) do
+	local rarity = i <= 6 and "Common" or i <= 11 and "Rare" or i <= 16 and "Legendary" or "Collector"
+	local color = { finish[2], finish[3], finish[4] }
+	add(
+		"GunSkin",
+		"gun" .. i,
+		finish[1],
+		rarity,
+		i == 1 and 0 or i <= 6 and 50 or i <= 11 and 199 or i <= 16 and 599 or 999,
+		{ Color = color, Material = i >= 17 and "Glass" or "Metal", Stripe = i > 5 },
+		"Receiver finish"
+	)
+end
+local bladeNames = {
+	"Carbon Fiber",
+	"Arctic Chrome",
+	"Crimson Steel",
+	"Gold Alloy",
+	"Obsidian",
+	"Neon Voltage",
+	"Frozen Crystal",
+	"Inferno",
+	"Violet Void",
+	"Celestial Gold",
+}
+local styleNames = {
+	"Dual Daggers",
+	"Dual Butterfly Knives",
+	"Dual Karambits",
+	"Dual Tanto",
+	"Dual Reapers",
+	"Dual Phantom Blades",
+	"Dual Crystal Daggers",
+	"Dual Kunai",
+	"Dual Celestial Blades",
+	"Dual Obsidian Blades",
+}
+for i, name in ipairs(bladeNames) do
+	local color = finishes[i + 3]
+	add(
+		"KnifeSkin",
+		"blade" .. i,
+		name,
+		i >= 7 and "Rare" or "Common",
+		i == 1 and 0 or 99,
+		{ Color = { color[2], color[3], color[4] }, Material = "Metal" },
+		"Finish applied to both blades"
+	)
+end
+for i, name in ipairs(styleNames) do
+	add(
+		"KnifeStyle",
+		"style" .. i,
+		name,
+		i >= 7 and "Legendary" or "Rare",
+		i == 1 and 0 or 799,
+		{ Shape = i },
+		"Paired blade silhouette"
+	)
+end
+local effects = {
+	{ "Default Dissolve", 0, "Drift", 185, 210, 224 },
+	{ "Smoke Vanish", 49, "Puff", 135, 147, 160 },
+	{ "Pixel Explosion", 99, "Pixels", 63, 226, 208 },
+	{ "Cherry Blossom", 149, "Petals", 248, 150, 200 },
+	{ "Thunder Judgment", 299, "Bolts", 95, 173, 255 },
+	{ "System Deleted", 399, "Glitch", 108, 252, 199 },
+	{ "Shadow Reaper", 499, "Reaper", 79, 55, 126 },
+	{ "Absolute Zero", 599, "Crystal", 151, 221, 255 },
+	{ "Void Consumption", 799, "Vortex", 156, 82, 241 },
+	{ "Phoenix Curse", 999, "Phoenix", 255, 144, 65 },
+	{ "Dragon Soul", 999, "Dragon", 93, 230, 211 },
+	{ "Blood Moon", 1499, "Moon", 187, 55, 79 },
+	{ "Fallen Angel", 1999, "Wings", 119, 109, 166 },
+	{ "Divine Judgment", 2499, "Blade", 249, 206, 99 },
+	{ "End of Reality", 4999, "Fracture", 156, 120, 252 },
+	{ "Celestial Destruction", 7499, "Nova", 248, 213, 128 },
+}
+for i, entry in ipairs(effects) do
+	add(
+		"Elimination",
+		"ko" .. i,
+		entry[1],
+		i <= 3 and "Common" or i <= 8 and "Epic" or i <= 12 and "Legendary" or "Collector",
+		entry[2],
+		{ Pattern = entry[3], Color = { entry[4], entry[5], entry[6] } },
+		"Effect on a confirmed elimination"
+	)
+end
+local dashNames = {
+	"Default Shift",
+	"Electric Shift",
+	"Flame Shift",
+	"Shadow Shift",
+	"Frost Shift",
+	"Glitch Shift",
+	"Dragon Shift",
+	"Celestial Shift",
+}
+local dashPrices = { 0, 149, 299, 499, 499, 699, 999, 1499 }
+local dashPatterns = { 1, 5, 10, 7, 8, 6, 11, 16 }
+for i, name in ipairs(dashNames) do
+	local entry = effects[dashPatterns[i]]
+	add(
+		"Dash",
+		"shift" .. i,
+		name,
+		i == 1 and "Common" or "Epic",
+		dashPrices[i],
+		{ Pattern = entry[3], Color = { entry[4], entry[5], entry[6] } },
+		"Short cosmetic dash accent"
+	)
+end
+Catalog.Bundles = {
+	{ Name = "Voltage Collection", Items = { "gun12", "blade6", "ko5", "shift2" } },
+	{ Name = "Inferno Collection", Items = { "gun13", "blade8", "ko10", "shift3" } },
+	{ Name = "Void Collection", Items = { "gun19", "blade9", "ko9", "shift4" } },
+	{ Name = "Black Diamond Collection", Items = { "gun17", "blade5", "style10", "ko8" } },
+	{ Name = "Celestial Phantom Collection", Items = { "gun18", "blade10", "style9", "ko16", "shift8" } },
+	{ Name = "Founder's Genesis Collection", Items = { "gun20", "blade4", "ko14" } },
+	{
+		Name = "The Sovereign Collection",
+		Tagline = "FOR THE RICH, IF YOU DARE.",
+		ProposedPrice = 100000,
+		Items = { "gun17", "gun18", "style9", "blade10", "ko16", "shift8" },
+		Concept = true,
+	},
+}
+function Catalog.owns(owned, id)
+	local item = Catalog.Items[id]
+	return item ~= nil and (item.Free or owned[id] == true)
+end
+function Catalog.selection(owned, category, id)
+	if type(category) ~= "string" or type(id) ~= "string" then
+		return
+	end
+	local item = Catalog.Items[id]
+	if item and item.Category == category and Catalog.owns(owned, id) then
+		return id
+	end
+	return nil
+end
+return Catalog
+]====]
+moduleCosmetics.Parent = root
 local moduleDash = Instance.new("ModuleScript")
 moduleDash.Name = "Dash"
 moduleDash.Source = [====[
@@ -2757,6 +3604,13 @@ end
 
 function Dash.distance(elapsed)
 	return Dash.TapDistance + (Dash.MaxDistance - Dash.TapDistance) * math.clamp(elapsed / Dash.MaxHold, 0, 1)
+end
+
+function Dash.sweptDistance(requested, obstacle)
+	if obstacle == nil then
+		return requested
+	end
+	return math.clamp(obstacle - 0.25, 0, requested)
 end
 
 function Dash.holster(state, now)
@@ -2792,6 +3646,33 @@ end
 return Dash
 ]====]
 moduleDash.Parent = root
+local moduleEliminationEffects = Instance.new("ModuleScript")
+moduleEliminationEffects.Name = "EliminationEffects"
+moduleEliminationEffects.Source = [====[
+local Service = {}
+local announcements = {
+	[2] = "DOUBLE SHIFT",
+	[3] = "TRIPLE SHIFT",
+	[4] = "OVERDRIVE",
+	[5] = "UNSTOPPABLE",
+	[7] = "GODSHIFT",
+	[10] = "REALITY BREAKER",
+	[15] = "DEATH INCARNATE",
+}
+
+-- Mark the victim's life before any score or cosmetic notifications are sent.
+function Service.confirm(attacker, victim)
+	if victim.eliminated then
+		return false
+	end
+	victim.eliminated = true
+	victim.streak = 0
+	attacker.streak = (attacker.streak or 0) + 1
+	return true, announcements[attacker.streak]
+end
+return Service
+]====]
+moduleEliminationEffects.Parent = root
 local moduleGunsmith = Instance.new("ModuleScript")
 moduleGunsmith.Name = "Gunsmith"
 moduleGunsmith.Source = [====[
@@ -3122,7 +4003,7 @@ function Lobby.build(parent, modes, onInteract)
 			required = mode and (mode.Training and 1 or mode.PerTeam * 2),
 		}
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = mode and "Join / leave" or id == "Locker" and "Open Gunsmith" or "Coming soon"
+		prompt.ActionText = mode and "Join / leave" or id == "Locker" and "Open locker" or "Browse previews"
 		prompt.ObjectText = name
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.MaxActivationDistance = 9
@@ -3147,7 +4028,7 @@ function Lobby.refresh(signs, queue)
 	for id, sign in pairs(signs) do
 		local text = sign.required and string.format("%s / %d queued • Casual", counts[id] or 0, sign.required)
 			or id == "Locker" and "Weapons and presets"
-			or "Coming soon"
+			or "Preview catalog"
 		sign.title.Text = sign.name .. "\n" .. text
 	end
 end
@@ -3198,6 +4079,7 @@ local moduleModels = Instance.new("ModuleScript")
 moduleModels.Name = "Models"
 moduleModels.Source = [====[
 local Models = {}
+local Catalog = require(script.Parent.Cosmetics)
 local cyan = Color3.fromRGB(54, 216, 243)
 local dark = Color3.fromRGB(46, 54, 70)
 local steel = Color3.fromRGB(142, 161, 177)
@@ -3221,12 +4103,19 @@ local function piece(parent, hand, name, size, offset, color)
 	end
 	part.Parent = parent
 end
-function Models.gun(parent, hand, g, parts)
+function Models.gun(parent, hand, g, parts, skin)
 	local length = 1.2 + g.Weight * 0.16
 	local function box(name, w, h, l, y, z, color)
 		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
 	end
-	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, dark)
+	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
+	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
+	if finish.Look.Stripe then
+		for i = 1, 3 do
+			box("Inlay", 0.346, 0.11, 0.045, 0.36, -0.22 - i * 0.17, steel)
+		end
+	end
 	box("Spine", 0.36, 0.06, length * 0.8, 0.45, -0.4, cyan)
 	box("Handle", 0.23, 0.65, 0.26, 0, 0, steel)
 	box("Stock", 0.3, 0.32, parts.Stock == "Collapsed" and 0.35 or 0.8, 0.28, 0.45, dark)
@@ -3245,7 +4134,57 @@ function Models.gun(parent, hand, g, parts)
 		box("Lens", 0.19, 0.18, 0.03, 0.68, -0.12 + g.Zoom * 0.045, cyan)
 	end
 end
-function Models.equip(character, weapon, g, parts)
+function Models.knife(parent, hand, frame, skin, style)
+	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.KnifeSkin]
+	local shape = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look.Shape
+	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	piece(parent, hand, "Grip", Vector3.new(0.2, 0.2, 0.8), frame, dark)
+	local widths = { 0.25, 0.17, 0.32, 0.26, 0.31, 0.13, 0.35, 0.26, 0.28, 0.33 }
+	local lengths = { 1.12, 0.98, 0.61, 1.12, 0.77, 1.25, 1.07, 0.77, 1.24, 1.03 }
+	local length = lengths[shape]
+	local curve = shape == 3 and 0.64 or shape == 5 and 0.45 or 0
+	piece(
+		parent,
+		hand,
+		"Blade",
+		Vector3.new(0.1, widths[shape], length),
+		frame * CFrame.new(0, 0, -0.36 - length / 2) * CFrame.Angles(curve, 0, 0),
+		color
+	)
+	if curve > 0 then
+		piece(
+			parent,
+			hand,
+			"Hook",
+			Vector3.new(0.1, 0.23, 0.46),
+			frame * CFrame.new(0, 0.27, -0.98) * CFrame.Angles(curve * 1.9, 0, 0),
+			color
+		)
+	elseif shape == 2 then
+		for _, side in { -1, 1 } do
+			piece(
+				parent,
+				hand,
+				"Split grip",
+				Vector3.new(0.11, 0.15, 0.68),
+				frame * CFrame.new(side * 0.13, 0, 0.03),
+				steel
+			)
+		end
+	elseif shape >= 6 then
+		piece(
+			parent,
+			hand,
+			"Inset",
+			Vector3.new(0.12, 0.12, length * 0.67),
+			frame * CFrame.new(0, 0.02, -0.39 - length / 2),
+			steel
+		)
+		piece(parent, hand, "Guard", Vector3.new(0.32, 0.28, 0.12), frame * CFrame.new(0, 0, -0.39), color)
+	end
+end
+function Models.equip(character, weapon, g, parts, cosmetics)
+	cosmetics = cosmetics or Catalog.Defaults
 	if not character then
 		return
 	end
@@ -3261,11 +4200,9 @@ function Models.equip(character, weapon, g, parts)
 			continue
 		end
 		if weapon == "Knife" then
-			piece(model, hand, "Hilt", Vector3.new(0.2, 0.2, 0.8), CFrame.identity, dark)
-			piece(model, hand, "Fin", Vector3.new(0.1, 0.25, 1.15), CFrame.new(0, 0, -0.94), steel)
-			piece(model, hand, "Edge", Vector3.new(0.12, 0.06, 1.25), CFrame.new(0, -0.12, -0.98), cyan)
+			Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
 		elseif weapon == "Gun" and side == "Right" then
-			Models.gun(model, hand, g, parts)
+			Models.gun(model, hand, g, parts, cosmetics.GunSkin)
 		end
 	end
 	model.Parent = character
@@ -3370,6 +4307,200 @@ end
 return M
 ]====]
 moduleMoves.Parent = root
+local moduleParties = Instance.new("ModuleScript")
+moduleParties.Name = "Parties"
+moduleParties.Source = [====[
+local Parties = {}
+function Parties.new()
+	return { groups = {}, invites = {} }
+end
+function Parties.members(state, player)
+	local group = state.groups[player]
+	return group and group.members or { player }
+end
+function Parties.leave(state, player)
+	local group = state.groups[player]
+	state.invites[player] = nil
+	if not group then
+		return
+	end
+	state.groups[player] = nil
+	table.remove(group.members, table.find(group.members, player))
+	if #group.members == 1 then
+		state.groups[group.members[1]] = nil
+	end
+end
+function Parties.invite(state, leader, guest, now)
+	local members = Parties.members(state, leader)
+	if leader == guest or members[1] ~= leader or #members >= 4 or state.groups[guest] then
+		return false
+	end
+	state.invites[guest] = { leader = leader, expires = now + 30 }
+	return true
+end
+function Parties.accept(state, guest, now, eligible)
+	local invite = state.invites[guest]
+	state.invites[guest] = nil
+	if not invite or invite.expires <= now or state.groups[guest] or not eligible(invite.leader) then
+		return false
+	end
+	local leader = invite.leader
+	local group = state.groups[leader] or { members = { leader } }
+	if group.members[1] ~= leader or #group.members >= 4 then
+		return false
+	end
+	table.insert(group.members, guest)
+	state.groups[guest] = group
+	state.groups[leader] = group
+	return true
+end
+function Parties.transfer(state, leader, guest)
+	local group = state.groups[leader]
+	if not group or group.members[1] ~= leader or guest == leader or state.groups[guest] ~= group then
+		return false
+	end
+	local index = table.find(group.members, guest)
+	group.members[1], group.members[index] = guest, leader
+	return true
+end
+
+-- The table has at most 25 states for two teams of four.
+function Parties.pick(state, candidates, teamSize)
+	local eligible = {}
+	for _, p in candidates do
+		eligible[p] = true
+	end
+	local layouts = { ["0:0"] = { {}, {} } }
+	for _, leader in candidates do
+		local members = Parties.members(state, leader)
+		if members[1] ~= leader then
+			continue
+		end
+		local complete = true
+		for _, p in members do
+			if not eligible[p] then
+				complete = false
+				break
+			end
+		end
+		if not complete or #members > teamSize then
+			continue
+		end
+		local nextLayouts = table.clone(layouts)
+		for _, layout in pairs(layouts) do
+			for side = 1, 2 do
+				if #layout[side] + #members > teamSize then
+					continue
+				end
+				local nextTeam = table.clone(layout[side])
+				for _, p in members do
+					table.insert(nextTeam, p)
+				end
+				local nextLayout = table.clone(layout)
+				nextLayout[side] = nextTeam
+				local key = #nextLayout[1] .. ":" .. #nextLayout[2]
+				nextLayouts[key] = nextLayouts[key] or nextLayout
+			end
+		end
+		layouts = nextLayouts
+	end
+	local complete = layouts[teamSize .. ":" .. teamSize]
+	if not complete then
+		return nil
+	end
+	local roster = table.clone(complete[1])
+	for _, p in complete[2] do
+		table.insert(roster, p)
+	end
+	return roster
+end
+return Parties
+]====]
+moduleParties.Parent = root
+local modulePartyMenu = Instance.new("ModuleScript")
+modulePartyMenu.Name = "PartyMenu"
+modulePartyMenu.Source = [====[
+local Players = game:GetService("Players")
+return function(gui, remote, player)
+	local function control(class, parent, text, x, y, w, h)
+		local v = Instance.new(class)
+		v.Text = text
+		v.TextScaled = true
+		v.TextColor3 = Color3.fromRGB(227, 239, 244)
+		v.BackgroundColor3 = Color3.fromRGB(39, 49, 64)
+		v.Position = UDim2.fromScale(x, y)
+		v.Size = UDim2.fromScale(w, h)
+		v.Parent = parent
+		return v
+	end
+	local open = control("TextButton", gui, "Party", 0.02, 0.32, 0.15, 0.05)
+	local panel = Instance.new("Frame")
+	panel.Position = UDim2.fromScale(0.23, 0.22)
+	panel.Size = UDim2.fromScale(0.54, 0.52)
+	panel.BackgroundColor3 = Color3.fromRGB(22, 29, 40)
+	panel.ZIndex = 22
+	panel.Visible = false
+	panel.Parent = gui
+	local status = control("TextLabel", panel, "", 0.03, 0.04, 0.94, 0.13)
+	local invite = control("TextLabel", panel, "", 0.03, 0.2, 0.94, 0.12)
+	local selected
+	local picker = control("TextButton", panel, "Select a player", 0.03, 0.37, 0.94, 0.13)
+	picker.Activated:Connect(function()
+		local candidates = {}
+		for _, candidate in Players:GetPlayers() do
+			if candidate ~= player and candidate:GetAttribute("InLobby") then
+				table.insert(candidates, candidate)
+			end
+		end
+		table.sort(candidates, function(a, b)
+			return a.UserId < b.UserId
+		end)
+		local index = table.find(candidates, selected) or 0
+		selected = #candidates > 0 and candidates[index % #candidates + 1] or nil
+		picker.Text = selected and selected.DisplayName .. " (@" .. selected.Name .. ")" or "No available players"
+	end)
+	for index, action in ipairs({ "Invite", "Transfer", "Accept", "Decline", "Leave", "Close" }) do
+		control(
+			"TextButton",
+			panel,
+			action,
+			0.03 + ((index - 1) % 3) * 0.32,
+			0.56 + math.floor((index - 1) / 3) * 0.18,
+			0.30,
+			0.15
+		).Activated:Connect(function()
+			if action == "Close" then
+				panel.Visible = false
+				return
+			end
+			remote:FireServer("Party", action, selected and selected.UserId)
+		end)
+	end
+	local function refresh()
+		open.Visible = player:GetAttribute("InLobby") == true
+		if not open.Visible then
+			panel.Visible = false
+		end
+		local leader = Players:GetPlayerByUserId(player:GetAttribute("PartyLeader") or player.UserId)
+		status.Text = string.format(
+			"Party • %d / 4 • %s",
+			player:GetAttribute("PartySize") or 1,
+			leader and leader.DisplayName or player.DisplayName
+		)
+		local from = player:GetAttribute("PartyInvite")
+		invite.Text = from and from ~= "" and ("Invitation from " .. from) or "Invite players in this lobby"
+		open.Text = from and from ~= "" and "Party invite" or "Party"
+	end
+	for _, attribute in { "InLobby", "PartyLeader", "PartySize", "PartyInvite" } do
+		player:GetAttributeChangedSignal(attribute):Connect(refresh)
+	end
+	open.Activated:Connect(function()
+		panel.Visible = not panel.Visible
+	end)
+	refresh()
+end
+]====]
+modulePartyMenu.Parent = root
 local modulePowerMenu = Instance.new("ModuleScript")
 modulePowerMenu.Name = "PowerMenu"
 modulePowerMenu.Source = [====[

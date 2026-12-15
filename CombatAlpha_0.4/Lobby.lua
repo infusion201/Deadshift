@@ -86,7 +86,7 @@ function Lobby.build(parent, modes, onInteract)
 			required = mode and (mode.Training and 1 or mode.PerTeam * 2),
 		}
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = mode and "Join / leave" or id == "Locker" and "Open Gunsmith" or "Coming soon"
+		prompt.ActionText = mode and "Join / leave" or id == "Locker" and "Open locker" or "Browse previews"
 		prompt.ObjectText = name
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.MaxActivationDistance = 9
@@ -111,7 +111,7 @@ function Lobby.refresh(signs, queue)
 	for id, sign in pairs(signs) do
 		local text = sign.required and string.format("%s / %d queued • Casual", counts[id] or 0, sign.required)
 			or id == "Locker" and "Weapons and presets"
-			or "Coming soon"
+			or "Preview catalog"
 		sign.title.Text = sign.name .. "\n" .. text
 	end
 end

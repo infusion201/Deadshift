@@ -16,7 +16,12 @@ local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
 local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
+local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
+require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
+remote:FireServer("CosmeticProfile")
 local function label(name, size, pos, text)
 	local l = Instance.new("TextLabel")
 	l.Name = name
@@ -75,12 +80,16 @@ local viewmodel, viewKey
 local function updateView(cam, visible)
 	local parts = {}
 	local gun = p:GetAttribute("Gun")
-	local key = gun or ""
+	local weapon = p:GetAttribute("Weapon")
+	local skin = p:GetAttribute("Cosmetic_GunSkin")
+	local bladeSkin = p:GetAttribute("Cosmetic_KnifeSkin")
+	local bladeStyle = p:GetAttribute("Cosmetic_KnifeStyle")
+	local key = table.concat({ weapon or "", gun or "", skin or "", bladeSkin or "", bladeStyle or "" }, "|")
 	for _, slot in A.Slots do
 		parts[slot] = p:GetAttribute("Part_" .. slot)
 		key ..= "|" .. (parts[slot] or "")
 	end
-	if not visible or not cam or not gun or p:GetAttribute("Weapon") ~= "Gun" or p:GetAttribute("Stance") then
+	if not visible or not cam or not gun or not weapon or p:GetAttribute("Stance") then
 		if viewmodel then
 			viewmodel:Destroy()
 			viewmodel = nil
@@ -97,7 +106,12 @@ local function updateView(cam, visible)
 		end
 		viewmodel = Instance.new("Model")
 		viewmodel.Name = "DeadshiftView"
-		models.gun(viewmodel, nil, stats, parts)
+		if weapon == "Knife" then
+			models.knife(viewmodel, nil, CFrame.new(-0.46, 0, 0), bladeSkin, bladeStyle)
+			models.knife(viewmodel, nil, CFrame.new(0.46, 0, 0), bladeSkin, bladeStyle)
+		else
+			models.gun(viewmodel, nil, stats, parts, skin)
+		end
 		viewmodel.WorldPivot = CFrame.identity
 		viewmodel.Parent = cam
 		viewKey = key
@@ -105,6 +119,9 @@ local function updateView(cam, visible)
 	local aiming = p:GetAttribute("Aiming")
 	local lowered = p:GetAttribute("Sprint") or p:GetAttribute("Action") == "Reload"
 	local position = aiming and Vector3.new(0, -0.67, -1.55) or Vector3.new(0.68, lowered and -1.25 or -0.77, -1.65)
+	if weapon == "Knife" then
+		position = Vector3.new(0, -0.83, -1.3)
+	end
 	local frame = cam.CFrame * CFrame.new(position) * CFrame.Angles(lowered and -0.28 or 0, 0, 0)
 	viewmodel:PivotTo(frame)
 end
@@ -163,7 +180,7 @@ p:GetAttributeChangedSignal("Sliding"):Connect(function()
 	jumpConsumed = false
 end)
 local function attack(right, axis)
-	if guard or page.Visible or p:GetAttribute("MenuOpen") then
+	if guard or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
 		return
 	end
 	if melee() then
@@ -186,6 +203,7 @@ local function bind(name, keys, fn, touch)
 		CAS:BindAction(name, function(_, phase)
 			if
 				page.Visible
+				or cosmeticPage.Visible
 				or UIS:GetFocusedTextBox()
 				or not root:GetAttribute("RoundActive")
 				or p:GetAttribute("InLobby")
@@ -210,10 +228,14 @@ local function bind(name, keys, fn, touch)
 	touchIndex += 1
 	button.Parent = gui
 	local function visibility()
-		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true and not p:GetAttribute("InLobby")
+		button.Visible = not page.Visible
+			and not cosmeticPage.Visible
+			and root:GetAttribute("RoundActive") == true
+			and not p:GetAttribute("InLobby")
 	end
 	visibility()
 	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
+	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
 	p:GetAttributeChangedSignal("InLobby"):Connect(visibility)
 	button.InputBegan:Connect(function(input)
@@ -458,14 +480,17 @@ UIS.InputEnded:Connect(function(input)
 		send("WallJump", aim())
 	end
 end)
-page:GetPropertyChangedSignal("Visible"):Connect(function()
+local function stopMenuInput()
 	firing = false
-	if page.Visible then
+	if page.Visible or cosmeticPage.Visible then
+		send("DashRelease")
 		clearGuard()
 		send("ADS", false)
 		send("Sprint", false)
 	end
-end)
+end
+page:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
+cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 root:GetAttributeChangedSignal("RoundActive"):Connect(function()
 	firing = false
 	guard = false
@@ -506,7 +531,26 @@ leaveButton.Parent = leave
 leaveButton.Activated:Connect(function()
 	send(p:GetAttribute("InTraining") and "ExitTraining" or "LeaveQueue")
 end)
+local recharge = Instance.new("Frame")
+recharge.Size = UDim2.fromOffset(120, 4)
+recharge.Position = UDim2.new(0.5, -60, 1, -58)
+recharge.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
+recharge.BorderSizePixel = 0
+recharge.Parent = gui
+local rechargeFill = Instance.new("Frame")
+rechargeFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
+rechargeFill.BorderSizePixel = 0
+rechargeFill.Parent = recharge
+local trainingLocker = Instance.new("TextButton")
+trainingLocker.Size = UDim2.fromOffset(170, 32)
+trainingLocker.Position = UDim2.fromOffset(12, 231)
+trainingLocker.Text = "Cosmetic previews"
+trainingLocker.Parent = gui
+trainingLocker.Activated:Connect(function()
+	send("TrainingCosmetics")
+end)
 local function update()
+	trainingLocker.Visible = p:GetAttribute("InTraining") == true and not cosmeticPage.Visible and not page.Visible
 	local queued = p:GetAttribute("QueuedMode")
 	local training = config.Mode == "Lobby" and p:GetAttribute("InTraining")
 	leave.Visible = queued ~= nil or training == true
@@ -534,6 +578,12 @@ local function update()
 		root:GetAttribute("RedScore") or 0
 	)
 	local dash = p:GetAttribute("DashStatus") or "DASH READY"
+	local gunSince = p:GetAttribute("DashGunSince")
+	recharge.Visible = dash == "RECHARGING" and gunSince ~= nil
+	if recharge.Visible then
+		rechargeFill.Size =
+			UDim2.fromScale(math.clamp((workspace:GetServerTimeNow() - gunSince) / dashRules.GunHold, 0, 1), 1)
+	end
 	local function cd(key)
 		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
 	end
@@ -555,7 +605,7 @@ end
 local zoom = 0
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
-	local menu = page.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
 	local firstPerson = combat and not menu and not thirdPerson
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
@@ -568,7 +618,11 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilPitch *= decay
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
-		local lock = combat and not page.Visible and not p:GetAttribute("MenuOpen") and not UIS:GetFocusedTextBox()
+		local lock = combat
+			and not page.Visible
+			and not cosmeticPage.Visible
+			and not p:GetAttribute("MenuOpen")
+			and not UIS:GetFocusedTextBox()
 		UIS.MouseBehavior = lock and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 		UIS.MouseIconEnabled = not lock
 		local c = p.Character
@@ -631,7 +685,20 @@ local function fx(pos, color, size)
 	Debris:AddItem(part, 0.18)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
-	if kind == "Kick" then
+	if kind == "CosmeticFX" then
+		local cam = workspace.CurrentCamera
+		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
+			cosmeticEffects.play(workspace, a, b, false)
+		end
+	elseif kind == "Streak" then
+		notice.Text = a
+		notice.Visible = true
+		task.delay(1, function()
+			if notice.Text == a then
+				notice.Visible = false
+			end
+		end)
+	elseif kind == "Kick" then
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
