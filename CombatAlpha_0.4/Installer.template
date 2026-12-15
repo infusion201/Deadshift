@@ -1,0 +1,71 @@
+-- Run once in Roblox Studio Command Bar (Edit mode, not Play mode).
+local RS=game:GetService("ReplicatedStorage")
+local SS=game:GetService("ServerStorage")
+local SSS=game:GetService("ServerScriptService")
+local SPS=game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+assert(not game:GetService("RunService"):IsRunning(), "Run the Deadshift installer in Studio Edit mode.")
+local slots = {
+    {RS, "CombatAlpha"}, {SS, "CombatAlphaMaps"}, {SSS, "CombatAlphaServer"},
+    {SPS, "CombatAlphaClient"}, {workspace, "CombatAlphaPreview"},
+}
+for _, slot in slots do
+    local existing = slot[1]:FindFirstChild(slot[2])
+    assert(not existing or existing:GetAttribute("DeadshiftManaged") == true,
+        "Deadshift installation stopped at existing object: " .. slot[1]:GetFullName() .. "." .. slot[2])
+end
+assert(not workspace:FindFirstChild("ActiveCombatArena"),
+    "Deadshift installation stopped because ActiveCombatArena is already present.")
+local root=Instance.new("Folder");root.Name="CombatAlpha"
+local re=Instance.new("RemoteEvent");re.Name="Action";re.Parent=root
+local maps=Instance.new("Folder");maps.Name="CombatAlphaMaps"
+local palette={floor=Color3.fromRGB(68,72,76),wall=Color3.fromRGB(89,95,99),cover=Color3.fromRGB(46,51,56),trim=Color3.fromRGB(122,123,111),blue=Color3.fromRGB(65,107,140),red=Color3.fromRGB(143,76,69)}
+local function part(parent,name,size,cf,color,mat)
+    local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Color=color;p.Material=mat or Enum.Material.Concrete;p.Anchored=true;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth;p.Parent=parent;return p
+end
+local function map(name,w,l,medium)
+    local m=Instance.new("Model");m.Name=name;m.Parent=maps
+    local function add(n,s,x,y,z,c,mat) return part(m,n,s,CFrame.new(x,y,z),c,mat) end
+    add("Floor",Vector3.new(w,2,l),0,-1,0,palette.floor)
+    for _,side in ipairs({-1,1}) do
+        local wall=add("WallRunLane",Vector3.new(2,18,l-8),side*(w/2-1),9,0,palette.wall);wall:SetAttribute("WallRunnable",true)
+        add("EndWall",Vector3.new(w,18,2),0,9,side*(l/2-1),palette.wall)
+        add("SideTrim",Vector3.new(1,0.15,l-10),side*(w/2-3),.08,0,palette.trim,Enum.Material.Metal)
+        add("SpawnStripe",Vector3.new(w-10,.12,4),0,.07,side*(l/2-8),side==1 and palette.blue or palette.red,Enum.Material.Metal)
+        for _,side2 in ipairs({-1,1}) do
+            add("Cover",Vector3.new(medium and 17 or 9,7,medium and 10 or 7),side2*w*.25,3.5,side*l*.23,palette.cover,Enum.Material.Metal)
+        end
+    end
+    add("CenterDeck",Vector3.new(medium and 30 or 15,3,medium and 22 or 12),0,1.5,0,palette.wall,Enum.Material.Metal)
+    for _,side in ipairs({-1,1}) do
+        for i=1,3 do add("Stair",Vector3.new(12, i,3),0,i/2,side*((medium and 11 or 6)+(4-i)*3-1.5),palette.wall,Enum.Material.Metal) end
+    end
+    if medium then
+        for _,x in ipairs({-32,32}) do
+            local wall=add("InteriorRunWall",Vector3.new(2,11,25),x,5.5,0,palette.wall);wall:SetAttribute("WallRunnable",true)
+            add("Cover",Vector3.new(11,5,9),x,2.5,25,palette.cover,Enum.Material.Metal)
+            add("Cover",Vector3.new(11,5,9),x,2.5,-25,palette.cover,Enum.Material.Metal)
+        end
+    end
+    local sp=Instance.new("Folder");sp.Name="Spawns";sp.Parent=m
+    for _,entry in ipairs({{"Blue",1},{"Red",-1}}) do
+        for i=1,4 do
+            local x=(i-2.5)*(medium and 12 or 6);if not medium and i==1 then x=0 end;local z=entry[2]*(l/2-8)
+            local marker=part(sp,entry[1]..i,Vector3.new(3,.1,3),CFrame.lookAt(Vector3.new(x,.1,z),Vector3.new(x,.1,0)),entry[1]=="Blue" and palette.blue or palette.red)
+            marker.Transparency=1;marker.CanCollide=false;marker.CanQuery=false
+        end
+    end
+    return m
+end
+local duel=map("Warehouse",80,66,false);local medium=map("Industrial District",180,140,true)
+local preview=Instance.new("Folder");preview.Name="CombatAlphaPreview"
+local a=medium:Clone();a.Parent=preview;local b=duel:Clone();b.Parent=preview;b:PivotTo(b:GetPivot()+Vector3.new(155,0,0))
+-- SOURCES
+local objects = {root, maps, server, client, preview}
+for i, object in ipairs(objects) do
+    object:SetAttribute("DeadshiftManaged", true)
+    local parent, name = table.unpack(slots[i])
+    local old = parent:FindFirstChild(name)
+    if old then old:Destroy() end
+    object.Parent = parent
+end
+print("Deadshift Combat Alpha 0.4 installed. Default mode: Duel.")

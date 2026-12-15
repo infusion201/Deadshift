@@ -1,0 +1,19 @@
+import {LuauState} from 'luau-web'
+import {readFileSync, readdirSync} from 'node:fs'
+const state = await LuauState.createAsync()
+const files = {}
+for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
+    files[name] = readFileSync(name, 'utf8')
+    state.loadstring(files[name], name, true)
+    console.log('Compiled', name)
+}
+const server = files['CombatAlphaServer.lua']
+const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
+const modules = ['Arsenal','Moves','Config','Powers','Ranked'].map(name =>
+    'local '+(name==='Arsenal'?'A':name)+'=(function()\n'+files[name+'.lua']+'\nend)()').join('\n')
+await state.loadstring(modules+'\n'+readFileSync('spec.luau','utf8').replace('-- SERVER',logic),'simulation',true)()
+await state.loadstring(modules+'\n'+readFileSync('ranked.spec.luau','utf8'),'ranked',true)()
+const profileCode = files['Profiles.lua'].replace('local A = require(script.Parent.Arsenal)', '').replace('return Profiles', 'return Profiles')
+const wrapper = 'local Profiles=(function()\n'+profileCode+'\nend)()'
+await state.loadstring(modules+'\n'+readFileSync('persistence.spec.luau','utf8').replace('-- PROFILES',wrapper),'persistence',true)()
+state.destroy()

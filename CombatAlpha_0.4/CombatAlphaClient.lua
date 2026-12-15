@@ -1,0 +1,524 @@
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
+local Run = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local p = Players.LocalPlayer
+local root = RS:WaitForChild("CombatAlpha")
+local remote = root:WaitForChild("Action")
+local gui = Instance.new("ScreenGui")
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Name = "CombatAlphaHUD"
+gui.ResetOnSpawn = false
+gui.Parent = p:WaitForChild("PlayerGui")
+local config = require(root:WaitForChild("Config"))
+local A = require(root:WaitForChild("Arsenal"))
+require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
+local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+remote:FireServer("LoadPresets")
+local function label(name, size, pos, text)
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.Size = size
+	l.Position = pos
+	l.BackgroundColor3 = Color3.fromRGB(22, 25, 33)
+	l.BackgroundTransparency = 0.2
+	l.TextColor3 = Color3.fromRGB(240, 242, 247)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 16
+	l.Text = text
+	l.Parent = gui
+	return l
+end
+local status = label("Status", UDim2.new(0.6, 0, 0, 38), UDim2.new(0.2, 0, 0, 15), "Waiting")
+local info = label("Info", UDim2.new(0.8, 0, 0, 32), UDim2.new(0.1, 0, 1, -40), "Vector")
+local notice = label("Notice", UDim2.new(0.4, 0, 0, 30), UDim2.new(0.3, 0, 0.7, 0), "")
+notice.Visible = false
+local dot = label("Crosshair", UDim2.fromOffset(6, 6), UDim2.new(0.5, -3, 0.5, -3), "")
+dot.BackgroundColor3 = Color3.new(1, 1, 1)
+dot.BackgroundTransparency = 0
+gui.IgnoreGuiInset = true
+local guard = false
+local firing = false
+local jumping = false
+local lastWall = 0
+local function aim()
+	local cam = workspace.CurrentCamera
+	local c = p.Character
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if not cam or not r then
+		return Vector3.new(0, 0, -1)
+	end
+	local ray = cam:ViewportPointToRay(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { c }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 250, rp)
+	local dest = hit and hit.Position or ray.Origin + ray.Direction * 250
+	local dir = dest - (r.Position + Vector3.new(0, 1.5, 0))
+	return dir.Magnitude > 0.01 and dir.Unit or ray.Direction
+end
+local function send(action, a, b)
+	remote:FireServer(action, a, b)
+end
+local function melee()
+	return p:GetAttribute("Stance") or p:GetAttribute("Weapon") == "Knife"
+end
+local function attack(right, axis)
+	if guard or page.Visible or p:GetAttribute("MenuOpen") then
+		return
+	end
+	if melee() then
+		if not axis then
+			for _, key in { "W", "S", "A", "D" } do
+				if UIS:IsKeyDown(Enum.KeyCode[key]) then
+					axis = key
+					break
+				end
+			end
+		end
+		send("Melee", aim(), { axis = axis, secondary = right })
+	elseif not right then
+		send("Shoot", aim())
+	end
+end
+local touchIndex = 0
+local function bind(name, keys, fn, touch)
+	if #keys > 0 then
+		CAS:BindAction(name, function(_, phase)
+			if page.Visible or UIS:GetFocusedTextBox() or not root:GetAttribute("RoundActive") then
+				return Enum.ContextActionResult.Pass
+			end
+			fn(phase)
+			return Enum.ContextActionResult.Sink
+		end, false, table.unpack(keys))
+	end
+	if not touch or not UIS.TouchEnabled then
+		return
+	end
+	local button = Instance.new("TextButton")
+	button.Text = name
+	button.TextScaled = true
+	button.BackgroundColor3 = Color3.fromRGB(32, 44, 56)
+	button.TextColor3 = Color3.new(1, 1, 1)
+
+	button.Size = UDim2.fromScale(0.081, 0.08)
+	button.Position = UDim2.fromScale(0.47 + 0.086 * (touchIndex % 6), 0.60 - 0.09 * math.floor(touchIndex / 6))
+	touchIndex += 1
+	button.Parent = gui
+	local function visibility()
+		button.Visible = not page.Visible and root:GetAttribute("RoundActive") == true
+	end
+	visibility()
+	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
+	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		fn(Enum.UserInputState.Begin)
+		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if
+				input.UserInputState == Enum.UserInputState.End
+				or input.UserInputState == Enum.UserInputState.Cancel
+			then
+				fn(Enum.UserInputState.End)
+			end
+		end)
+	end)
+end
+local function once(fn)
+	return function(phase)
+		if phase == Enum.UserInputState.Begin then
+			fn()
+		end
+	end
+end
+local nextFire = 0
+local function fire()
+	local g = A.Guns[p:GetAttribute("Gun")]
+	if not g or melee() or guard or page.Visible then
+		firing = false
+		return
+	end
+	attack(false)
+	nextFire = os.clock() + 60 / g.RPM
+	firing = g.Auto == true
+end
+bind("Attack", { Enum.UserInputType.MouseButton1 }, function(phase)
+	if phase ~= Enum.UserInputState.Begin then
+		firing = false
+		return
+	end
+	if melee() then
+		attack(false)
+		return
+	end
+	if p:GetAttribute("Sprint") then
+		send("Sprint", false)
+	end
+	firing = true
+	nextFire = os.clock() + math.max(0, (p:GetAttribute("FireAt") or 0) - workspace:GetServerTimeNow())
+	if p:GetAttribute("Sprint") then
+		nextFire = os.clock() + (p:GetAttribute("Ready") or 0.4) + 0.02
+	elseif nextFire <= os.clock() then
+		fire()
+	end
+end, true)
+bind("Kick/ADS", { Enum.UserInputType.MouseButton2 }, function(phase)
+	local down = phase == Enum.UserInputState.Begin
+	if down and melee() then
+		attack(true)
+	else
+		send("ADS", down)
+	end
+end, true)
+bind(
+	"Inspect",
+	{ Enum.KeyCode.G },
+	once(function()
+		send("Inspect")
+	end),
+	false
+)
+bind("Sprint", { Enum.KeyCode.LeftShift }, function(phase)
+	send("Sprint", phase == Enum.UserInputState.Begin)
+end, true)
+bind(
+	"Dash",
+	{ Enum.KeyCode.Q },
+	once(function()
+		local c = p.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local d = h and h.MoveDirection or Vector3.zero
+		send("Dash", d.Magnitude > 0.1 and d or aim())
+	end),
+	true,
+	UDim2.new(1, -85, 1, -225)
+)
+bind(
+	"Stance",
+	{ Enum.KeyCode.C },
+	once(function()
+		send("Stance")
+	end),
+	true,
+	UDim2.new(1, -160, 1, -225)
+)
+bind(
+	"Gun",
+	{ Enum.KeyCode.One },
+	once(function()
+		send("Equip", "Gun")
+	end),
+	true,
+	UDim2.new(1, -235, 1, -150)
+)
+bind(
+	"Knife",
+	{ Enum.KeyCode.Two },
+	once(function()
+		send("Equip", "Knife")
+	end),
+	true,
+	UDim2.new(1, -235, 1, -225)
+)
+bind(
+	"Reload",
+	{ Enum.KeyCode.R },
+	once(function()
+		send("Reload")
+	end),
+	true,
+	UDim2.new(1, -85, 1, -300)
+)
+for i, k in ipairs({ "Z", "X", "V" }) do
+	bind(
+		k,
+		{ Enum.KeyCode[k] },
+		once(function()
+			send("Power", aim(), k)
+		end),
+		true,
+		UDim2.new(1, -85 - (i - 1) * 75, 1, -375)
+	)
+end
+
+bind(
+	"Feint",
+	{ Enum.KeyCode[config.FeintKey] },
+	once(function()
+		send("Feint")
+	end),
+	true,
+	UDim2.new(1, -160, 1, -300)
+)
+local keys = { W = "High", A = "Left", S = "Low", D = "Right" }
+local function heldDirection()
+	for _, key in { "A", "S", "D", "W" } do
+		if UIS:IsKeyDown(Enum.KeyCode[key]) then
+			return keys[key]
+		end
+	end
+	return "High"
+end
+local function clearGuard()
+	guard = false
+	send("Guard", "None")
+end
+bind("Guard", { Enum.KeyCode.F }, function(s)
+	if s == Enum.UserInputState.Begin then
+		guard = true
+		send("Guard", heldDirection())
+	elseif s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
+		clearGuard()
+	end
+end, false)
+for k, d in pairs(keys) do
+	CAS:BindActionAtPriority("Guard" .. k, function(_, s)
+		if not guard then
+			return Enum.ContextActionResult.Pass
+		end
+		if s == Enum.UserInputState.Begin then
+			send("Guard", d)
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, 3000, Enum.KeyCode[k])
+end
+if UIS.TouchEnabled then
+	for _, axis in { "W", "S", "A", "D" } do
+		bind(
+			axis .. " hit",
+			{},
+			once(function()
+				if melee() then
+					attack(false, axis)
+				end
+			end),
+			true
+		)
+	end
+	bind(
+		"W kick",
+		{},
+		once(function()
+			if melee() then
+				attack(true, "W")
+			end
+		end),
+		true
+	)
+	bind(
+		"S kick",
+		{},
+		once(function()
+			if melee() then
+				attack(true, "S")
+			end
+		end),
+		true
+	)
+	for i, d in ipairs({ "Left", "High", "Low", "Right" }) do
+		bind("Block " .. d, {}, function(s)
+			if s == Enum.UserInputState.Begin then
+				guard = true
+				send("Guard", d)
+			elseif s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
+				clearGuard()
+			end
+		end, true, UDim2.new(0.12, (i - 1) * 58, 1, -105))
+	end
+end
+UIS.InputBegan:Connect(function(input, gp)
+	if not gp and input.KeyCode == Enum.KeyCode.Space then
+		jumping = true
+	end
+end)
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Space then
+		jumping = false
+		send("WallJump", aim())
+	end
+end)
+page:GetPropertyChangedSignal("Visible"):Connect(function()
+	firing = false
+	if page.Visible then
+		clearGuard()
+		send("ADS", false)
+		send("Sprint", false)
+	end
+end)
+root:GetAttributeChangedSignal("RoundActive"):Connect(function()
+	firing = false
+	guard = false
+	jumping = false
+end)
+local rematch = Instance.new("TextButton")
+rematch.Size = UDim2.fromOffset(180, 42)
+rematch.Position = UDim2.new(0.5, -90, 0.5, -21)
+rematch.Text = "JOIN NEXT MATCH"
+rematch.BackgroundColor3 = Color3.fromRGB(62, 220, 202)
+rematch.Parent = gui
+rematch.Activated:Connect(function()
+	send("Rematch")
+end)
+local vitals = label("Vitals", UDim2.fromOffset(210, 28), UDim2.new(0, 12, 1, -76), "")
+vitals.TextScaled = true
+local drill = Instance.new("TextButton")
+drill.Size = UDim2.fromOffset(170, 34)
+drill.Position = UDim2.fromOffset(12, 148)
+drill.BackgroundColor3 = Color3.fromRGB(35, 48, 60)
+drill.TextColor3 = Color3.new(1, 1, 1)
+drill.Parent = gui
+drill.Activated:Connect(function()
+	send("Drill")
+end)
+bind(
+	"Drill",
+	{ Enum.KeyCode.T },
+	once(function()
+		send("Drill")
+	end),
+	false
+)
+local function update()
+	drill.Visible = config.Mode == "Training" and not page.Visible
+	drill.Text =
+		string.format("[T] %s   •   Hits %d%%", p:GetAttribute("Drill") or "Stand", p:GetAttribute("Accuracy") or 0)
+	local character = p.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	vitals.Visible = humanoid ~= nil and not page.Visible
+	if humanoid then
+		vitals.Text = string.format(
+			"%s   •   %d HP   •   %.1f studs/s",
+			p:GetAttribute("Power") or "Vector",
+			math.ceil(humanoid.Health),
+			humanoid.WalkSpeed
+		)
+	end
+	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not page.Visible
+
+	status.Text = string.format(
+		"%s   |   BLUE %s : %s RED",
+		root:GetAttribute("Status") or "Waiting",
+		root:GetAttribute("BlueScore") or 0,
+		root:GetAttribute("RedScore") or 0
+	)
+	local dash = math.max(0, 2 - (workspace:GetServerTimeNow() - (p:GetAttribute("DashTime") or 0)))
+	local function cd(key)
+		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
+	end
+	info.TextScaled = true
+	info.Text = string.format(
+		"%s   %s   %d / %d   |   Q %.1f   |   %s Guard %d   |   Z %d   X %d   C Stance   V %d",
+		p:GetAttribute("Stance") and "Hands" or melee() and "Knives" or p:GetAttribute("Gun") or "",
+		p:GetAttribute("Action") or "",
+		p:GetAttribute("Ammo") or 0,
+		p:GetAttribute("Reserve") or 0,
+		dash,
+		p:GetAttribute("Guard") or "",
+		p:GetAttribute("GuardStamina") or 100,
+		cd("Z"),
+		cd("X"),
+		cd("V")
+	)
+end
+local zoom = 0
+Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function()
+	if UIS.MouseEnabled then
+		local lock = root:GetAttribute("RoundActive")
+			and not page.Visible
+			and not p:GetAttribute("MenuOpen")
+			and not UIS:GetFocusedTextBox()
+		UIS.MouseBehavior = lock and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+		UIS.MouseIconEnabled = not lock
+		local c = p.Character
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if h then
+			h.AutoRotate = not lock
+		end
+		if lock and r and h and h.Health > 0 then
+			local forward = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			if forward.Magnitude > 0.01 then
+				r.CFrame = CFrame.lookAt(r.Position, r.Position + forward)
+			end
+		end
+	end
+end)
+Run.RenderStepped:Connect(function(dt)
+	update()
+	local now = os.clock()
+	if firing and now >= nextFire then
+		fire()
+	end
+	local cam = workspace.CurrentCamera
+	local target = p:GetAttribute("Aiming") and 1 or 0
+	local step = dt / (p:GetAttribute("ADS") or 0.25)
+	zoom += math.clamp(target - zoom, -step, step)
+	if cam then
+		cam.FieldOfView = 70 + (55 / (p:GetAttribute("Zoom") or 1) - 70) * zoom
+	end
+	local c = p.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	if h then
+		h.CameraOffset = Vector3.new(1.5, 0.45, 0)
+	end
+	if (jumping or (UIS.TouchEnabled and h and h.Jump)) and now - lastWall > 0.15 then
+		lastWall = now
+		send("Wall", aim())
+	end
+end)
+local function fx(pos, color, size)
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.one * size
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.35
+	part.CanCollide = false
+	part.CanQuery = false
+	part.Anchored = true
+	part.Position = pos
+	part.Parent = workspace
+	Debris:AddItem(part, 0.18)
+end
+remote.OnClientEvent:Connect(function(kind, a, b)
+	if kind == "Kick" then
+		local cam = workspace.CurrentCamera
+		cam.CFrame *= CFrame.Angles(math.rad(a), math.rad((math.random() - 0.5) * 2 * b), 0)
+	elseif kind == "AbilityFX" then
+		local definition = require(root.Powers).Definitions[b.Power]
+		local part = Instance.new("Part")
+		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball
+		part.Size = b.Shape == "Warning" and Vector3.new(12, 0.12, 12)
+			or b.Shape == "Streak" and Vector3.new(0.3, 0.3, 9)
+			or Vector3.one * 4
+		part.Position = a
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.Color = Color3.fromRGB(table.unpack(definition.Color))
+		part.Material = Enum.Material.Neon
+		part.Transparency = 0.65
+		part.Parent = workspace
+		game:GetService("TweenService")
+			:Create(part, TweenInfo.new(b.Duration), { Transparency = 1, Size = part.Size * 1.4 })
+			:Play()
+		Debris:AddItem(part, b.Duration)
+	elseif kind == "Impact" then
+		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
+	elseif kind == "Notice" then
+		notice.Text = a
+		notice.Visible = true
+		task.delay(0.65, function()
+			notice.Visible = false
+		end)
+	elseif kind == "PowerFX" then
+		fx(a, Color3.fromRGB(65, 165, 255), 5)
+	elseif kind == "Shot" then
+		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
+	end
+end)
+require(root:WaitForChild("Animations"))(Players, Run)

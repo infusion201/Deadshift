@@ -1,0 +1,72 @@
+# DEADSHIFT • Combat Alpha 0.4
+
+This release builds on 60d8e1e. Start with solo Training to compare an Atlas and a Wasp using the same avatar. Duel is the default for a new Studio install.
+
+## Studio installation
+
+1. Open a new Baseplate in Roblox Studio. Stay in Edit mode. Save a backup if upgrading a test place.
+2. Open View → Command Bar and Output. Copy the full contents of [CombatAlpha_Installer.lua](CombatAlpha_Installer.lua) into the Command Bar and run it. Look for the 0.4 install message.
+3. In Explorer, open ReplicatedStorage → CombatAlpha → Config. Set Mode using the table. Save the place. Workspace → CombatAlphaPreview is for inspection. ServerStorage → CombatAlphaMaps holds the actual templates.
+4. Use Play for Training. For multiplayer, open Test → Server & Clients, select the client count, then start. Stop testing before changing Mode.
+5. Reinstall in Edit mode to update source. The installer checks existing names and replaces managed objects, including local template and Config edits. Back those up first. Resolve any unrelated name collision in a separate place.
+
+| Mode | Clients | Map | Rules |
+|---|---:|---|---|
+| Training | 1 | Warehouse | Solo drills |
+| Duel | 2 | Warehouse | First to five, 60 s |
+| Duos | 4 | Warehouse | First to five, 75 s |
+| TeamElimination | 8 | Industrial District | First to five, 60 s |
+
+Elimination rounds allow 20 seconds of preparation for equipment changes. Ties replay. Use Join next match after a match to reenter the next available roster.
+
+## Controls
+
+- Move with WASD. Hold Shift to sprint. Jump with Space, hold alongside a marked wall to run and release during the run to jump away. Q dashes with knives. The cooldown is two seconds.
+- Start with paired knives. Use 1 for the primary, 2 for knives, R for reload, G to inspect. Aim with the mouse. Left click fires, right click aims. Hold primary for automatic classes. Keep the trigger held through sprint recovery.
+- Vector uses Z to launch, X to pull, C to toggle manual stance and V to repel. Aim each action. Hold F and choose A, D, W or S for left, right, high or low. H feints during the first 55% of melee startup. Change FeintKey in Config to rebind.
+- B toggles [Gunsmith](GUNSMITH.md) during preparation or Training. T cycles stationary, moving and guard drills in Training. Approach within eight studs for the guard drill. The accuracy display counts shots with at least one hit.
+- Touch uses the movement stick, camera drag, jump, action grid, four directional guards and explicit directional attacks. Kick/ADS follows the equipped item. Use landscape mode. Wall jump and inspection currently use keyboard inputs.
+
+| Stance input | Primary | Secondary |
+|---|---|---|
+| Neutral | Punch | Kick |
+| W | Heavy punch | Roundhouse |
+| S | Retreating punch | Backflip kick |
+| A / D | Left / right hook | Kick |
+| Air | Uppercut | Spin kick |
+
+Each strike has its own startup, a 90 ms active window and recovery. Repeated damage against the same opponent within 1.2 s scales down by eight percentage points per hit to a 55% floor. Guard requires a frontal matching direction. Perfect timing lasts 150 ms. Rapid guard changes within 250 ms defend without refreshing perfect timing.
+
+## Verification
+
+From this folder with Python 3 and Node 22+ run the following commands.
+
+```sh
+npm ci
+python3 build.py
+npm run lint
+npm test
+```
+
+The tests check the installer against its template and sources, compile every Lua file and execute Luau rules and server handlers with a simulated clock, characters and events. Studio supplies physics, character replication, raycasts, UI and input.
+
+### Studio checklist — pending
+
+- [ ] Install twice. Check one copy of each managed object and preservation of unrelated objects. Check Output on server and clients.
+- [ ] Verify hand alignment on R6 and R15, startup poses, touch placement, HUD and crosshair alignment at phone and desktop sizes.
+- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Time Q at 1.99 and 2 seconds. Test wall exits, air control and collision under latency.
+- [ ] Compare all six defaults and presets. Measure ADS and sprint release, taps versus held fire, swap locks, recoil, falloff and finite reloads. Change builds in Training and verify competitive lockout.
+- [ ] Test all three roster sizes. Check death, disconnects, ties, score updates, five wins and next-match opt-in. Check cooldown continuity through replacement characters.
+- [ ] Verify Training target respawn, damage feedback, movement, guard warnings and accuracy reset on loadout change.
+
+## Assets and next work
+
+[Animations.lua](Animations.lua) uses procedural joint poses. To replace a pose, publish an experience-authorized animation for the target rig and enter its numeric ID in the clips table under a Moves.List key or Equip, Reload or Inspect. Rebuild and reinstall. Verify priority, timing and cancellation on each rig. Final clips, sound design, detailed meshes and effects remain outstanding.
+
+All eight styles have prototype Z/X/V implementations and manual stance modifiers. Press P to select a power, then lock it before opening Gunsmith. Teams reserve one instance of each style. Preparation timeouts retain the assigned unique defaults. Training permits switching between actions. Cooldowns remain keyed to each power.
+
+Preset slots use DataStore UpdateAsync with a versioned schema and bounded retries. The menu reports storage status. Enable Studio API services only in a separate published test experience to verify persistence. A failed load prevents saving. Session builds still work while storage is unavailable. Preset display names use the restricted ASCII alphabet.
+
+Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. A physical lobby, reserved-server matchmaking, parties, reconnection, additional modes, leaderboards and seasons remain outstanding.
+
+The new power runtime compiles, but its world physics and collision paths require Studio testing. CLI simulations exercise the server input gates with a substituted power dispatcher. They do not validate every ability in a Roblox world. Distinct stance timing and force modifiers reuse the manual moves and procedural poses. Full per-style animation sets, professional assets, a selection avatar preview and ranked UI remain pending.
