@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "python3 build.py --check && node test.mjs",
+    "lint": "stylua --syntax Luau --check Movement.lua Gunsmith.lua Moves.lua Models.lua CombatAlphaClient.lua Config.lua Ranked.lua PowerRuntime.lua Profiles.lua PowerMenu.lua Powers.lua Animations.lua RankedStore.lua CombatAlphaServer.lua Arsenal.lua"
+  },
+  "devDependencies": {
+    "luau-web": "1.5.1",
+    "@johnnymorganz/stylua-bin": "2.7.0"
+  }
+}
