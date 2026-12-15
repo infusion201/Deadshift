@@ -1,4 +1,6 @@
 return {
+	Trading = false,
+	Crates = false,
 	CrossServer = false,
 	LobbyPlaceId = 0,
 	MatchPlaceId = 0,

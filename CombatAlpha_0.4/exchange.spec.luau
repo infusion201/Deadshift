@@ -1,0 +1,33 @@
+local catalog = { skin = { Category = "GunSkin", Tradable = true } }
+local ledger =
+	{ version = 1, items = { a = { owner = 1, cosmetic = "skin" }, b = { owner = 2, cosmetic = "skin" } }, transactions = {} }
+local trade = Exchange.new("test", 1, 2)
+assert(Exchange.offer(trade, 1, { "a" }))
+assert(not Exchange.confirm(trade, 1, 0))
+assert(not Exchange.confirm(trade, 1, trade.revision))
+assert(Exchange.offer(trade, 2, { "b" }))
+assert(not trade.confirmed[1])
+assert(not Exchange.confirm(trade, 1, trade.revision))
+assert(Exchange.confirm(trade, 2, trade.revision))
+local nextLedger = assert(Exchange.apply(ledger, trade, catalog))
+assert(nextLedger.items.a.owner == 2 and nextLedger.items.b.owner == 1)
+assert(ledger.items.a.owner == 1)
+assert(select(2, Exchange.apply(nextLedger, trade, catalog)) == "Replay")
+local theft = Exchange.new("theft", 1, 2)
+Exchange.offer(theft, 1, { "a" })
+Exchange.confirm(theft, 1, theft.revision)
+Exchange.confirm(theft, 2, theft.revision)
+assert(not Exchange.apply(nextLedger, theft, catalog))
+local gift = Exchange.new("gift", 1, 2)
+Exchange.offer(gift, 1, { "a" })
+Exchange.confirm(gift, 1, gift.revision)
+Exchange.confirm(gift, 2, gift.revision)
+assert(Exchange.apply(ledger, gift, catalog).items.a.owner == 2)
+assert(not Exchange.commit({
+	UpdateAsync = function()
+		error("outage")
+	end,
+}, "ledger", gift, catalog))
+assert(Exchange.cancel(Exchange.new("cancel", 1, 2)))
+assert(not Exchange.allowed({ Category = "RankedPoints", Tradable = true }))
+print("Passed isolated exchange ownership, revisions, gift, replay and failure checks")
