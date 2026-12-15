@@ -86,3 +86,7 @@ Studio checklist for this update
 
 
 See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV and reduced motion are session settings. The Locker opens cosmetic equipment and Gunsmith. The Shop previews the catalog with purchases disabled. See [Cosmetics](COSMETICS.md), [Studio tests](STUDIO_TESTS.md) and [asset manifest](ASSETS.md).
+
+### Published beta services
+
+The default build uses local queues. For a private published test deployment, follow [Published tests](PUBLISHED_TESTS.md) to configure the two places and verify reservations, ranked storage, leaderboard, receipt retries and settings. Live ranked and purchases are disabled. The Sovereign collection is available to preview in the Shop.

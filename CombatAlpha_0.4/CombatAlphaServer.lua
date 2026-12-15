@@ -14,7 +14,15 @@ local profiles = require(root.Profiles).new()
 local Movement = require(root.Movement)
 local Dash = require(root.Dash)
 local powerRuntime
-local lobbyEnabled = Config.Mode == "Lobby"
+local Cross = require(root.CrossServer)
+local Competitive = require(root.Competitive)
+local RankedRules = require(root.Ranked)
+local transportRole = Cross.role()
+local transport = transportRole and Cross.new(function(p, message)
+	remote:FireClient(p, "Notice", message)
+end)
+local reservedMatch, reservedId
+local lobbyEnabled = Config.Mode == "Lobby" and transportRole ~= "Match"
 local mode = assert(Config.Modes[lobbyEnabled and "Duel" or Config.Mode], "Invalid combat mode")
 local Lobby = require(root.Lobby)
 local Rules = require(root.MatchRules)
@@ -44,6 +52,16 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
+local releaseConfig = require(root.ReleaseConfig)
+if releaseConfig.Purchases then
+	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
+		local items = releaseConfig.Products[receipt.ProductId]
+		if items and cosmetics.receipt(receipt.PlayerId, receipt.PurchaseId, items) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+end
 local Elimination = require(root.EliminationEffects)
 local Parties = require(root.Parties)
 local partyState = Parties.new()
@@ -59,10 +77,14 @@ local freeScores = {}
 local queue = {}
 local signs, lobbySpawn
 local function cancelQueue(p)
+	if transportRole == "Lobby" and not transport.cancel(p) then
+		return false
+	end
 	for _, member in Parties.members(partyState, p) do
 		queue[member] = nil
 		member:SetAttribute("QueuedMode", nil)
 	end
+	return true
 end
 local function partyStatus(p)
 	local members = Parties.members(partyState, p)
@@ -85,6 +107,7 @@ end
 local function sendToLobby(p)
 	p:SetAttribute("InTraining", false)
 	p:SetAttribute("InLobby", true)
+	p:SetAttribute("SpectateAllowed", false)
 	p:SetAttribute("Locked", true)
 	p.Neutral = true
 	p.Team = nil
@@ -824,6 +847,7 @@ local function runMatch(selected)
 			participants[p] = true
 			p.Team = i <= n and blue or red
 			p:SetAttribute("InLobby", false)
+			p:SetAttribute("SpectateAllowed", not mode.Target and not mode.Payload and not mode.Training)
 			queue[p] = nil
 			p:SetAttribute("QueuedMode", nil)
 			state(p).power = Powers.Order[(i - 1) % n + 1]
@@ -843,7 +867,13 @@ local function runMatch(selected)
 		result = payloadMatch(a, n * 2)
 	end
 	local round = 0
-	while not mode.Target and not mode.Payload and scores.Blue < mode.Wins and scores.Red < mode.Wins do
+	local rankedResult
+	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	while
+		not mode.Target
+		and not mode.Payload
+		and (ranked and not rankedResult or not ranked and scores.Blue < mode.Wins and scores.Red < mode.Wins)
+	do
 		if not rosterPresent(n * 2) then
 			break
 		end
@@ -905,7 +935,27 @@ local function runMatch(selected)
 		else
 			status("Draw — replay round")
 		end
+		if ranked then
+			rankedResult = RankedRules.finish(scores.Blue, scores.Red, round)
+		end
 		task.wait(3)
+	end
+	if ranked and not rankedResult and round >= 2 then
+		local counts = { Blue = 0, Red = 0 }
+		for p in participants do
+			if p.Parent == Players then
+				counts[p.Team.Name] += 1
+			end
+		end
+		if counts.Blue == 4 and counts.Red < 4 then
+			rankedResult = "Blue"
+		elseif counts.Red == 4 and counts.Blue < 4 then
+			rankedResult = "Red"
+		end
+	end
+	if rankedResult then
+		result = rankedResult == "Draw" and "Draw" or rankedResult .. " wins ranked"
+		Competitive.record(reservedId, reservedMatch, rankedResult)
 	end
 	status(
 		result
@@ -916,6 +966,20 @@ local function runMatch(selected)
 			)
 	)
 	active = false
+	if reservedMatch then
+		participants = {}
+		transport.finish(reservedId)
+		for _ = 1, 3 do
+			local players = Players:GetPlayers()
+			if #players == 0 then
+				break
+			end
+			transport.returnLobby(players)
+			task.wait(5)
+		end
+		status("Return to lobby unavailable • rejoin the experience")
+		return
+	end
 	for player in participants do
 		player:SetAttribute("AwaitRematch", not lobbyEnabled)
 		if lobbyEnabled then
@@ -964,6 +1028,61 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
 		s.drill = ((s.drill or 0) + 1) % 3
 		p:SetAttribute("Drill", ({ "Stand", "Move", "Guard" })[s.drill + 1])
+		return
+	end
+	if
+		action == "ReconnectMatch"
+		and transportRole == "Lobby"
+		and cooldown(s, "ReconnectMatch", 10)
+		and p:GetAttribute("InLobby")
+		and not queue[p]
+	then
+		if not transport.reconnect(p) then
+			remote:FireClient(p, "Notice", "No reserved match found")
+		end
+		return
+	end
+	if
+		action == "RankedQueue"
+		and transportRole == "Lobby"
+		and Competitive.active()
+		and cooldown(s, "RankedQueue", 5)
+	then
+		if not p:GetAttribute("InLobby") or queue[p] or #Parties.members(partyState, p) > 1 then
+			return
+		end
+		local profile = Competitive.load(p.UserId, Competitive.season())
+		if
+			profile
+			and p.Parent == Players
+			and not queue[p]
+			and #Parties.members(partyState, p) == 1
+			and transport.join({ p }, "Ranked", profile.mmr)
+		then
+			queue[p] = "Ranked"
+			p:SetAttribute("QueuedMode", "Ranked")
+		end
+		return
+	end
+	if
+		action == "RankedProfile"
+		and transportRole == "Lobby"
+		and Competitive.active()
+		and cooldown(s, "RankedProfile", 10)
+	then
+		local season = Competitive.season()
+		local profile = Competitive.load(p.UserId, season)
+		if profile and p.Parent == Players then
+			local top = Competitive.top()
+			remote:FireClient(p, "RankedProfile", {
+				label = RankedRules.rank(profile.rp, profile.played),
+				rp = profile.rp,
+				played = profile.played,
+				wins = profile.wins,
+				season = season,
+				top = top,
+			})
+		end
 		return
 	end
 	if action == "LeaveQueue" and lobbyEnabled then
@@ -1033,6 +1152,12 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "CosmeticProfile" and not s.cosmeticBusy and cooldown(s, "CosmeticProfile", 5) then
 		s.cosmeticBusy = true
 		s.cosmetics = cosmetics.load(p.UserId)
+		if s.cosmetics and not s.cosmetics.owned.rankedPrism then
+			local season = Competitive.reward(p.UserId)
+			if season and cosmetics.receipt(p.UserId, "rank:" .. season, { "rankedPrism" }) then
+				s.cosmetics = cosmetics.load(p.UserId) or s.cosmetics
+			end
+		end
 		s.cosmeticBusy = false
 		if p.Parent ~= Players then
 			return
@@ -1046,6 +1171,17 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
+		return
+	end
+	if action == "SaveSettings" and not s.cosmeticBusy and s.cosmetics and cooldown(s, "SaveSettings", 2) then
+		s.cosmeticBusy = true
+		local saved = cosmetics.updateSettings(p.UserId, s.cosmetics, a)
+		s.cosmeticBusy = false
+		if saved then
+			s.cosmetics = saved
+		elseif p.Parent == Players then
+			remote:FireClient(p, "Notice", "Settings save unavailable")
+		end
 		return
 	end
 	if action == "EquipCosmetic" and not s.cosmeticBusy and cooldown(s, "EquipCosmetic", 0.6) then
@@ -1679,7 +1815,51 @@ local function train(p)
 	end
 end
 
+if transportRole == "Match" then
+	local arrivals = {}
+	local function admit(player)
+		local id, match = transport.admit(player)
+		if not id or (reservedId and id ~= reservedId) or (match.mode == "Ranked" and not Competitive.active()) then
+			player:Kick("No valid DEADSHIFT reservation. Rejoin the lobby.")
+			return
+		end
+		reservedId, reservedMatch = id, match
+		arrivals[player.UserId] = player
+	end
+	Players.PlayerAdded:Connect(admit)
+	for _, p in Players:GetPlayers() do
+		task.spawn(admit, p)
+	end
+	local deadline = os.clock() + 90
+	while os.clock() < deadline do
+		if reservedMatch then
+			local ordered = {}
+			for _, member in ipairs(reservedMatch.roster) do
+				local p = arrivals[member.user]
+				if p and p.Parent == Players then
+					table.insert(ordered, p)
+				end
+			end
+			local nextMode = Config.Modes[reservedMatch.mode == "Ranked" and "TeamElimination" or reservedMatch.mode]
+			if nextMode and #ordered == #reservedMatch.roster and transport.claim(reservedId) then
+				loadArena(nextMode)
+				runMatch(ordered)
+				return
+			end
+		end
+		status("Waiting for reserved players")
+		task.wait(1)
+	end
+	if reservedId then
+		transport.finish(reservedId)
+	end
+	transport.returnLobby(Players:GetPlayers())
+	return
+end
+
 if lobbyEnabled then
+	root:SetAttribute("DistributedQueue", transportRole == "Lobby")
+	root:SetAttribute("RankedQueue", transportRole == "Lobby" and Competitive.active())
 	lobbySpawn, signs = Lobby.build(workspace, Config.Modes, function(p, id)
 		if participants[p] or not p:GetAttribute("InLobby") then
 			return
@@ -1705,6 +1885,23 @@ if lobbyEnabled then
 				end
 			end
 			local newMode = queue[p] ~= id and id or nil
+			if transportRole == "Lobby" and not requested.Training then
+				if queue[p] then
+					if not transport.cancel(p) then
+						return
+					end
+					for _, member in members do
+						queue[member] = nil
+						member:SetAttribute("QueuedMode", nil)
+					end
+				end
+				if newMode and not transport.join(members, id) then
+					remote:FireClient(p, "Notice", "Queue unavailable or already joined")
+					return
+				end
+			elseif transportRole == "Lobby" and queue[p] and not transport.cancel(p) then
+				return
+			end
 			for _, member in members do
 				queue[member] = newMode
 				member:SetAttribute("QueuedMode", newMode)
@@ -1733,6 +1930,23 @@ if lobbyEnabled then
 	end
 	task.spawn(function()
 		while true do
+			if transportRole == "Lobby" then
+				local modes = {}
+				for name, data in pairs(Config.Modes) do
+					if not data.Training then
+						modes[name] = data.PerTeam
+					end
+				end
+				if Competitive.active() then
+					modes.Ranked = 4
+				end
+				transport.poll(modes)
+				for p, id in pairs(queue) do
+					if id ~= "Training" and not p:GetAttribute("QueuedMode") then
+						queue[p] = nil
+					end
+				end
+			end
 			Lobby.refresh(signs, queue)
 			for _, p in Players:GetPlayers() do
 				if not participants[p] and not body(p) and not p:GetAttribute("LobbyRespawning") then
@@ -1751,6 +1965,9 @@ if lobbyEnabled then
 	while true do
 		local byMode = {}
 		for p, id in pairs(queue) do
+			if transportRole == "Lobby" and id ~= "Training" then
+				continue
+			end
 			if p.Parent == Players and not p:GetAttribute("LobbyRespawning") and body(p) then
 				byMode[id] = byMode[id] or {}
 				table.insert(byMode[id], p)

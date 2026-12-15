@@ -19,6 +19,7 @@ local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mo
 local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
 local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
 require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local Audio = require(root:WaitForChild("AudioCues"))
 local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
 remote:FireServer("CosmeticProfile")
@@ -77,6 +78,76 @@ local reducedMotion = false
 local baseFov = 75
 local models = require(root:WaitForChild("Models"))
 local viewmodel, viewKey
+local function transportButton(text, attribute, action, y)
+	local button = Instance.new("TextButton")
+	button.Text = text
+	button.Size = UDim2.fromOffset(145, 28)
+	button.Position = UDim2.new(1, -157, 0, y)
+	button.Parent = gui
+	local function refresh()
+		button.Visible = root:GetAttribute(attribute) == true and p:GetAttribute("InLobby") == true
+	end
+	root:GetAttributeChangedSignal(attribute):Connect(refresh)
+	p:GetAttributeChangedSignal("InLobby"):Connect(refresh)
+	button.Activated:Connect(function()
+		send(action)
+	end)
+	refresh()
+end
+transportButton("Reconnect", "DistributedQueue", "ReconnectMatch", 120)
+transportButton("Ranked 4v4", "RankedQueue", "RankedQueue", 152)
+transportButton("Ranked standings", "RankedQueue", "RankedProfile", 184)
+local standings = Instance.new("ScrollingFrame", gui)
+standings.Size = UDim2.fromScale(0.5, 0.65)
+standings.Position = UDim2.fromScale(0.25, 0.16)
+standings.BackgroundColor3 = Color3.fromRGB(25, 31, 45)
+standings.AutomaticCanvasSize = Enum.AutomaticSize.Y
+standings.CanvasSize = UDim2.new()
+standings.ZIndex = 30
+standings.Visible = false
+remote.OnClientEvent:Connect(function(kind, data)
+	if kind ~= "RankedProfile" or not p:GetAttribute("InLobby") then
+		return
+	end
+	standings:ClearAllChildren()
+	Instance.new("UIListLayout", standings)
+	local close = Instance.new("TextButton", standings)
+	close.Text = "Close standings"
+	close.Size = UDim2.new(1, 0, 0, 30)
+	close.Activated:Connect(function()
+		standings.Visible = false
+	end)
+	local function row(value)
+		local label = Instance.new("TextLabel", standings)
+		label.Text = value
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.new(1, 0, 0, 25)
+	end
+	row(data.season .. " • " .. data.label .. " • " .. data.rp .. " RP")
+	row(string.format("%d wins • %d played", data.wins, data.played))
+	if data.played < 5 then
+		row(string.format("Placements %d / 5", data.played))
+	end
+	for i, entry in ipairs(data.top) do
+		row(string.format("%d. Player %s • %d RP", i, entry.key, entry.value))
+	end
+	standings.Visible = true
+end)
+p:GetAttributeChangedSignal("InLobby"):Connect(function()
+	if not p:GetAttribute("InLobby") then
+		standings.Visible = false
+	end
+end)
+
+p:GetAttributeChangedSignal("DashStatus"):Connect(function()
+	local status = p:GetAttribute("DashStatus")
+	if status == "DASHING" then
+		Audio.play("Dash")
+	elseif status == "EQUIP KNIVES" then
+		Audio.play("DashRecharge")
+	end
+end)
 local function updateView(cam, visible)
 	local parts = {}
 	local gun = p:GetAttribute("Gun")
@@ -144,6 +215,7 @@ settings.Parent = gui
 settings.Activated:Connect(function()
 	baseFov = baseFov == 75 and 85 or baseFov == 85 and 95 or 75
 	settings.Text = "FOV " .. baseFov
+	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
 end)
 local motion = Instance.new("TextButton")
 motion.Size = UDim2.fromOffset(125, 30)
@@ -152,6 +224,7 @@ motion.Text = "MOTION ON"
 motion.Parent = gui
 motion.Activated:Connect(function()
 	reducedMotion = not reducedMotion
+	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
 	motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 end)
 UIS.InputBegan:Connect(function(input, processed)
@@ -603,10 +676,40 @@ local function update()
 	)
 end
 local zoom = 0
+local spectated
+local function updateSpectator(cam, combat)
+	if not cam then
+		return false
+	end
+	local own = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+	local active = combat and p:GetAttribute("SpectateAllowed") and (not own or own.Health <= 0)
+	if active then
+		for _, ally in Players:GetPlayers() do
+			local hum = ally.Character and ally.Character:FindFirstChildOfClass("Humanoid")
+			if
+				ally ~= p
+				and ally.Team == p.Team
+				and ally:GetAttribute("SpectateAllowed")
+				and hum
+				and hum.Health > 0
+			then
+				spectated = hum
+				cam.CameraSubject = hum
+				return true
+			end
+		end
+	end
+	if spectated and own then
+		cam.CameraSubject = own
+	end
+	spectated = nil
+	return false
+end
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
 	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
-	local firstPerson = combat and not menu and not thirdPerson
+	local spectating = updateSpectator(workspace.CurrentCamera, combat)
+	local firstPerson = combat and not menu and not thirdPerson and not spectating
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
 	local cam = workspace.CurrentCamera
@@ -619,6 +722,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
 		local lock = combat
+			and not spectating
 			and not page.Visible
 			and not cosmeticPage.Visible
 			and not p:GetAttribute("MenuOpen")
@@ -685,12 +789,18 @@ local function fx(pos, color, size)
 	Debris:AddItem(part, 0.18)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
-	if kind == "CosmeticFX" then
+	if kind == "CosmeticProfile" and a.settings then
+		baseFov = a.settings.fov
+		reducedMotion = a.settings.reduced
+		settings.Text = "FOV " .. baseFov
+		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
+	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
 		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
 			cosmeticEffects.play(workspace, a, b, false)
 		end
 	elseif kind == "Streak" then
+		Audio.play("Streak")
 		notice.Text = a
 		notice.Visible = true
 		task.delay(1, function()
@@ -699,11 +809,13 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			end
 		end)
 	elseif kind == "Kick" then
+		Audio.play(p:GetAttribute("Gun") or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
 		hitUntil = os.clock() + 0.13
 	elseif kind == "AbilityFX" then
+		Audio.play(b.Power)
 		if reducedMotion and b.Shape ~= "Warning" then
 			return
 		end

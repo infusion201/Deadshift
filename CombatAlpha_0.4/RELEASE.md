@@ -35,3 +35,13 @@ Automated verification uses Luau compilation, StyLua, deterministic installer ge
 ## Stack integration
 
 This draft targets the release-candidate branch at b961a98, the head of PR #4. When ready, merge PR #4 to main, then retarget the beta draft to main and verify its displayed diff and installer checks before merging. If PR #4 is squash merged, replay only beta-specific changes onto the resulting main and run the checks again to avoid showing already integrated changes. Keep production ranked and purchasing flags off during consolidation.
+
+## Beta finalization
+
+| Area | Evidence | Remaining verification or work |
+|---|---|---|
+| Cross-server queue and reserved admission | Automated state tests cover duplicate users, teams, atomic assignment and roster checks | Published MemoryStore, teleport retry and job claim tests. Remote party invites and live slot restoration remain outstanding |
+| Ranked | Rating and placement regression, season boundary and replay checks | Published Top 100 projection, abandonment, interrupted write reconciliation, and rewards tests. Default disabled |
+| Sovereign | Procedural collection previews for every listed category | Studio materials, animation polish, live profile rendering and real product setup |
+| Purchases and settings | Receipt replay and settings validation tests | Published receipt retries, profile conflicts and reconnect tests. Default disabled |
+| Presentation and modes | Existing regression suite and teammate spectating integration | Studio camera, all nine multiplayer modes, actual combat movement, device profiling, final animation and licensed audio |

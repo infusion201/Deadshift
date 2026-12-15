@@ -378,6 +378,32 @@ end
 return A
 ]====]
 moduleArsenal.Parent = root
+local moduleAudioCues = Instance.new("ModuleScript")
+moduleAudioCues.Name = "AudioCues"
+moduleAudioCues.Source = [====[
+-- Populate with experience-owned audio IDs after upload and permission checks.
+local assets = {}
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local Audio = {}
+function Audio.play(cue)
+	local id = assets[cue]
+	if type(id) ~= "number" or id <= 0 then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. id
+	sound.Volume = 0.35
+	sound.Parent = SoundService
+	sound.Ended:Once(function()
+		sound:Destroy()
+	end)
+	sound:Play()
+	Debris:AddItem(sound, 8)
+end
+return Audio
+]====]
+moduleAudioCues.Parent = root
 local client = Instance.new("LocalScript")
 client.Name = "CombatAlphaClient"
 client.Source = [====[
@@ -402,6 +428,7 @@ local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mo
 local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
 local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
 require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local Audio = require(root:WaitForChild("AudioCues"))
 local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
 remote:FireServer("CosmeticProfile")
@@ -460,6 +487,76 @@ local reducedMotion = false
 local baseFov = 75
 local models = require(root:WaitForChild("Models"))
 local viewmodel, viewKey
+local function transportButton(text, attribute, action, y)
+	local button = Instance.new("TextButton")
+	button.Text = text
+	button.Size = UDim2.fromOffset(145, 28)
+	button.Position = UDim2.new(1, -157, 0, y)
+	button.Parent = gui
+	local function refresh()
+		button.Visible = root:GetAttribute(attribute) == true and p:GetAttribute("InLobby") == true
+	end
+	root:GetAttributeChangedSignal(attribute):Connect(refresh)
+	p:GetAttributeChangedSignal("InLobby"):Connect(refresh)
+	button.Activated:Connect(function()
+		send(action)
+	end)
+	refresh()
+end
+transportButton("Reconnect", "DistributedQueue", "ReconnectMatch", 120)
+transportButton("Ranked 4v4", "RankedQueue", "RankedQueue", 152)
+transportButton("Ranked standings", "RankedQueue", "RankedProfile", 184)
+local standings = Instance.new("ScrollingFrame", gui)
+standings.Size = UDim2.fromScale(0.5, 0.65)
+standings.Position = UDim2.fromScale(0.25, 0.16)
+standings.BackgroundColor3 = Color3.fromRGB(25, 31, 45)
+standings.AutomaticCanvasSize = Enum.AutomaticSize.Y
+standings.CanvasSize = UDim2.new()
+standings.ZIndex = 30
+standings.Visible = false
+remote.OnClientEvent:Connect(function(kind, data)
+	if kind ~= "RankedProfile" or not p:GetAttribute("InLobby") then
+		return
+	end
+	standings:ClearAllChildren()
+	Instance.new("UIListLayout", standings)
+	local close = Instance.new("TextButton", standings)
+	close.Text = "Close standings"
+	close.Size = UDim2.new(1, 0, 0, 30)
+	close.Activated:Connect(function()
+		standings.Visible = false
+	end)
+	local function row(value)
+		local label = Instance.new("TextLabel", standings)
+		label.Text = value
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.new(1, 0, 0, 25)
+	end
+	row(data.season .. " • " .. data.label .. " • " .. data.rp .. " RP")
+	row(string.format("%d wins • %d played", data.wins, data.played))
+	if data.played < 5 then
+		row(string.format("Placements %d / 5", data.played))
+	end
+	for i, entry in ipairs(data.top) do
+		row(string.format("%d. Player %s • %d RP", i, entry.key, entry.value))
+	end
+	standings.Visible = true
+end)
+p:GetAttributeChangedSignal("InLobby"):Connect(function()
+	if not p:GetAttribute("InLobby") then
+		standings.Visible = false
+	end
+end)
+
+p:GetAttributeChangedSignal("DashStatus"):Connect(function()
+	local status = p:GetAttribute("DashStatus")
+	if status == "DASHING" then
+		Audio.play("Dash")
+	elseif status == "EQUIP KNIVES" then
+		Audio.play("DashRecharge")
+	end
+end)
 local function updateView(cam, visible)
 	local parts = {}
 	local gun = p:GetAttribute("Gun")
@@ -527,6 +624,7 @@ settings.Parent = gui
 settings.Activated:Connect(function()
 	baseFov = baseFov == 75 and 85 or baseFov == 85 and 95 or 75
 	settings.Text = "FOV " .. baseFov
+	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
 end)
 local motion = Instance.new("TextButton")
 motion.Size = UDim2.fromOffset(125, 30)
@@ -535,6 +633,7 @@ motion.Text = "MOTION ON"
 motion.Parent = gui
 motion.Activated:Connect(function()
 	reducedMotion = not reducedMotion
+	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
 	motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 end)
 UIS.InputBegan:Connect(function(input, processed)
@@ -986,10 +1085,40 @@ local function update()
 	)
 end
 local zoom = 0
+local spectated
+local function updateSpectator(cam, combat)
+	if not cam then
+		return false
+	end
+	local own = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+	local active = combat and p:GetAttribute("SpectateAllowed") and (not own or own.Health <= 0)
+	if active then
+		for _, ally in Players:GetPlayers() do
+			local hum = ally.Character and ally.Character:FindFirstChildOfClass("Humanoid")
+			if
+				ally ~= p
+				and ally.Team == p.Team
+				and ally:GetAttribute("SpectateAllowed")
+				and hum
+				and hum.Health > 0
+			then
+				spectated = hum
+				cam.CameraSubject = hum
+				return true
+			end
+		end
+	end
+	if spectated and own then
+		cam.CameraSubject = own
+	end
+	spectated = nil
+	return false
+end
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
 	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
-	local firstPerson = combat and not menu and not thirdPerson
+	local spectating = updateSpectator(workspace.CurrentCamera, combat)
+	local firstPerson = combat and not menu and not thirdPerson and not spectating
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
 	local cam = workspace.CurrentCamera
@@ -1002,6 +1131,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
 		local lock = combat
+			and not spectating
 			and not page.Visible
 			and not cosmeticPage.Visible
 			and not p:GetAttribute("MenuOpen")
@@ -1068,12 +1198,18 @@ local function fx(pos, color, size)
 	Debris:AddItem(part, 0.18)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
-	if kind == "CosmeticFX" then
+	if kind == "CosmeticProfile" and a.settings then
+		baseFov = a.settings.fov
+		reducedMotion = a.settings.reduced
+		settings.Text = "FOV " .. baseFov
+		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
+	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
 		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
 			cosmeticEffects.play(workspace, a, b, false)
 		end
 	elseif kind == "Streak" then
+		Audio.play("Streak")
 		notice.Text = a
 		notice.Visible = true
 		task.delay(1, function()
@@ -1082,11 +1218,13 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			end
 		end)
 	elseif kind == "Kick" then
+		Audio.play(p:GetAttribute("Gun") or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
 		hitUntil = os.clock() + 0.13
 	elseif kind == "AbilityFX" then
+		Audio.play(b.Power)
 		if reducedMotion and b.Shape ~= "Warning" then
 			return
 		end
@@ -1143,7 +1281,15 @@ local profiles = require(root.Profiles).new()
 local Movement = require(root.Movement)
 local Dash = require(root.Dash)
 local powerRuntime
-local lobbyEnabled = Config.Mode == "Lobby"
+local Cross = require(root.CrossServer)
+local Competitive = require(root.Competitive)
+local RankedRules = require(root.Ranked)
+local transportRole = Cross.role()
+local transport = transportRole and Cross.new(function(p, message)
+	remote:FireClient(p, "Notice", message)
+end)
+local reservedMatch, reservedId
+local lobbyEnabled = Config.Mode == "Lobby" and transportRole ~= "Match"
 local mode = assert(Config.Modes[lobbyEnabled and "Duel" or Config.Mode], "Invalid combat mode")
 local Lobby = require(root.Lobby)
 local Rules = require(root.MatchRules)
@@ -1173,6 +1319,16 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
+local releaseConfig = require(root.ReleaseConfig)
+if releaseConfig.Purchases then
+	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
+		local items = releaseConfig.Products[receipt.ProductId]
+		if items and cosmetics.receipt(receipt.PlayerId, receipt.PurchaseId, items) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+end
 local Elimination = require(root.EliminationEffects)
 local Parties = require(root.Parties)
 local partyState = Parties.new()
@@ -1188,10 +1344,14 @@ local freeScores = {}
 local queue = {}
 local signs, lobbySpawn
 local function cancelQueue(p)
+	if transportRole == "Lobby" and not transport.cancel(p) then
+		return false
+	end
 	for _, member in Parties.members(partyState, p) do
 		queue[member] = nil
 		member:SetAttribute("QueuedMode", nil)
 	end
+	return true
 end
 local function partyStatus(p)
 	local members = Parties.members(partyState, p)
@@ -1214,6 +1374,7 @@ end
 local function sendToLobby(p)
 	p:SetAttribute("InTraining", false)
 	p:SetAttribute("InLobby", true)
+	p:SetAttribute("SpectateAllowed", false)
 	p:SetAttribute("Locked", true)
 	p.Neutral = true
 	p.Team = nil
@@ -1953,6 +2114,7 @@ local function runMatch(selected)
 			participants[p] = true
 			p.Team = i <= n and blue or red
 			p:SetAttribute("InLobby", false)
+			p:SetAttribute("SpectateAllowed", not mode.Target and not mode.Payload and not mode.Training)
 			queue[p] = nil
 			p:SetAttribute("QueuedMode", nil)
 			state(p).power = Powers.Order[(i - 1) % n + 1]
@@ -1972,7 +2134,13 @@ local function runMatch(selected)
 		result = payloadMatch(a, n * 2)
 	end
 	local round = 0
-	while not mode.Target and not mode.Payload and scores.Blue < mode.Wins and scores.Red < mode.Wins do
+	local rankedResult
+	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	while
+		not mode.Target
+		and not mode.Payload
+		and (ranked and not rankedResult or not ranked and scores.Blue < mode.Wins and scores.Red < mode.Wins)
+	do
 		if not rosterPresent(n * 2) then
 			break
 		end
@@ -2034,7 +2202,27 @@ local function runMatch(selected)
 		else
 			status("Draw — replay round")
 		end
+		if ranked then
+			rankedResult = RankedRules.finish(scores.Blue, scores.Red, round)
+		end
 		task.wait(3)
+	end
+	if ranked and not rankedResult and round >= 2 then
+		local counts = { Blue = 0, Red = 0 }
+		for p in participants do
+			if p.Parent == Players then
+				counts[p.Team.Name] += 1
+			end
+		end
+		if counts.Blue == 4 and counts.Red < 4 then
+			rankedResult = "Blue"
+		elseif counts.Red == 4 and counts.Blue < 4 then
+			rankedResult = "Red"
+		end
+	end
+	if rankedResult then
+		result = rankedResult == "Draw" and "Draw" or rankedResult .. " wins ranked"
+		Competitive.record(reservedId, reservedMatch, rankedResult)
 	end
 	status(
 		result
@@ -2045,6 +2233,20 @@ local function runMatch(selected)
 			)
 	)
 	active = false
+	if reservedMatch then
+		participants = {}
+		transport.finish(reservedId)
+		for _ = 1, 3 do
+			local players = Players:GetPlayers()
+			if #players == 0 then
+				break
+			end
+			transport.returnLobby(players)
+			task.wait(5)
+		end
+		status("Return to lobby unavailable • rejoin the experience")
+		return
+	end
 	for player in participants do
 		player:SetAttribute("AwaitRematch", not lobbyEnabled)
 		if lobbyEnabled then
@@ -2093,6 +2295,61 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
 		s.drill = ((s.drill or 0) + 1) % 3
 		p:SetAttribute("Drill", ({ "Stand", "Move", "Guard" })[s.drill + 1])
+		return
+	end
+	if
+		action == "ReconnectMatch"
+		and transportRole == "Lobby"
+		and cooldown(s, "ReconnectMatch", 10)
+		and p:GetAttribute("InLobby")
+		and not queue[p]
+	then
+		if not transport.reconnect(p) then
+			remote:FireClient(p, "Notice", "No reserved match found")
+		end
+		return
+	end
+	if
+		action == "RankedQueue"
+		and transportRole == "Lobby"
+		and Competitive.active()
+		and cooldown(s, "RankedQueue", 5)
+	then
+		if not p:GetAttribute("InLobby") or queue[p] or #Parties.members(partyState, p) > 1 then
+			return
+		end
+		local profile = Competitive.load(p.UserId, Competitive.season())
+		if
+			profile
+			and p.Parent == Players
+			and not queue[p]
+			and #Parties.members(partyState, p) == 1
+			and transport.join({ p }, "Ranked", profile.mmr)
+		then
+			queue[p] = "Ranked"
+			p:SetAttribute("QueuedMode", "Ranked")
+		end
+		return
+	end
+	if
+		action == "RankedProfile"
+		and transportRole == "Lobby"
+		and Competitive.active()
+		and cooldown(s, "RankedProfile", 10)
+	then
+		local season = Competitive.season()
+		local profile = Competitive.load(p.UserId, season)
+		if profile and p.Parent == Players then
+			local top = Competitive.top()
+			remote:FireClient(p, "RankedProfile", {
+				label = RankedRules.rank(profile.rp, profile.played),
+				rp = profile.rp,
+				played = profile.played,
+				wins = profile.wins,
+				season = season,
+				top = top,
+			})
+		end
 		return
 	end
 	if action == "LeaveQueue" and lobbyEnabled then
@@ -2162,6 +2419,12 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "CosmeticProfile" and not s.cosmeticBusy and cooldown(s, "CosmeticProfile", 5) then
 		s.cosmeticBusy = true
 		s.cosmetics = cosmetics.load(p.UserId)
+		if s.cosmetics and not s.cosmetics.owned.rankedPrism then
+			local season = Competitive.reward(p.UserId)
+			if season and cosmetics.receipt(p.UserId, "rank:" .. season, { "rankedPrism" }) then
+				s.cosmetics = cosmetics.load(p.UserId) or s.cosmetics
+			end
+		end
 		s.cosmeticBusy = false
 		if p.Parent ~= Players then
 			return
@@ -2175,6 +2438,17 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
+		return
+	end
+	if action == "SaveSettings" and not s.cosmeticBusy and s.cosmetics and cooldown(s, "SaveSettings", 2) then
+		s.cosmeticBusy = true
+		local saved = cosmetics.updateSettings(p.UserId, s.cosmetics, a)
+		s.cosmeticBusy = false
+		if saved then
+			s.cosmetics = saved
+		elseif p.Parent == Players then
+			remote:FireClient(p, "Notice", "Settings save unavailable")
+		end
 		return
 	end
 	if action == "EquipCosmetic" and not s.cosmeticBusy and cooldown(s, "EquipCosmetic", 0.6) then
@@ -2808,7 +3082,51 @@ local function train(p)
 	end
 end
 
+if transportRole == "Match" then
+	local arrivals = {}
+	local function admit(player)
+		local id, match = transport.admit(player)
+		if not id or (reservedId and id ~= reservedId) or (match.mode == "Ranked" and not Competitive.active()) then
+			player:Kick("No valid DEADSHIFT reservation. Rejoin the lobby.")
+			return
+		end
+		reservedId, reservedMatch = id, match
+		arrivals[player.UserId] = player
+	end
+	Players.PlayerAdded:Connect(admit)
+	for _, p in Players:GetPlayers() do
+		task.spawn(admit, p)
+	end
+	local deadline = os.clock() + 90
+	while os.clock() < deadline do
+		if reservedMatch then
+			local ordered = {}
+			for _, member in ipairs(reservedMatch.roster) do
+				local p = arrivals[member.user]
+				if p and p.Parent == Players then
+					table.insert(ordered, p)
+				end
+			end
+			local nextMode = Config.Modes[reservedMatch.mode == "Ranked" and "TeamElimination" or reservedMatch.mode]
+			if nextMode and #ordered == #reservedMatch.roster and transport.claim(reservedId) then
+				loadArena(nextMode)
+				runMatch(ordered)
+				return
+			end
+		end
+		status("Waiting for reserved players")
+		task.wait(1)
+	end
+	if reservedId then
+		transport.finish(reservedId)
+	end
+	transport.returnLobby(Players:GetPlayers())
+	return
+end
+
 if lobbyEnabled then
+	root:SetAttribute("DistributedQueue", transportRole == "Lobby")
+	root:SetAttribute("RankedQueue", transportRole == "Lobby" and Competitive.active())
 	lobbySpawn, signs = Lobby.build(workspace, Config.Modes, function(p, id)
 		if participants[p] or not p:GetAttribute("InLobby") then
 			return
@@ -2834,6 +3152,23 @@ if lobbyEnabled then
 				end
 			end
 			local newMode = queue[p] ~= id and id or nil
+			if transportRole == "Lobby" and not requested.Training then
+				if queue[p] then
+					if not transport.cancel(p) then
+						return
+					end
+					for _, member in members do
+						queue[member] = nil
+						member:SetAttribute("QueuedMode", nil)
+					end
+				end
+				if newMode and not transport.join(members, id) then
+					remote:FireClient(p, "Notice", "Queue unavailable or already joined")
+					return
+				end
+			elseif transportRole == "Lobby" and queue[p] and not transport.cancel(p) then
+				return
+			end
 			for _, member in members do
 				queue[member] = newMode
 				member:SetAttribute("QueuedMode", newMode)
@@ -2862,6 +3197,23 @@ if lobbyEnabled then
 	end
 	task.spawn(function()
 		while true do
+			if transportRole == "Lobby" then
+				local modes = {}
+				for name, data in pairs(Config.Modes) do
+					if not data.Training then
+						modes[name] = data.PerTeam
+					end
+				end
+				if Competitive.active() then
+					modes.Ranked = 4
+				end
+				transport.poll(modes)
+				for p, id in pairs(queue) do
+					if id ~= "Training" and not p:GetAttribute("QueuedMode") then
+						queue[p] = nil
+					end
+				end
+			end
 			Lobby.refresh(signs, queue)
 			for _, p in Players:GetPlayers() do
 				if not participants[p] and not body(p) and not p:GetAttribute("LobbyRespawning") then
@@ -2880,6 +3232,9 @@ if lobbyEnabled then
 	while true do
 		local byMode = {}
 		for p, id in pairs(queue) do
+			if transportRole == "Lobby" and id ~= "Training" then
+				continue
+			end
 			if p.Parent == Players and not p:GetAttribute("LobbyRespawning") and body(p) then
 				byMode[id] = byMode[id] or {}
 				table.insert(byMode[id], p)
@@ -2941,6 +3296,118 @@ while true do
 	task.wait(1)
 end
 ]====]
+local moduleCompetitive = Instance.new("ModuleScript")
+moduleCompetitive.Name = "Competitive"
+moduleCompetitive.Source = [====[
+local Ranked = require(script.Parent.Ranked)
+local Config = require(script.Parent.ReleaseConfig)
+local Season = require(script.Parent.Season)
+local Data = game:GetService("DataStoreService")
+local profiles = Data:GetDataStore("DeadshiftRankedProfiles_v1")
+local board
+local Competitive = {}
+function Competitive.season()
+	return Season.id(Config.SeasonStart, os.time())
+end
+function Competitive.active()
+	return Ranked.Enabled and Competitive.season() ~= nil
+end
+local function key(user, season)
+	return season .. ":" .. user
+end
+function Competitive.load(user, season)
+	local ok, value = pcall(function()
+		return profiles:GetAsync(key(user, season))
+	end)
+	if
+		not ok or (value ~= nil and (type(value) ~= "table" or value.season ~= season or type(value.mmr) ~= "number"))
+	then
+		return nil
+	end
+	return value or Ranked.profile(season)
+end
+function Competitive.reward(user)
+	if not Competitive.active() then
+		return nil
+	end
+	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
+	if not previous then
+		return nil
+	end
+	local profile = Competitive.load(user, previous)
+	if profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
+		return previous
+	end
+	return nil
+end
+function Competitive.record(id, assignment, winner)
+	local season = assignment.season
+	if not Competitive.active() or season ~= Competitive.season() or (winner ~= "Blue" and winner ~= "Red") then
+		return
+	end
+	local members, totals, counts = {}, { 0, 0 }, { 0, 0 }
+	for _, member in ipairs(assignment.roster) do
+		table.insert(members, member.user)
+		totals[member.side] += member.rating
+		counts[member.side] += 1
+	end
+	if counts[1] ~= 4 or counts[2] ~= 4 then
+		return
+	end
+	local winnerSide = winner == "Blue" and 1 or 2
+	local leaderboard = Data:GetOrderedDataStore("DeadshiftRP_" .. season)
+	for _, member in ipairs(assignment.roster) do
+		local opposite = 3 - member.side
+		local result = {
+			id = id,
+			queue = "TeamElimination",
+			season = season,
+			valid = true,
+			members = members,
+			score = member.side == winnerSide and 1 or 0,
+			opponent = totals[opposite] / counts[opposite],
+		}
+		for attempt = 1, 3 do
+			local ok, value = pcall(function()
+				return profiles:UpdateAsync(key(member.user, season), function(old)
+					return (Ranked.apply(old or Ranked.profile(season), result, member.user))
+				end)
+			end)
+			if ok then
+				if value and value.played >= Ranked.LeaderboardMinimum then
+					pcall(function()
+						leaderboard:SetAsync(tostring(member.user), value.rp)
+					end)
+				end
+				break
+			end
+			if attempt < 3 then
+				task.wait(attempt)
+			end
+		end
+	end
+end
+function Competitive.top()
+	if not Competitive.active() then
+		return {}
+	end
+	local season = Competitive.season()
+	local now = os.clock()
+	if board and board.season == season and now - board.time < 60 then
+		return board.rows
+	end
+	local ok, value = pcall(function()
+		return Data:GetOrderedDataStore("DeadshiftRP_" .. season):GetSortedAsync(false, 100):GetCurrentPage()
+	end)
+	if not ok then
+		return {}
+	end
+	board = { season = season, time = now, rows = value }
+	return value
+end
+return Competitive
+]====]
+moduleCompetitive.Parent = root
 local moduleConfig = Instance.new("ModuleScript")
 moduleConfig.Name = "Config"
 moduleConfig.Source = [====[
@@ -3049,7 +3516,8 @@ function Effects.play(parent, position, id, reduced)
 		part.CanTouch = false
 		part.CanQuery = false
 		part.CastShadow = false
-		part.Color = Color3.fromRGB(table.unpack(item.Look.Color))
+		part.Color = item.Look.Crown and index % 3 == 0 and Color3.fromRGB(66, 52, 87)
+			or Color3.fromRGB(table.unpack(item.Look.Color))
 		part.Material = pattern == "Puff" and Enum.Material.SmoothPlastic or Enum.Material.Neon
 		part.Shape = (cubes[pattern] or long[pattern] or pattern == "Crystal" or winged[pattern])
 				and Enum.PartType.Block
@@ -3130,6 +3598,9 @@ return function(gui, remote, root, player, gunsmith)
 	local category = "GunSkin"
 	local gunIndex = 1
 	local angle = 0
+	local showcase
+	local emblem = widget("TextLabel", panel, "", 0.37, 0.29, 0.56, 0.25)
+	emblem.Visible = false
 
 	local function dummy()
 		for _, shape in
@@ -3151,18 +3622,40 @@ return function(gui, remote, root, player, gunsmith)
 
 	local function draw()
 		world:ClearAllChildren()
+		showcase = nil
+		emblem.Visible = false
 		if not picked then
 			return
 		end
 		local selected = picked
 		if selected.Category == "GunSkin" then
-			local gun = A.Order[gunIndex]
+			local gun = selected.Look.Weapon or A.Order[gunIndex]
 			Models.gun(world, nil, A.calculate(gun, {}), {}, selected.Id)
 		elseif selected.Category == "KnifeSkin" or selected.Category == "KnifeStyle" then
 			local skin = selected.Category == "KnifeSkin" and selected.Id or profile.equipped.KnifeSkin
 			local style = selected.Category == "KnifeStyle" and selected.Id or profile.equipped.KnifeStyle
 			Models.knife(world, nil, CFrame.new(-0.52, 0, 0), skin, style)
 			Models.knife(world, nil, CFrame.new(0.52, 0, 0), skin, style)
+		elseif selected.Look.Inspect or selected.Category == "Charm" then
+			showcase = Instance.new("Model", world)
+			if selected.Category == "GunInspect" then
+				Models.gun(showcase, nil, A.calculate("Raptor", {}), {}, "sovereignRaptor")
+			elseif selected.Category == "KnifeInspect" then
+				Models.knife(showcase, nil, CFrame.new(-0.52, 0, 0), "sovereignBlade", "sovereignPair")
+				Models.knife(showcase, nil, CFrame.new(0.52, 0, 0), "sovereignBlade", "sovereignPair")
+			else
+				local charm = Instance.new("Part", showcase)
+				charm.Anchored = true
+				charm.Size = Vector3.new(0.75, 0.75, 0.24)
+				charm.Color = Color3.fromRGB(233, 194, 104)
+				charm.Material = Enum.Material.Metal
+				charm.CFrame = CFrame.Angles(0, 0, math.pi / 4)
+			end
+			showcase.WorldPivot = CFrame.identity
+		elseif selected.Look.Symbol then
+			emblem.Visible = true
+			emblem.Text = selected.Look.Symbol
+			emblem.TextColor3 = Color3.fromRGB(238, 201, 116)
 		else
 			dummy()
 			Effects.play(world, Vector3.zero, selected.Id, false)
@@ -3170,7 +3663,10 @@ return function(gui, remote, root, player, gunsmith)
 		local owned = Catalog.owns(profile.owned, selected.Id)
 		local equipped = profile.equipped[selected.Category] == selected.Id
 		local availability = selected.Free and "Free"
-			or tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+			or (
+				selected.ProposedPrice and tostring(selected.ProposedPrice) .. " Robux proposed • preview only"
+				or "Collection preview"
+			)
 		local ownership = equipped and "Equipped" or owned and "Owned" or "Unowned"
 		description.Text = selected.Name
 			.. "  •  "
@@ -3293,6 +3789,12 @@ return function(gui, remote, root, player, gunsmith)
 			return
 		end
 		angle += math.min(dt, 0.05) * 0.45
+		if showcase then
+			showcase:PivotTo(CFrame.Angles(math.sin(angle * 4) * 0.45, angle * 6, math.sin(angle * 3) * 0.34))
+		end
+		if emblem.Visible then
+			emblem.TextTransparency = 0.18 + 0.16 * math.sin(angle * 5)
+		end
 		camera.CFrame = CFrame.lookAt(Vector3.new(math.cos(angle) * 5.5, 2, math.sin(angle) * 5.5), Vector3.zero)
 	end)
 	return panel
@@ -3304,17 +3806,34 @@ moduleCosmeticStore.Name = "CosmeticStore"
 moduleCosmeticStore.Source = [====[
 local Catalog = require(script.Parent.Cosmetics)
 local Store = {}
+local Settings = require(script.Parent.Settings)
+local Receipts = require(script.Parent.Receipts)
 function Store.clean(raw)
 	if type(raw) ~= "table" or raw.version ~= 1 or type(raw.owned) ~= "table" or type(raw.equipped) ~= "table" then
 		return
 	end
-	local profile = { version = 1, owned = {}, equipped = table.clone(Catalog.Defaults) }
+	local profile = {
+		version = 1,
+		owned = {},
+		equipped = table.clone(Catalog.Defaults),
+		receipts = {},
+		settings = Settings.clean(raw.settings),
+	}
 	for id, owned in pairs(raw.owned) do
 		if type(id) ~= "string" or owned ~= true then
 			return
 		end
 		-- Retain entitlements for retired catalog entries.
 		profile.owned[id] = true
+	end
+	if raw.receipts ~= nil and type(raw.receipts) ~= "table" then
+		return nil
+	end
+	for id, value in pairs(raw.receipts or {}) do
+		if type(id) ~= "string" or value ~= true then
+			return nil
+		end
+		profile.receipts[id] = true
 	end
 	for category, id in pairs(raw.equipped) do
 		if Catalog.selection(profile.owned, category, id) then
@@ -3377,6 +3896,37 @@ function Store.new(dataStore, hasBudget, wait)
 		end)
 		pending -= 1
 		return ok and Store.clean(raw) or nil
+	end
+	function service.updateSettings(user, profile, settings)
+		settings = Settings.clean(settings)
+		if not profile or not settings then
+			return nil
+		end
+		pending += 1
+		local ok, raw = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				local latest = old == nil and Store.empty() or Store.clean(old)
+				if not latest then
+					return nil
+				end
+				latest.settings = settings
+				return latest
+			end)
+		end)
+		pending -= 1
+		return ok and Store.clean(raw) or nil
+	end
+	function service.receipt(user, receiptId, items)
+		local ok, value = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				local latest = old == nil and Store.empty() or Store.clean(old)
+				if not latest or not Receipts.grant(latest, receiptId, items) then
+					return nil
+				end
+				return latest
+			end)
+		end)
+		return ok and value ~= nil and value.receipts[receiptId] == true
 	end
 	game:BindToClose(function()
 		local deadline = os.clock() + 25
@@ -3546,6 +4096,73 @@ for i, name in ipairs(dashNames) do
 		"Short cosmetic dash accent"
 	)
 end
+local sovereign = {}
+local classes = { "Wasp", "Raptor", "Breach", "Atlas", "Longshot", "Falcon" }
+for i, weapon in ipairs(classes) do
+	local id = "sovereign" .. weapon
+	add(
+		"GunSkin",
+		id,
+		"Sovereign " .. weapon,
+		"Collector",
+		false,
+		{ Color = { 19, 21, 30 }, Accent = { 233, 194, 104 }, Stripe = true, Weapon = weapon, Pattern = i },
+		"Obsidian receiver and latticed gold inlays"
+	)
+	table.insert(sovereign, id)
+end
+local function sovereignItem(category, id, name, look, description)
+	add(category, id, name, "Collector", false, look, description)
+	table.insert(sovereign, id)
+end
+sovereignItem(
+	"KnifeStyle",
+	"sovereignPair",
+	"Sovereign Twin Blades",
+	{ Shape = 10, Crown = true },
+	"Paired black blades with gold guards"
+)
+sovereignItem(
+	"KnifeSkin",
+	"sovereignBlade",
+	"Gilded Obsidian",
+	{ Color = { 31, 32, 45 }, Accent = { 233, 194, 104 } },
+	"Black crystal with gilt edges"
+)
+sovereignItem(
+	"Elimination",
+	"sovereignNova",
+	"Sovereign Corona",
+	{ Pattern = "Nova", Color = { 253, 207, 120 }, Crown = true },
+	"Gold corona and dark crystal fragments"
+)
+sovereignItem(
+	"Dash",
+	"sovereignShift",
+	"Sovereign Shift",
+	{ Pattern = "Fracture", Color = { 243, 203, 106 }, Crown = true },
+	"Brief gold crystal fragments"
+)
+sovereignItem("GunInspect", "sovereignGunInspect", "Royal Presentation", { Inspect = true }, "Rotating gun showcase")
+sovereignItem("KnifeInspect", "sovereignKnifeInspect", "Crown Flourish", { Inspect = true }, "Paired blade showcase")
+sovereignItem(
+	"Banner",
+	"sovereignBanner",
+	"Sovereign Orbit",
+	{ Symbol = "✦" },
+	"Animated gold and obsidian profile banner"
+)
+sovereignItem("Charm", "sovereignCharm", "Gilded Prism", { Symbol = "◆" }, "Gold diamond-shaped charm")
+sovereignItem("Title", "sovereignTitle", "THE SOVEREIGN", { Symbol = "THE SOVEREIGN" }, "Collector title")
+add(
+	"KnifeSkin",
+	"rankedPrism",
+	"Ranked Prism",
+	"Ranked Exclusive",
+	false,
+	{ Color = { 87, 114, 192 }, Accent = { 230, 213, 158 } },
+	"Previous-season Gold finish with at least twenty matches"
+)
 Catalog.Bundles = {
 	{ Name = "Voltage Collection", Items = { "gun12", "blade6", "ko5", "shift2" } },
 	{ Name = "Inferno Collection", Items = { "gun13", "blade8", "ko10", "shift3" } },
@@ -3557,7 +4174,7 @@ Catalog.Bundles = {
 		Name = "The Sovereign Collection",
 		Tagline = "FOR THE RICH, IF YOU DARE.",
 		ProposedPrice = 100000,
-		Items = { "gun17", "gun18", "style9", "blade10", "ko16", "shift8" },
+		Items = sovereign,
 		Concept = true,
 	},
 }
@@ -3578,6 +4195,266 @@ end
 return Catalog
 ]====]
 moduleCosmetics.Parent = root
+local moduleCrossServer = Instance.new("ModuleScript")
+moduleCrossServer.Name = "CrossServer"
+moduleCrossServer.Source = [====[
+local Queue = require(script.Parent.QueueState)
+local Config = require(script.Parent.ReleaseConfig)
+local Ranked = require(script.Parent.Ranked)
+local Season = require(script.Parent.Season)
+local Memory = game:GetService("MemoryStoreService")
+local Teleport = game:GetService("TeleportService")
+local Players = game:GetService("Players")
+local Http = game:GetService("HttpService")
+local Run = game:GetService("RunService")
+local Cross = {}
+function Cross.role()
+	if not Config.CrossServer or Run:IsStudio() or Config.MatchPlaceId <= 0 or Config.LobbyPlaceId <= 0 then
+		return nil
+	end
+	if game.PlaceId == Config.LobbyPlaceId and game.PrivateServerId == "" then
+		return "Lobby"
+	end
+	if game.PlaceId == Config.MatchPlaceId and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+		return "Match"
+	end
+	return nil
+end
+
+function Cross.new(notify)
+	local map = Memory:GetHashMap(Config.QueueNamespace)
+	local localTickets = {}
+	local retryAt = {}
+	local stateKey = "queue"
+	local function mutate(callback)
+		local ok, result = pcall(function()
+			return map:UpdateAsync(stateKey, function(old)
+				local now = os.time()
+				local state = Queue.prune(old or { tickets = {}, matches = {} }, now)
+				if callback(state, now) then
+					return state
+				end
+				return nil
+			end, 1800)
+		end)
+		return ok and result or nil
+	end
+	local function read()
+		local ok, value = pcall(function()
+			return map:GetAsync(stateKey)
+		end)
+		return ok and value or nil
+	end
+	local function teleport(players, place, access, matchId)
+		local options = Instance.new("TeleportOptions")
+		if access then
+			options.ReservedServerAccessCode = access
+			options:SetTeleportData({ deadshiftMatch = matchId })
+		end
+		return pcall(function()
+			Teleport:TeleportAsync(place, players, options)
+		end)
+	end
+	Teleport.TeleportInitFailed:Connect(function(player, _, message)
+		for id, team in pairs(localTickets) do
+			if table.find(team, player) then
+				retryAt[id] = os.clock() + 5
+				break
+			end
+		end
+		if notify then
+			notify(player, "Teleport failed. " .. message)
+		end
+	end)
+	local api = {}
+	function api.join(players, mode, rating)
+		local id = Http:GenerateGUID(false)
+		local users = {}
+		for _, player in players do
+			table.insert(users, player.UserId)
+		end
+		local result = mutate(function(state, now)
+			return Queue.join(state, id, {
+				users = users,
+				mode = mode,
+				rating = rating or 1000,
+				season = mode == "Ranked" and Season.id(Config.SeasonStart, now) or nil,
+				joined = now,
+				expires = now + 60,
+			})
+		end)
+		if not result then
+			return false
+		end
+		localTickets[id] = table.clone(players)
+		return true
+	end
+	function api.cancel(player)
+		for id, team in pairs(localTickets) do
+			if not table.find(team, player) then
+				continue
+			end
+			local removed = mutate(function(state)
+				local ticket = state.tickets[id]
+				if ticket and ticket.match then
+					return false
+				end
+				state.tickets[id] = nil
+				return true
+			end)
+			if removed then
+				localTickets[id] = nil
+				retryAt[id] = nil
+			end
+			return removed ~= nil
+		end
+		return true
+	end
+	function api.poll(modes)
+		if next(localTickets) == nil then
+			return
+		end
+		local snapshot = read()
+		if not snapshot then
+			return
+		end
+		for id, team in pairs(localTickets) do
+			local ticket = snapshot.tickets[id]
+			local match = ticket and ticket.match and snapshot.matches[ticket.match]
+			local online = {}
+			for _, player in team do
+				if player.Parent == Players then
+					table.insert(online, player)
+				end
+			end
+			if
+				not ticket
+				or ticket.expires <= os.time()
+				or #online == 0
+				or (ticket.mode == "Ranked" and ticket.season ~= Season.id(Config.SeasonStart, os.time()))
+			then
+				for _, player in online do
+					player:SetAttribute("QueuedMode", nil)
+				end
+				localTickets[id] = nil
+				retryAt[id] = nil
+			elseif match and os.clock() >= (retryAt[id] or 0) then
+				retryAt[id] = os.clock() + 8
+				teleport(online, Config.MatchPlaceId, match.access, ticket.match)
+			elseif not ticket.match and ticket.expires - os.time() < 35 and #online == #team then
+				mutate(function(state, now)
+					local current = state.tickets[id]
+					if not current or current.match then
+						return false
+					end
+					current.expires = now + 60
+					return true
+				end)
+			end
+		end
+		for mode, size in pairs(modes) do
+			local teams = Queue.pick(snapshot, mode, size, os.time(), mode == "Ranked" and Ranked.window or nil)
+			if teams then
+				local lease = Http:GenerateGUID(false)
+				local acquired = mutate(function(state, now)
+					state.leases = state.leases or {}
+					if state.leases[mode] and state.leases[mode].untilAt > now then
+						return false
+					end
+					state.leases[mode] = { id = lease, untilAt = now + 20 }
+					return true
+				end)
+				if not acquired then
+					break
+				end
+				local ok, access, privateId = pcall(function()
+					return Teleport:ReserveServerAsync(Config.MatchPlaceId)
+				end)
+				if ok then
+					local id = Http:GenerateGUID(false)
+					mutate(function(state, now)
+						if not state.leases or not state.leases[mode] or state.leases[mode].id ~= lease then
+							return false
+						end
+						return Queue.commit(state, teams, id, {
+							access = access,
+							privateId = privateId,
+							mode = mode,
+							season = mode == "Ranked" and Season.id(Config.SeasonStart, now) or nil,
+						}, now)
+					end)
+				end
+				break
+			end
+		end
+	end
+	function api.admit(player)
+		local data = player:GetJoinData().TeleportData
+		local id = type(data) == "table" and data.deadshiftMatch
+		if type(id) ~= "string" or #id ~= 36 then
+			return
+		end
+		local state
+		for attempt = 1, 3 do
+			state = read()
+			if state then
+				break
+			end
+			if attempt < 3 then
+				task.wait(attempt)
+			end
+		end
+		local match = state and state.matches[id]
+		if Queue.admit(match, game.PrivateServerId, player.UserId, os.time()) then
+			return id, match
+		end
+		return nil
+	end
+	function api.reconnect(player)
+		local state = read()
+		if not state then
+			return false
+		end
+		for id, match in pairs(state.matches) do
+			if Queue.admit(match, match.privateId, player.UserId, os.time()) then
+				return teleport({ player }, Config.MatchPlaceId, match.access, id)
+			end
+		end
+		return false
+	end
+	function api.claim(id)
+		return mutate(function(state)
+			local match = state.matches[id]
+			if not match or match.privateId ~= game.PrivateServerId or (match.job and match.job ~= game.JobId) then
+				return false
+			end
+			match.job = game.JobId
+			return true
+		end) ~= nil
+	end
+	function api.finish(id)
+		mutate(function(state)
+			local match = state.matches[id]
+			if not match or match.privateId ~= game.PrivateServerId or (match.job and match.job ~= game.JobId) then
+				return false
+			end
+			state.matches[id] = nil
+			for key, ticket in pairs(state.tickets) do
+				if ticket.match == id then
+					state.tickets[key] = nil
+				end
+			end
+			return true
+		end)
+	end
+	function api.returnLobby(players)
+		return teleport(players, Config.LobbyPlaceId)
+	end
+	return api
+end
+return Cross
+]====]
+moduleCrossServer.Parent = root
 local moduleDash = Instance.new("ModuleScript")
 moduleDash.Name = "Dash"
 moduleDash.Source = [====[
@@ -4109,11 +4986,17 @@ function Models.gun(parent, hand, g, parts, skin)
 		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
 	end
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
+	local classes =
+		{ Wasp = "SMG", Raptor = "AR", Breach = "Shotgun", Atlas = "LMG", Longshot = "Sniper", Falcon = "DMR" }
+	if finish.Look.Weapon and classes[finish.Look.Weapon] ~= g.Class then
+		finish = Catalog.Items[Catalog.Defaults.GunSkin]
+	end
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
 	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
 	if finish.Look.Stripe then
 		for i = 1, 3 do
-			box("Inlay", 0.346, 0.11, 0.045, 0.36, -0.22 - i * 0.17, steel)
+			local accent = finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)) or steel
+			box("Inlay", 0.346, 0.075 + (finish.Look.Pattern or 1) * 0.007, 0.045, 0.36, -0.22 - i * 0.17, accent)
 		end
 	end
 	box("Spine", 0.36, 0.06, length * 0.8, 0.45, -0.4, cyan)
@@ -4181,6 +5064,18 @@ function Models.knife(parent, hand, frame, skin, style)
 			steel
 		)
 		piece(parent, hand, "Guard", Vector3.new(0.32, 0.28, 0.12), frame * CFrame.new(0, 0, -0.39), color)
+	end
+	if finish.Look.Accent or (Catalog.Items[style] and Catalog.Items[style].Look.Crown) then
+		local gold = Color3.fromRGB(233, 194, 104)
+		piece(parent, hand, "Crown guard", Vector3.new(0.37, 0.29, 0.13), frame * CFrame.new(0, 0, -0.35), gold)
+		piece(
+			parent,
+			hand,
+			"Gilded edge",
+			Vector3.new(0.11, 0.045, length * 0.79),
+			frame * CFrame.new(0, -0.12, -0.39 - length * 0.49),
+			gold
+		)
 	end
 end
 function Models.equip(character, weapon, g, parts, cosmetics)
@@ -4994,6 +5889,147 @@ end
 return Profiles
 ]====]
 moduleProfiles.Parent = root
+local moduleQueueState = Instance.new("ModuleScript")
+moduleQueueState.Name = "QueueState"
+moduleQueueState.Source = [====[
+local Queue = {}
+function Queue.prune(state, now)
+	for id, entry in pairs(state.tickets) do
+		if entry.expires <= now then
+			state.tickets[id] = nil
+		end
+	end
+	for id, entry in pairs(state.matches) do
+		if entry.expires <= now then
+			state.matches[id] = nil
+		end
+	end
+	return state
+end
+
+function Queue.join(state, id, ticket)
+	if state.tickets[id] or #ticket.users == 0 then
+		return false
+	end
+	local users = {}
+	for _, user in ticket.users do
+		if users[user] then
+			return false
+		end
+		users[user] = true
+	end
+	local count = 0
+	for _, entry in pairs(state.tickets) do
+		count += 1
+		for _, user in entry.users do
+			if users[user] then
+				return false
+			end
+		end
+	end
+	if count >= 48 then
+		return false
+	end
+	state.tickets[id] = ticket
+	return true
+end
+
+function Queue.pick(state, mode, size, now, ratingWindow)
+	local tickets = {}
+	for id, ticket in pairs(state.tickets) do
+		if ticket.mode == mode and not ticket.match and ticket.expires > now then
+			table.insert(tickets, id)
+		end
+	end
+	table.sort(tickets, function(a, b)
+		local difference = state.tickets[a].joined - state.tickets[b].joined
+		return difference == 0 and a < b or difference < 0
+	end)
+	local first = tickets[1] and state.tickets[tickets[1]]
+	if not first then
+		return
+	end
+	local layouts = { ["0:0"] = { {}, {} } }
+	for _, id in tickets do
+		local ticket = state.tickets[id]
+		if ratingWindow and math.abs(ticket.rating - first.rating) > ratingWindow(now - first.joined) then
+			continue
+		end
+		local previous = table.clone(layouts)
+		for _, teams in pairs(previous) do
+			for side = 1, 2 do
+				local counts = { 0, 0 }
+				for team = 1, 2 do
+					for _, key in teams[team] do
+						counts[team] += #state.tickets[key].users
+					end
+				end
+				counts[side] += #ticket.users
+				if counts[side] > size then
+					continue
+				end
+				local key = counts[1] .. ":" .. counts[2]
+				if layouts[key] then
+					continue
+				end
+				local nextTeams = table.clone(teams)
+				nextTeams[side] = table.clone(teams[side])
+				table.insert(nextTeams[side], id)
+				layouts[key] = nextTeams
+			end
+		end
+	end
+	return layouts[size .. ":" .. size]
+end
+
+function Queue.commit(state, teams, id, reservation, now)
+	if state.matches[id] then
+		return false
+	end
+	local roster, selected = {}, {}
+	for side, team in ipairs(teams) do
+		for _, ticket in ipairs(team) do
+			local entry = state.tickets[ticket]
+			if
+				not entry
+				or entry.match
+				or entry.expires <= now
+				or entry.mode ~= reservation.mode
+				or entry.season ~= reservation.season
+				or selected[ticket]
+			then
+				return false
+			end
+			selected[ticket] = true
+			for _, user in entry.users do
+				table.insert(roster, { user = user, side = side, rating = entry.rating })
+			end
+		end
+	end
+	reservation.roster = roster
+	reservation.expires = now + 1800
+	state.matches[id] = reservation
+	for ticket in selected do
+		state.tickets[ticket].match = id
+		state.tickets[ticket].expires = now + 120
+	end
+	return true
+end
+
+function Queue.admit(match, privateId, user, now)
+	if not match or match.privateId ~= privateId or match.expires <= now then
+		return nil
+	end
+	for _, member in match.roster do
+		if member.user == user then
+			return member.side
+		end
+	end
+	return nil
+end
+return Queue
+]====]
+moduleQueueState.Parent = root
 local moduleRanked = Instance.new("ModuleScript")
 moduleRanked.Name = "Ranked"
 moduleRanked.Source = [====[
@@ -5034,10 +6070,10 @@ function R.rank(rp, played)
 	end
 	return "Iron III"
 end
-function R.profile()
+function R.profile(season)
 	return {
 		version = 1,
-		season = R.Season,
+		season = season or R.Season,
 		mmr = 1000,
 		rp = 1000,
 		played = 0,
@@ -5052,10 +6088,10 @@ function R.expected(rating, opponent)
 	return 1 / (1 + 10 ^ ((opponent - rating) / 400))
 end
 function R.apply(old, result, user)
-	if type(old) ~= "table" or old.version ~= 1 or old.season ~= R.Season then
+	if type(old) ~= "table" or old.version ~= 1 then
 		return nil, "schema"
 	end
-	if type(result) ~= "table" or result.valid ~= true or result.season ~= R.Season or not R.Queues[result.queue] then
+	if type(result) ~= "table" or result.valid ~= true or result.season ~= old.season or not R.Queues[result.queue] then
 		return nil, "result"
 	end
 	if type(result.id) ~= "string" or #result.id < 8 or type(result.members) ~= "table" then
@@ -5175,6 +6211,77 @@ return function(store)
 end
 ]====]
 moduleRankedStore.Parent = root
+local moduleReceipts = Instance.new("ModuleScript")
+moduleReceipts.Name = "Receipts"
+moduleReceipts.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Receipts = {}
+function Receipts.grant(profile, receiptId, items)
+	if type(receiptId) ~= "string" or #receiptId == 0 or #receiptId > 128 or type(items) ~= "table" or #items == 0 then
+		return false
+	end
+	for _, id in ipairs(items) do
+		if not Catalog.Items[id] then
+			return false
+		end
+	end
+	profile.receipts = profile.receipts or {}
+	if profile.receipts[receiptId] then
+		return true
+	end
+	for _, id in ipairs(items) do
+		profile.owned[id] = true
+	end
+	profile.receipts[receiptId] = true
+	return true
+end
+return Receipts
+]====]
+moduleReceipts.Parent = root
+local moduleReleaseConfig = Instance.new("ModuleScript")
+moduleReleaseConfig.Name = "ReleaseConfig"
+moduleReleaseConfig.Source = [====[
+return {
+	CrossServer = false,
+	LobbyPlaceId = 0,
+	MatchPlaceId = 0,
+	QueueNamespace = "DeadshiftBeta1",
+	SeasonStart = 0, -- UTC Unix seconds, set before enabling ranked.
+	Purchases = false,
+	Products = {}, -- [developer product ID] = { "cosmeticId", ... }
+}
+]====]
+moduleReleaseConfig.Parent = root
+local moduleSeason = Instance.new("ModuleScript")
+moduleSeason.Name = "Season"
+moduleSeason.Source = [====[
+local Season = { Duration = 56 * 24 * 60 * 60 }
+function Season.id(start, now)
+	if start <= 0 or now < start then
+		return nil
+	end
+	return ("s%d-%d"):format(start, math.floor((now - start) / Season.Duration) + 1)
+end
+return Season
+]====]
+moduleSeason.Parent = root
+local moduleSettings = Instance.new("ModuleScript")
+moduleSettings.Name = "Settings"
+moduleSettings.Source = [====[
+local Settings = {}
+function Settings.clean(value)
+	if
+		type(value) ~= "table"
+		or (value.fov ~= 75 and value.fov ~= 85 and value.fov ~= 95)
+		or type(value.reduced) ~= "boolean"
+	then
+		return nil
+	end
+	return { fov = value.fov, reduced = value.reduced }
+end
+return Settings
+]====]
+moduleSettings.Parent = root
 local objects = {root, maps, server, client, preview}
 for i, object in ipairs(objects) do
     object:SetAttribute("DeadshiftManaged", true)

@@ -29,11 +29,17 @@ function Models.gun(parent, hand, g, parts, skin)
 		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
 	end
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
+	local classes =
+		{ Wasp = "SMG", Raptor = "AR", Breach = "Shotgun", Atlas = "LMG", Longshot = "Sniper", Falcon = "DMR" }
+	if finish.Look.Weapon and classes[finish.Look.Weapon] ~= g.Class then
+		finish = Catalog.Items[Catalog.Defaults.GunSkin]
+	end
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
 	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
 	if finish.Look.Stripe then
 		for i = 1, 3 do
-			box("Inlay", 0.346, 0.11, 0.045, 0.36, -0.22 - i * 0.17, steel)
+			local accent = finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)) or steel
+			box("Inlay", 0.346, 0.075 + (finish.Look.Pattern or 1) * 0.007, 0.045, 0.36, -0.22 - i * 0.17, accent)
 		end
 	end
 	box("Spine", 0.36, 0.06, length * 0.8, 0.45, -0.4, cyan)
@@ -101,6 +107,18 @@ function Models.knife(parent, hand, frame, skin, style)
 			steel
 		)
 		piece(parent, hand, "Guard", Vector3.new(0.32, 0.28, 0.12), frame * CFrame.new(0, 0, -0.39), color)
+	end
+	if finish.Look.Accent or (Catalog.Items[style] and Catalog.Items[style].Look.Crown) then
+		local gold = Color3.fromRGB(233, 194, 104)
+		piece(parent, hand, "Crown guard", Vector3.new(0.37, 0.29, 0.13), frame * CFrame.new(0, 0, -0.35), gold)
+		piece(
+			parent,
+			hand,
+			"Gilded edge",
+			Vector3.new(0.11, 0.045, length * 0.79),
+			frame * CFrame.new(0, -0.12, -0.39 - length * 0.49),
+			gold
+		)
 	end
 end
 function Models.equip(character, weapon, g, parts, cosmetics)

@@ -152,6 +152,73 @@ for i, name in ipairs(dashNames) do
 		"Short cosmetic dash accent"
 	)
 end
+local sovereign = {}
+local classes = { "Wasp", "Raptor", "Breach", "Atlas", "Longshot", "Falcon" }
+for i, weapon in ipairs(classes) do
+	local id = "sovereign" .. weapon
+	add(
+		"GunSkin",
+		id,
+		"Sovereign " .. weapon,
+		"Collector",
+		false,
+		{ Color = { 19, 21, 30 }, Accent = { 233, 194, 104 }, Stripe = true, Weapon = weapon, Pattern = i },
+		"Obsidian receiver and latticed gold inlays"
+	)
+	table.insert(sovereign, id)
+end
+local function sovereignItem(category, id, name, look, description)
+	add(category, id, name, "Collector", false, look, description)
+	table.insert(sovereign, id)
+end
+sovereignItem(
+	"KnifeStyle",
+	"sovereignPair",
+	"Sovereign Twin Blades",
+	{ Shape = 10, Crown = true },
+	"Paired black blades with gold guards"
+)
+sovereignItem(
+	"KnifeSkin",
+	"sovereignBlade",
+	"Gilded Obsidian",
+	{ Color = { 31, 32, 45 }, Accent = { 233, 194, 104 } },
+	"Black crystal with gilt edges"
+)
+sovereignItem(
+	"Elimination",
+	"sovereignNova",
+	"Sovereign Corona",
+	{ Pattern = "Nova", Color = { 253, 207, 120 }, Crown = true },
+	"Gold corona and dark crystal fragments"
+)
+sovereignItem(
+	"Dash",
+	"sovereignShift",
+	"Sovereign Shift",
+	{ Pattern = "Fracture", Color = { 243, 203, 106 }, Crown = true },
+	"Brief gold crystal fragments"
+)
+sovereignItem("GunInspect", "sovereignGunInspect", "Royal Presentation", { Inspect = true }, "Rotating gun showcase")
+sovereignItem("KnifeInspect", "sovereignKnifeInspect", "Crown Flourish", { Inspect = true }, "Paired blade showcase")
+sovereignItem(
+	"Banner",
+	"sovereignBanner",
+	"Sovereign Orbit",
+	{ Symbol = "✦" },
+	"Animated gold and obsidian profile banner"
+)
+sovereignItem("Charm", "sovereignCharm", "Gilded Prism", { Symbol = "◆" }, "Gold diamond-shaped charm")
+sovereignItem("Title", "sovereignTitle", "THE SOVEREIGN", { Symbol = "THE SOVEREIGN" }, "Collector title")
+add(
+	"KnifeSkin",
+	"rankedPrism",
+	"Ranked Prism",
+	"Ranked Exclusive",
+	false,
+	{ Color = { 87, 114, 192 }, Accent = { 230, 213, 158 } },
+	"Previous-season Gold finish with at least twenty matches"
+)
 Catalog.Bundles = {
 	{ Name = "Voltage Collection", Items = { "gun12", "blade6", "ko5", "shift2" } },
 	{ Name = "Inferno Collection", Items = { "gun13", "blade8", "ko10", "shift3" } },
@@ -163,7 +230,7 @@ Catalog.Bundles = {
 		Name = "The Sovereign Collection",
 		Tagline = "FOR THE RICH, IF YOU DARE.",
 		ProposedPrice = 100000,
-		Items = { "gun17", "gun18", "style9", "blade10", "ko16", "shift8" },
+		Items = sovereign,
 		Concept = true,
 	},
 }
