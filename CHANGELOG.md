@@ -31,3 +31,7 @@ Preserved the complete development history through c52cb0c and backed up the pre
 # Durable transfer groundwork
 
 Added per-profile escrow, commit decisions and restart recovery with 30 simulated lost-response cases. Added inventory migration and earned-crate receipt helpers. UI, production profile cutover, recovery discovery and match-reward wiring remain incomplete.
+
+# Connected crate flow
+
+Added the Locker Crates tab, reward pool and model previews, match-completion awards, persistent unopened inventory, server-selected rewards, replay-safe cosmetic receipts and delivery retry on load. Added a simulated award-to-Locker receipt flow test. Live crates stay disabled. Trading and gifting remain incomplete.

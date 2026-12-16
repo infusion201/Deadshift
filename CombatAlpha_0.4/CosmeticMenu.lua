@@ -28,6 +28,7 @@ return function(gui, remote, root, player, gunsmith)
 		return o
 	end
 	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
+	require(script.Parent.CrateMenu)(panel, remote)
 	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
 	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
 	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }

@@ -17,3 +17,7 @@ Remaining work includes inventory instance migration, scalable durable transacti
 Run npm ci, python3 build.py, npm run lint and npm test from CombatAlpha_0.4. Tests simulate gameplay and storage. They do not establish production readiness.
 
 TransferJournal.lua now provides per-profile escrow and a durable commit decision. Thirty simulated response-loss/restart scenarios pass. Inventory.lua supplies deterministic legacy instance migration and earned-crate receipt rules. These remain integration modules. They are not connected to live Locker profiles, request menus, background recovery discovery or match rewards. Live feature flags remain false.
+
+The Locker now includes a connected Crates tab. With ReleaseConfig.Crates enabled in an isolated published test deployment, completed non-training matches award an Industrial crate. Players can inspect exact probabilities, confirm opening and receive a persisted cosmetic entitlement. Duplicate cosmetics preserve the existing entitlement without extra gameplay value. Other configured collections are previewable but currently have no automatic award source.
+
+CrateService reserves the selected reward durably before granting through CosmeticStore receipts. Loading the Crates tab retries unfinished delivery. Test response loss, receipt failures, rejoin, mobile layout and all previews before enabling publicly. Automatic background discovery and shutdown-safe match-award retries remain outstanding. Trading and gifting interfaces and live inventory migration remain unfinished.

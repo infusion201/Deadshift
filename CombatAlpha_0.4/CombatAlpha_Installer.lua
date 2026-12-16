@@ -1456,6 +1456,7 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
+local awardCrates = require(root.CrateRuntime)(remote, cosmetics)
 local releaseConfig = require(root.ReleaseConfig)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
@@ -2380,6 +2381,9 @@ local function runMatch(selected)
 			)
 	)
 	active = false
+	if not mode.Training then
+		awardCrates(participants)
+	end
 	if reservedMatch then
 		participants = {}
 		transport.finish(reservedId)
@@ -3733,6 +3737,7 @@ return function(gui, remote, root, player, gunsmith)
 		return o
 	end
 	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
+	require(script.Parent.CrateMenu)(panel, remote)
 	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
 	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
 	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
@@ -4354,6 +4359,267 @@ end
 return Catalog
 ]====]
 moduleCosmetics.Parent = root
+local moduleCrateMenu = Instance.new("ModuleScript")
+moduleCrateMenu.Name = "CrateMenu"
+moduleCrateMenu.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Models = require(script.Parent.Models)
+local A = require(script.Parent.Arsenal)
+local Effects = require(script.Parent.CosmeticEffects)
+return function(parent, remote)
+	local button = Instance.new("TextButton", parent)
+	button.Text = "CRATES"
+	button.Position = UDim2.fromScale(0.62, 0.12)
+	button.Size = UDim2.fromScale(0.17, 0.07)
+	local panel = Instance.new("Frame", parent)
+	panel.Size = UDim2.fromScale(0.96, 0.86)
+	panel.Position = UDim2.fromScale(0.02, 0.12)
+	panel.BackgroundColor3 = Color3.fromRGB(20, 25, 34)
+	panel.ZIndex = 40
+	panel.Visible = false
+	local list = Instance.new("ScrollingFrame", panel)
+	list.Size = UDim2.fromScale(0.62, 0.86)
+	list.Position = UDim2.fromScale(0.02, 0.12)
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.BackgroundTransparency = 1
+	local viewport = Instance.new("ViewportFrame", panel)
+	viewport.Size = UDim2.fromScale(0.31, 0.6)
+	viewport.Position = UDim2.fromScale(0.67, 0.25)
+	viewport.BackgroundTransparency = 1
+	local camera = Instance.new("Camera", viewport)
+	viewport.CurrentCamera = camera
+	camera.CFrame = CFrame.lookAt(Vector3.new(0, 2, 7), Vector3.zero)
+	local world = Instance.new("WorldModel", viewport)
+	local function preview(id)
+		world:ClearAllChildren()
+		local item = Catalog.Items[id]
+		if item.Category == "GunSkin" then
+			Models.gun(world, nil, A.calculate("Raptor", {}), {}, id)
+		elseif item.Category == "KnifeSkin" then
+			Models.knife(world, nil, CFrame.new(-0.5, 0, 0), id, "style1")
+			Models.knife(world, nil, CFrame.new(0.5, 0, 0), id, "style1")
+		else
+			Effects.play(world, Vector3.zero, id, true)
+		end
+	end
+	local function row(text, callback)
+		local b = Instance.new(callback and "TextButton" or "TextLabel", list)
+		b.Size = UDim2.new(1, -12, 0, 56)
+		b.Text = text
+		b.TextWrapped = true
+		b.BackgroundColor3 = Color3.fromRGB(37, 47, 63)
+		b.TextColor3 = Color3.fromRGB(225, 241, 245)
+		b.Font = Enum.Font.Gotham
+		b.TextSize = 15
+		if callback then
+			b.Activated:Connect(callback)
+		end
+	end
+	local close = Instance.new("TextButton", panel)
+	close.Text = "Back to Locker"
+	close.Size = UDim2.fromScale(0.42, 0.09)
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	button.Activated:Connect(function()
+		panel.Visible = true
+		remote:FireServer("CrateList")
+	end)
+	local function reset()
+		list:ClearAllChildren()
+		Instance.new("UIListLayout", list).Padding = UDim.new(0, 8)
+	end
+	remote.OnClientEvent:Connect(function(kind, data, pools, enabled)
+		if kind == "CrateInventory" then
+			reset()
+			row(
+				enabled and "Earned through completed matches • no purchases"
+					or "Crates await published-server validation"
+			)
+			if enabled and not data then
+				row("Storage unavailable. Try again.")
+			end
+			for name, entries in pools do
+				row(name)
+				for _, entry in entries do
+					local item = Catalog.Items[entry[1]]
+					row(item.Name .. " • " .. entry[2] .. "%", function()
+						world:ClearAllChildren()
+						preview(entry[1])
+					end)
+				end
+			end
+			for id, name in data and data.crates or {} do
+				row("Open " .. name, function()
+					reset()
+					row("Confirm opening " .. name .. " • consumes one earned crate")
+					row("Confirm", function()
+						remote:FireServer("CrateOpen", id)
+					end)
+					row("Cancel", function()
+						remote:FireServer("CrateList")
+					end)
+				end)
+			end
+		elseif kind == "CrateReward" then
+			reset()
+			row(pools and "Reward saved to your Locker" or "Reward reserved • delivery will retry")
+			local item = Catalog.Items[data]
+			row(item.Name .. " • " .. item.Rarity)
+			row("Duplicates retain your existing cosmetic entitlement.")
+			world:ClearAllChildren()
+			preview(data)
+			remote:FireServer("CosmeticProfile")
+		end
+	end)
+end
+]====]
+moduleCrateMenu.Parent = root
+local moduleCrateRuntime = Instance.new("ModuleScript")
+moduleCrateRuntime.Name = "CrateRuntime"
+moduleCrateRuntime.Source = [====[
+local Config = require(script.Parent.ReleaseConfig)
+local Catalog = require(script.Parent.Cosmetics)
+local Pools = require(script.Parent.Crates)
+return function(remote, cosmetics)
+	local enabled = Config.Crates
+	local players = game:GetService("Players")
+	local storage = enabled and game:GetService("DataStoreService"):GetDataStore("DeadshiftEarnedCrates_v1")
+	local service = enabled
+		and require(script.Parent.CrateService).new(storage, cosmetics, function()
+			return Random.new():NextNumber()
+		end)
+	local busy, last = {}, {}
+	local function send(p, data)
+		remote:FireClient(p, "CrateInventory", data, Pools.Definitions, enabled)
+	end
+	remote.OnServerEvent:Connect(function(p, action, id)
+		if action ~= "CrateList" and action ~= "CrateOpen" then
+			return
+		end
+		if busy[p] or os.clock() - (last[p] or -10) < 1 then
+			return
+		end
+		last[p] = os.clock()
+		if not enabled then
+			send(p, nil)
+			return
+		end
+		if not p:GetAttribute("InLobby") and not p:GetAttribute("InTraining") then
+			return
+		end
+		if action == "CrateOpen" and (type(id) ~= "string" or #id > 120) then
+			return
+		end
+		busy[p] = true
+		local ok, data = pcall(function()
+			return action == "CrateOpen" and service.open(p.UserId, id) or service.load(p.UserId)
+		end)
+		busy[p] = nil
+		if p.Parent == players then
+			send(p, ok and data or nil)
+			if ok and data and action == "CrateOpen" and data.opened[id] then
+				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
+				remote:FireClient(p, "CosmeticProfile", cosmetics.load(p.UserId), true)
+			end
+		end
+	end)
+	players.PlayerRemoving:Connect(function(p)
+		busy[p] = nil
+		last[p] = nil
+	end)
+	return function(participants)
+		if not enabled then
+			return
+		end
+		local event = game:GetService("HttpService"):GenerateGUID(false)
+		for player in participants do
+			task.spawn(function()
+				service.award(player.UserId, event, "Industrial")
+			end)
+		end
+	end
+end
+]====]
+moduleCrateRuntime.Parent = root
+local moduleCrateService = Instance.new("ModuleScript")
+moduleCrateService.Name = "CrateService"
+moduleCrateService.Source = [====[
+local Pools = require(script.Parent.Crates)
+local Catalog = require(script.Parent.Cosmetics)
+local Service = {}
+function Service.new(storage, cosmetics, random)
+	local service = {}
+	local function update(user, fn)
+		local ok, p = pcall(function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				if old and old.version ~= 1 then
+					return nil
+				end
+				return fn(old or { version = 1, earned = {}, crates = {}, opened = {} })
+			end)
+		end)
+		return ok and p or nil
+	end
+	function service.award(user, event, kind)
+		if not Pools.Definitions[kind] then
+			return false
+		end
+		return update(user, function(p)
+			if not p.earned[event] then
+				p.earned[event] = true
+				p.crates[event] = kind
+			end
+			return p
+		end) ~= nil
+	end
+	function service.open(user, id)
+		local roll = random()
+		local p = update(user, function(old)
+			if old.opened[id] then
+				return old
+			end
+			local reward = Pools.reward(old.crates[id], roll, Catalog.Items)
+			if not reward then
+				return nil
+			end
+			old.opened[id] = { reward = reward, fulfilled = false }
+			old.crates[id] = nil
+			return old
+		end)
+		if not p then
+			return
+		end
+		return service.recover(user, p)
+	end
+	function service.recover(user, p)
+		for id, entry in p.opened do
+			if not entry.fulfilled then
+				if cosmetics.receipt(user, "crate:" .. id, { entry.reward }) then
+					p = update(user, function(latest)
+						latest.opened[id].fulfilled = true
+						return latest
+					end)
+					if not p then
+						return
+					end
+				end
+			end
+		end
+		return p
+	end
+	function service.load(user)
+		local p = update(user, function(old)
+			return old
+		end)
+		return p and service.recover(user, p)
+	end
+	return service
+end
+return Service
+]====]
+moduleCrateService.Parent = root
 local moduleCrates = Instance.new("ModuleScript")
 moduleCrates.Name = "Crates"
 moduleCrates.Source = [====[

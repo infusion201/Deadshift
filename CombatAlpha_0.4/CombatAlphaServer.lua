@@ -52,6 +52,7 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
+local awardCrates = require(root.CrateRuntime)(remote, cosmetics)
 local releaseConfig = require(root.ReleaseConfig)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
@@ -976,6 +977,9 @@ local function runMatch(selected)
 			)
 	)
 	active = false
+	if not mode.Training then
+		awardCrates(participants)
+	end
 	if reservedMatch then
 		participants = {}
 		transport.finish(reservedId)
