@@ -3,6 +3,7 @@ Lobby.Order = {
 	"Duel",
 	"Duos",
 	"TeamElimination",
+	"CasualSecondChance",
 	"TeamDeathmatch",
 	"KillConfirmed",
 	"BombDefusal",
@@ -17,6 +18,7 @@ for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefu
 end
 local names = {
 	TeamElimination = "Team Elimination",
+	CasualSecondChance = "Casual Second Chance (payments disabled)",
 	TeamDeathmatch = "Team Deathmatch",
 	KillConfirmed = "Kill Confirmed",
 	BombDefusal = "Bomb Defusal",

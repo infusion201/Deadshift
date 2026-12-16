@@ -59,3 +59,7 @@ This draft targets the release-candidate branch at b961a98, the head of PR #4. W
 EXTINCTION has integrated server handlers, HUD and casual match results. Automated threshold and mode-gate checks pass. Studio tests for warning replication, disconnects, simultaneous victory and twelve-player presentation remain required. Licensed audio and the requested downing/revival/capture/aerial/Second Chance systems remain outstanding.
 
 Cinematic automation passes compilation, existing regressions and single-resolution checks. Actual Roblox visual, mobile and multiplayer verification remains pending. Sound and the outstanding revival/capture/aerial/Second Chance mechanics are not complete.
+
+## Connected combat mechanics milestone
+
+See COMBAT_MECHANICS.md for exact behavior and limitations. Downing, revival, capture and aerial shooting are implemented and covered by headless runtime/action tests, but require Studio testing. Their animations are procedural prototypes. Capture remains disabled in ranked. Casual Second Chance is partially implemented: mode/UI and Studio-only respawn preview are connected, but live purchase/receipt fulfillment is unfinished. All actual payments remain disabled. No Studio or published test pass is claimed.

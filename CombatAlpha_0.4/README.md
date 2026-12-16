@@ -90,3 +90,7 @@ See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md)
 ### Published beta services
 
 The default build uses local queues. For a private published test deployment, follow [Published tests](PUBLISHED_TESTS.md) to configure the two places and verify reservations, ranked storage, leaderboard, receipt retries and settings. Live ranked and purchases are disabled. The Sovereign collection is available to preview in the Shop.
+
+## Downing, revival, capture and aerial controls
+
+See [COMBAT_MECHANICS.md](COMBAT_MECHANICS.md). Hold E/touch on a downed ally to revive. B/touch captures a nearby downed enemy while holding a gun, releases a captive, or attempts escape when captured. Airborne S/touch requests the manual trick-shot pose. New poses are procedural and need Studio alignment checks. Casual Second Chance is separately labeled; actual payments are unavailable. Its opt-in Studio preview is free and never runs on published servers.

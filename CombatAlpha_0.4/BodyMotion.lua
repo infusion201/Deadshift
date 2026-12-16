@@ -40,7 +40,21 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 	local crouch = (cast and cast[5] or 16) * (wind + 0.42 * hit)
 	local bend = (id == "Retreat" and 18 or kick and 14 or -9) * hit - 6 * wind
 	local roll = 0
-	if id == "Roundhouse" or id == "Spin" then
+	if id == "Captive" then
+		bend = 15
+		crouch = 35
+	elseif id == "Downed" then
+		bend = 75
+		crouch = 55
+	elseif id == "Revive" then
+		bend = 45
+		crouch = 65
+	elseif id == "Capture" then
+		bend = -10
+	elseif id == "Trick" then
+		bend = 65
+		crouch = 85
+	elseif id == "Roundhouse" or id == "Spin" then
 		turn += 51 * hit
 		roll = -24 * hit
 	elseif id == "Backflip" then
@@ -70,7 +84,23 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		local spread = gun and (sign == 1 and 1 or -32) or 11
 		local elbow = gun and (sign == 1 and 15 or 6) or weapon == "Hands" and 48 or 12
 		local yaw = 0
-		if guard ~= "" then
+		if id == "Captive" then
+			pitch = 30
+			elbow = 80
+		elseif id == "Downed" then
+			pitch = 100 + math.sin(u * math.pi * 2 + sign) * 20
+			elbow = 65
+		elseif id == "Revive" then
+			pitch = 65
+			elbow = 40
+		elseif id == "Capture" then
+			pitch = sign == -1 and 110 or 72
+			elbow = sign == -1 and 80 or 15
+		elseif id == "Trick" then
+			pitch = 20
+			spread = 35
+			elbow = 10
+		elseif guard ~= "" then
 			pitch = guard == "High" and 99 or guard == "Low" and 28 or guard == arm and 78 or 51
 			spread = guard == arm and 25 or -13
 			elbow = guard == "Low" and 19 or 52
@@ -107,9 +137,24 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		end
 		out[arm .. "Shoulder"] = { pitch, yaw, spread * sign }
 		out[arm .. "Elbow"] = { elbow, 0, 0 }
-		if active or id == "Dash" or id == "Slide" or id == "Wall" or id == "WallJump" or id == "SlideJump" then
+		if
+			id == "Captive"
+			or id == "Downed"
+			or id == "Revive"
+			or id == "Trick"
+			or active
+			or id == "Dash"
+			or id == "Slide"
+			or id == "Wall"
+			or id == "WallJump"
+			or id == "SlideJump"
+		then
 			local raised = kick and sign == 1 or id == "Slide" and sign == -1
-			local step = sign * (id == "Dash" and 30 or id == "Wall" and math.sin(2 * math.pi * u) * 39 or 9) * hit
+			local step = sign
+				* (id == "Downed" and math.sin(2 * math.pi * u) * 18 or id == "Dash" and 30 or id == "Wall" and math.sin(
+					2 * math.pi * u
+				) * 39 or 9)
+				* hit
 			local thigh = raised and (kick and 102 or 74) * hit + 42 * wind or crouch * 0.62 + step
 			out[arm .. "Hip"] = { thigh, raised and turn * 0.63 or 0, raised and roll or sign * 5 * hit }
 			out[arm .. "Knee"] = { raised and -63 * wind - 7 * hit or -crouch - math.max(0, step), 0, 0 }

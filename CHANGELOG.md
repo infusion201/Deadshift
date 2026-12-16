@@ -47,3 +47,11 @@ Connected server-confirmed streak progress, N/touch activation, five-second warn
 # EXTINCTION cinematic
 
 Replaced the camera-relative sky spheres with a shared-origin timestamp-driven launch, charge, implosion and detonation sequence. Added rings, particles, atmospheric tint and title reveal with reduced-motion/mobile limits. Accepted activations now take precedence over score and roster completion and resolve once. Audio requires an authorized asset.
+
+# Connected combat mechanics (base 8280e35)
+
+Added combat-lethal downing, 15-second bleed-out, native E/touch hold revival, 40 HP recovery once per round, interruption/range/line-of-sight checks and final credit only on defeat. Added a four-second casual capture with gun accuracy/mobility penalties, explicit release, rate-limited three-press escape, damage-based teammate rescue and one-capture-per-victim-per-round protection. Existing in-progress dash, slide and weapon actions are stopped on incapacitation.
+
+Added airborne S/touch manual shooting pose, once per jump, with increased server-calculated spread. Added procedural world poses, first-person gun positioning and a contextual HUD. Added separately labeled Casual Second Chance with disabled payments and opt-in Studio-only once-per-round respawn simulation. Live receipt fulfillment remains unfinished. No marketplace IDs or uploaded animation assets invented.
+
+Added actual revival-runtime simulations and aerial server-action regressions. Existing regressions pass; installer regenerated. Studio feel, rig alignment, physical shield collisions, touch layout and published services remain unverified.

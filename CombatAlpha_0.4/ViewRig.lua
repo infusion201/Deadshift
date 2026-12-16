@@ -137,6 +137,12 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 		local frame = (base * pose):Lerp(aim, Motion.ease(zoom))
 			* CFrame.new(0, 0, kick * 0.047 * amount)
 			* CFrame.Angles(kick * 0.008 * amount, 0, 0)
+		if (p:GetAttribute("TrickUntil") or 0) > now then
+			frame = CFrame.new(0, -1.05, -0.9) * CFrame.Angles(0.5, 0, 0) * frame
+		end
+		if p:GetAttribute("DownedUntil") then
+			frame *= CFrame.new(0, -3, 0)
+		end
 		local lower = CFrame.new(-drop * 0.176, -drop * 0.49, drop * 0.18)
 		rig.gun:PivotTo(frame)
 		rig.mag:PivotTo(frame * lower)

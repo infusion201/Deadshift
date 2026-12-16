@@ -11,6 +11,7 @@ local A = require(root.Arsenal)
 local Moves = require(root.Moves)
 local Models = require(root.Models)
 local Powers = require(root.Powers)
+local Revival = require(root.Revival)
 local profiles = require(root.Profiles).new()
 local Movement = require(root.Movement)
 local Dash = require(root.Dash)
@@ -74,6 +75,7 @@ local matchRunning = false
 local scores = { Blue = 0, Red = 0 }
 local trainingDummy
 local extinction = {}
+local revival
 local recordKill
 local tagModels = {}
 local freeScores = {}
@@ -145,7 +147,7 @@ local function body(p)
 	return nil
 end
 local function ready(p)
-	return active and participants[p] and body(p) ~= nil
+	return active and participants[p] and not p:GetAttribute("DownedUntil") and body(p) ~= nil
 end
 local function cooldown(s, key, seconds)
 	local n = os.clock()
@@ -251,6 +253,9 @@ local function damage(p, v, amount, direction, impulse)
 			state(p).recoveryUntil = now + 0.45
 		end
 		if not perfect then
+			if revival and revival.hit(p, v, amount * reduction) then
+				return true
+			end
 			vh:TakeDamage(amount * reduction)
 			if vh.Health <= 0 then
 				recordKill(p, v, vr.Position)
@@ -270,6 +275,9 @@ local function damage(p, v, amount, direction, impulse)
 	end
 	landed()
 	if amount > 0 then
+		if revival and revival.hit(p, v, amount) then
+			return true
+		end
 		vh:TakeDamage(amount)
 		if vh.Health <= 0 then
 			recordKill(p, v, vr.Position)
@@ -339,6 +347,12 @@ local function pose(p, id, startup, duration)
 	p:SetAttribute("Pose", id)
 end
 local function reset(p)
+	p:SetAttribute("SecondChanceMode", mode.SecondChance == true)
+	if revival then
+		revival.reset(p, state(p).secondChanceUsed)
+	end
+	p:SetAttribute("TrickUntil", nil)
+	state(p).trickUsed = nil
 	local s = state(p)
 	s.eliminated = false
 	s.streak = 0
@@ -450,7 +464,7 @@ end
 local function alive(t)
 	local n = 0
 	for p in pairs(participants) do
-		if p.Parent and p.Team == t and body(p) then
+		if p.Parent and p.Team == t and not p:GetAttribute("DownedUntil") and body(p) then
 			n += 1
 		end
 	end
@@ -923,6 +937,7 @@ local function runMatch(selected)
 		local bi, ri = 0, 0
 		for _, p in ipairs(a) do
 			if p.Parent and participants[p] then
+				state(p).secondChanceUsed = false
 				if p.Team == blue then
 					bi += 1
 					spawn(p, blue, bi)
@@ -963,6 +978,9 @@ local function runMatch(selected)
 				task.wait(0.25)
 			end
 			blueLeft, redLeft = alive(blue), alive(red)
+		end
+		if revival then
+			revival.finalize()
 		end
 		active = false
 		if not rosterPresent(n * 2) then
@@ -1084,6 +1102,51 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.inputCount > 45 then
+		return
+	end
+	if action == "SecondChance" then
+		if
+			Config.SecondChance.StudioPreview
+			and Run:IsStudio()
+			and mode.SecondChance
+			and not (reservedMatch and reservedMatch.mode == "Ranked")
+			and active
+			and participants[p]
+			and not body(p)
+			and s.eliminated
+			and not s.secondChanceUsed
+		then
+			s.secondChanceUsed = true
+			spawn(p, p.Team, 1)
+			remote:FireClient(p, "Notice", "Studio-only Second Chance preview. No purchase occurred.")
+			return
+		end
+		remote:FireClient(
+			p,
+			"Notice",
+			"Second Chance payments unavailable: product and published-server verification required."
+		)
+		return
+	end
+	if action == "Capture" or action == "ReleaseCapture" or action == "EscapeCapture" then
+		if
+			revival
+			and active
+			and participants[p]
+			and (
+				action ~= "Capture"
+				or (
+					s.weapon == "Gun"
+					and not s.stance
+					and not s.pending
+					and not s.strike
+					and not s.guard
+					and time >= (s.recoveryUntil or 0)
+				)
+			)
+		then
+			revival.action(p, action)
+		end
 		return
 	end
 	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
@@ -1356,9 +1419,32 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if not ready(p) then
 		return
 	end
+	if revival then
+		revival.cancel(p)
+	end
 	local h, r, c = body(p)
 	local now = os.clock()
 	local g = s.stats
+	if p:GetAttribute("CarryingUntil") and action ~= "Shoot" and action ~= "ADS" and action ~= "Reload" then
+		return
+	end
+	if action == "TrickShot" then
+		if
+			h.FloorMaterial == Enum.Material.Air
+			and s.weapon == "Gun"
+			and not s.stance
+			and not s.pending
+			and not s.guard
+			and not s.trickUsed
+			and not s.dash.started
+			and not s.slide
+			and not p:GetAttribute("CarryingUntil")
+		then
+			s.trickUsed = true
+			p:SetAttribute("TrickUntil", workspace:GetServerTimeNow() + 0.85)
+		end
+		return
+	end
 	if action == "Guard" and a == "None" then
 		setGuard(p, s, nil)
 		return
@@ -1548,6 +1634,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		s.ammo -= 1
 		p:SetAttribute("Ammo", s.ammo)
 		local spread = s.aim and now >= s.aim and g.Aim or g.Hip
+		if p:GetAttribute("CarryingUntil") or (p:GetAttribute("TrickUntil") or 0) > workspace:GetServerTimeNow() then
+			spread *= 1.6
+		end
 		local frame = CFrame.lookAt(Vector3.zero, dir)
 		local bloom = math.max(0, (s.bloom or 0) - (now - (s.lastShot or 0)) / g.Recovery * 4)
 		s.bloom = math.min(4, bloom + 1)
@@ -1636,6 +1725,34 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end)
 	end
 end)
+revival = Revival(Players, Run, function()
+	return active and mode.Wins ~= nil
+end, function(p)
+	return participants[p] == true
+end, function(a, v, pos)
+	recordKill(a, v, pos)
+end, function(p)
+	local s = state(p)
+	if s.dash and s.dash.started then
+		endDash(p, s)
+	end
+	s.slide = nil
+	s.wallUntil = 0
+	s.carryUntil = 0
+	s.pending = nil
+	p:SetAttribute("Action", "")
+	p:SetAttribute("TrickUntil", nil)
+	s.wallStart = nil
+	s.wallNormal = nil
+	s.strike = nil
+	s.recoveryUntil = math.max(s.recoveryUntil or 0, os.clock() + 0.2)
+	stop(p, s, os.clock())
+	setGuard(p, s, nil)
+	p:SetAttribute("Sliding", false)
+	p:SetAttribute("WallSide", 0)
+end, function()
+	return Config.CaptureEnabled ~= false and not (reservedMatch and reservedMatch.mode == "Ranked")
+end)
 Run.Heartbeat:Connect(function(dt)
 	for p in pairs(participants) do
 		local s = state(p)
@@ -1666,6 +1783,8 @@ Run.Heartbeat:Connect(function(dt)
 			guardMeter(p, s, s.guardMeter + 24 * dt)
 		end
 		if h and h.FloorMaterial ~= Enum.Material.Air then
+			s.trickUsed = nil
+			p:SetAttribute("TrickUntil", nil)
 			s.wallStart = nil
 			s.jumped = false
 			s.wallNormal = nil
@@ -1692,7 +1811,14 @@ Run.Heartbeat:Connect(function(dt)
 		end
 		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
 		if h then
-			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
+			h.WalkSpeed = not active and 0
+				or p:GetAttribute("DownedUntil") and (p:GetAttribute("CapturedBy") and 0 or 4)
+				or p:GetAttribute("CarryingUntil") and 8
+				or s.guard and 9
+				or A.speed(gear, s.sprint, s.aim)
+			if p:GetAttribute("DownedUntil") then
+				h.Jump = false
+			end
 			local slideSpeed = 0
 			if s.slide then
 				local elapsed = now - s.slide.start
@@ -1712,7 +1838,7 @@ Run.Heartbeat:Connect(function(dt)
 				end
 			end
 			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
-			if not active or not s.anchor or now < s.impulseUntil or s.dash.started then
+			if not active or not s.anchor or now < s.impulseUntil or s.dash.started or p:GetAttribute("CapturedBy") then
 				s.anchor = r.CFrame
 				s.distanceBudget = 12
 			elseif r.Position and s.anchor.Position then

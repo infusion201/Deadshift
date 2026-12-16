@@ -7,3 +7,5 @@ Use server time and validated identifiers for combat. Keep cosmetic state separa
 Cosmetic ownership is separate from weapon presets. Keep catalog rendering client-side where practical and trigger live effects only from confirmed server gameplay. Keep proposed shop pricing and live marketplace configuration separate.
 
 EXTINCTION is a casual respawn-mode prototype. Preserve its server mode gates and prevent blast victims from feeding streaks. FFA targets thirty kills to allow manual activation after twenty. Verify Studio replication and match-ending races before release.
+
+Downed combat is integrated through Revival.lua. Never award elimination effects or credit on the initial down. Finalize pending downs once at round closure before disabling combat. Revival must preserve cooldowns and dash state; round allowances must survive a Second Chance preview respawn. Keep Second Chance marketplace fulfillment disabled and do not route it through cosmetic receipt grants. Run mechanics.spec.luau through npm test after combat changes.

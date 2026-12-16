@@ -1,7 +1,16 @@
 local Config = {
 	FeintKey = "H",
+	CaptureEnabled = true, -- casual only; requires Studio balancing
+	SecondChance = { Enabled = false, StudioPreview = false, ProductId = 0, ProposedRobux = 15 },
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training
 	Modes = {
+		CasualSecondChance = {
+			PerTeam = 4,
+			Map = "Industrial District",
+			Wins = 5,
+			RoundSeconds = 60,
+			SecondChance = true,
+		},
 		BombDefusal = { PerTeam = 4, Map = "Bunker", Wins = 5, RoundSeconds = 90, Bomb = true },
 		PayloadEscort = { PerTeam = 4, Map = "Dead City", RoundSeconds = 300, Payload = true },
 		TeamDeathmatch = { PerTeam = 4, Map = "Industrial District", Target = 40, RoundSeconds = 360 },

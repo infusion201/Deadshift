@@ -172,6 +172,17 @@ return function(players, run, reducedMotion)
 			elseif id == "" and wall ~= 0 then
 				id, hit, u = "Wall", 1, (now * 2) % 1
 			end
+			if p:GetAttribute("CapturedBy") then
+				id, hit = "Captive", 1
+			elseif p:GetAttribute("DownedUntil") then
+				id, hit, u = "Downed", 1, (now * 1.4) % 1
+			elseif p:GetAttribute("RevivingUntil") then
+				id, hit = "Revive", 1
+			elseif p:GetAttribute("CarryingUntil") then
+				id, hit = "Capture", 1
+			elseif (p:GetAttribute("TrickUntil") or 0) > now then
+				id, hit = "Trick", 1
+			end
 			local override = clips[rig.r15 and "R15" or "R6"][id]
 			if id ~= rig.id then
 				rig.id = id
@@ -503,7 +514,21 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 	local crouch = (cast and cast[5] or 16) * (wind + 0.42 * hit)
 	local bend = (id == "Retreat" and 18 or kick and 14 or -9) * hit - 6 * wind
 	local roll = 0
-	if id == "Roundhouse" or id == "Spin" then
+	if id == "Captive" then
+		bend = 15
+		crouch = 35
+	elseif id == "Downed" then
+		bend = 75
+		crouch = 55
+	elseif id == "Revive" then
+		bend = 45
+		crouch = 65
+	elseif id == "Capture" then
+		bend = -10
+	elseif id == "Trick" then
+		bend = 65
+		crouch = 85
+	elseif id == "Roundhouse" or id == "Spin" then
 		turn += 51 * hit
 		roll = -24 * hit
 	elseif id == "Backflip" then
@@ -533,7 +558,23 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		local spread = gun and (sign == 1 and 1 or -32) or 11
 		local elbow = gun and (sign == 1 and 15 or 6) or weapon == "Hands" and 48 or 12
 		local yaw = 0
-		if guard ~= "" then
+		if id == "Captive" then
+			pitch = 30
+			elbow = 80
+		elseif id == "Downed" then
+			pitch = 100 + math.sin(u * math.pi * 2 + sign) * 20
+			elbow = 65
+		elseif id == "Revive" then
+			pitch = 65
+			elbow = 40
+		elseif id == "Capture" then
+			pitch = sign == -1 and 110 or 72
+			elbow = sign == -1 and 80 or 15
+		elseif id == "Trick" then
+			pitch = 20
+			spread = 35
+			elbow = 10
+		elseif guard ~= "" then
 			pitch = guard == "High" and 99 or guard == "Low" and 28 or guard == arm and 78 or 51
 			spread = guard == arm and 25 or -13
 			elbow = guard == "Low" and 19 or 52
@@ -570,9 +611,24 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		end
 		out[arm .. "Shoulder"] = { pitch, yaw, spread * sign }
 		out[arm .. "Elbow"] = { elbow, 0, 0 }
-		if active or id == "Dash" or id == "Slide" or id == "Wall" or id == "WallJump" or id == "SlideJump" then
+		if
+			id == "Captive"
+			or id == "Downed"
+			or id == "Revive"
+			or id == "Trick"
+			or active
+			or id == "Dash"
+			or id == "Slide"
+			or id == "Wall"
+			or id == "WallJump"
+			or id == "SlideJump"
+		then
 			local raised = kick and sign == 1 or id == "Slide" and sign == -1
-			local step = sign * (id == "Dash" and 30 or id == "Wall" and math.sin(2 * math.pi * u) * 39 or 9) * hit
+			local step = sign
+				* (id == "Downed" and math.sin(2 * math.pi * u) * 18 or id == "Dash" and 30 or id == "Wall" and math.sin(
+					2 * math.pi * u
+				) * 39 or 9)
+				* hit
 			local thigh = raised and (kick and 102 or 74) * hit + 42 * wind or crouch * 0.62 + step
 			out[arm .. "Hip"] = { thigh, raised and turn * 0.63 or 0, raised and roll or sign * 5 * hit }
 			out[arm .. "Knee"] = { raised and -63 * wind - 7 * hit or -crouch - math.max(0, step), 0, 0 }
@@ -605,6 +661,7 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Name = "CombatAlphaHUD"
 gui.ResetOnSpawn = false
 gui.Parent = p:WaitForChild("PlayerGui")
+require(root:WaitForChild("CombatMechanicsUI"))(gui, remote, p)
 local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
@@ -1418,6 +1475,7 @@ local A = require(root.Arsenal)
 local Moves = require(root.Moves)
 local Models = require(root.Models)
 local Powers = require(root.Powers)
+local Revival = require(root.Revival)
 local profiles = require(root.Profiles).new()
 local Movement = require(root.Movement)
 local Dash = require(root.Dash)
@@ -1481,6 +1539,7 @@ local matchRunning = false
 local scores = { Blue = 0, Red = 0 }
 local trainingDummy
 local extinction = {}
+local revival
 local recordKill
 local tagModels = {}
 local freeScores = {}
@@ -1552,7 +1611,7 @@ local function body(p)
 	return nil
 end
 local function ready(p)
-	return active and participants[p] and body(p) ~= nil
+	return active and participants[p] and not p:GetAttribute("DownedUntil") and body(p) ~= nil
 end
 local function cooldown(s, key, seconds)
 	local n = os.clock()
@@ -1658,6 +1717,9 @@ local function damage(p, v, amount, direction, impulse)
 			state(p).recoveryUntil = now + 0.45
 		end
 		if not perfect then
+			if revival and revival.hit(p, v, amount * reduction) then
+				return true
+			end
 			vh:TakeDamage(amount * reduction)
 			if vh.Health <= 0 then
 				recordKill(p, v, vr.Position)
@@ -1677,6 +1739,9 @@ local function damage(p, v, amount, direction, impulse)
 	end
 	landed()
 	if amount > 0 then
+		if revival and revival.hit(p, v, amount) then
+			return true
+		end
 		vh:TakeDamage(amount)
 		if vh.Health <= 0 then
 			recordKill(p, v, vr.Position)
@@ -1746,6 +1811,12 @@ local function pose(p, id, startup, duration)
 	p:SetAttribute("Pose", id)
 end
 local function reset(p)
+	p:SetAttribute("SecondChanceMode", mode.SecondChance == true)
+	if revival then
+		revival.reset(p, state(p).secondChanceUsed)
+	end
+	p:SetAttribute("TrickUntil", nil)
+	state(p).trickUsed = nil
 	local s = state(p)
 	s.eliminated = false
 	s.streak = 0
@@ -1857,7 +1928,7 @@ end
 local function alive(t)
 	local n = 0
 	for p in pairs(participants) do
-		if p.Parent and p.Team == t and body(p) then
+		if p.Parent and p.Team == t and not p:GetAttribute("DownedUntil") and body(p) then
 			n += 1
 		end
 	end
@@ -2330,6 +2401,7 @@ local function runMatch(selected)
 		local bi, ri = 0, 0
 		for _, p in ipairs(a) do
 			if p.Parent and participants[p] then
+				state(p).secondChanceUsed = false
 				if p.Team == blue then
 					bi += 1
 					spawn(p, blue, bi)
@@ -2370,6 +2442,9 @@ local function runMatch(selected)
 				task.wait(0.25)
 			end
 			blueLeft, redLeft = alive(blue), alive(red)
+		end
+		if revival then
+			revival.finalize()
 		end
 		active = false
 		if not rosterPresent(n * 2) then
@@ -2491,6 +2566,51 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.inputCount > 45 then
+		return
+	end
+	if action == "SecondChance" then
+		if
+			Config.SecondChance.StudioPreview
+			and Run:IsStudio()
+			and mode.SecondChance
+			and not (reservedMatch and reservedMatch.mode == "Ranked")
+			and active
+			and participants[p]
+			and not body(p)
+			and s.eliminated
+			and not s.secondChanceUsed
+		then
+			s.secondChanceUsed = true
+			spawn(p, p.Team, 1)
+			remote:FireClient(p, "Notice", "Studio-only Second Chance preview. No purchase occurred.")
+			return
+		end
+		remote:FireClient(
+			p,
+			"Notice",
+			"Second Chance payments unavailable: product and published-server verification required."
+		)
+		return
+	end
+	if action == "Capture" or action == "ReleaseCapture" or action == "EscapeCapture" then
+		if
+			revival
+			and active
+			and participants[p]
+			and (
+				action ~= "Capture"
+				or (
+					s.weapon == "Gun"
+					and not s.stance
+					and not s.pending
+					and not s.strike
+					and not s.guard
+					and time >= (s.recoveryUntil or 0)
+				)
+			)
+		then
+			revival.action(p, action)
+		end
 		return
 	end
 	if mode.Training and action == "Drill" and ready(p) and cooldown(s, "Drill", 0.4) then
@@ -2763,9 +2883,32 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if not ready(p) then
 		return
 	end
+	if revival then
+		revival.cancel(p)
+	end
 	local h, r, c = body(p)
 	local now = os.clock()
 	local g = s.stats
+	if p:GetAttribute("CarryingUntil") and action ~= "Shoot" and action ~= "ADS" and action ~= "Reload" then
+		return
+	end
+	if action == "TrickShot" then
+		if
+			h.FloorMaterial == Enum.Material.Air
+			and s.weapon == "Gun"
+			and not s.stance
+			and not s.pending
+			and not s.guard
+			and not s.trickUsed
+			and not s.dash.started
+			and not s.slide
+			and not p:GetAttribute("CarryingUntil")
+		then
+			s.trickUsed = true
+			p:SetAttribute("TrickUntil", workspace:GetServerTimeNow() + 0.85)
+		end
+		return
+	end
 	if action == "Guard" and a == "None" then
 		setGuard(p, s, nil)
 		return
@@ -2955,6 +3098,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		s.ammo -= 1
 		p:SetAttribute("Ammo", s.ammo)
 		local spread = s.aim and now >= s.aim and g.Aim or g.Hip
+		if p:GetAttribute("CarryingUntil") or (p:GetAttribute("TrickUntil") or 0) > workspace:GetServerTimeNow() then
+			spread *= 1.6
+		end
 		local frame = CFrame.lookAt(Vector3.zero, dir)
 		local bloom = math.max(0, (s.bloom or 0) - (now - (s.lastShot or 0)) / g.Recovery * 4)
 		s.bloom = math.min(4, bloom + 1)
@@ -3043,6 +3189,34 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end)
 	end
 end)
+revival = Revival(Players, Run, function()
+	return active and mode.Wins ~= nil
+end, function(p)
+	return participants[p] == true
+end, function(a, v, pos)
+	recordKill(a, v, pos)
+end, function(p)
+	local s = state(p)
+	if s.dash and s.dash.started then
+		endDash(p, s)
+	end
+	s.slide = nil
+	s.wallUntil = 0
+	s.carryUntil = 0
+	s.pending = nil
+	p:SetAttribute("Action", "")
+	p:SetAttribute("TrickUntil", nil)
+	s.wallStart = nil
+	s.wallNormal = nil
+	s.strike = nil
+	s.recoveryUntil = math.max(s.recoveryUntil or 0, os.clock() + 0.2)
+	stop(p, s, os.clock())
+	setGuard(p, s, nil)
+	p:SetAttribute("Sliding", false)
+	p:SetAttribute("WallSide", 0)
+end, function()
+	return Config.CaptureEnabled ~= false and not (reservedMatch and reservedMatch.mode == "Ranked")
+end)
 Run.Heartbeat:Connect(function(dt)
 	for p in pairs(participants) do
 		local s = state(p)
@@ -3073,6 +3247,8 @@ Run.Heartbeat:Connect(function(dt)
 			guardMeter(p, s, s.guardMeter + 24 * dt)
 		end
 		if h and h.FloorMaterial ~= Enum.Material.Air then
+			s.trickUsed = nil
+			p:SetAttribute("TrickUntil", nil)
 			s.wallStart = nil
 			s.jumped = false
 			s.wallNormal = nil
@@ -3099,7 +3275,14 @@ Run.Heartbeat:Connect(function(dt)
 		end
 		local gear = s.weapon == "Gun" and not s.stance and s.stats or A.Knife
 		if h then
-			h.WalkSpeed = not active and 0 or s.guard and 9 or A.speed(gear, s.sprint, s.aim)
+			h.WalkSpeed = not active and 0
+				or p:GetAttribute("DownedUntil") and (p:GetAttribute("CapturedBy") and 0 or 4)
+				or p:GetAttribute("CarryingUntil") and 8
+				or s.guard and 9
+				or A.speed(gear, s.sprint, s.aim)
+			if p:GetAttribute("DownedUntil") then
+				h.Jump = false
+			end
 			local slideSpeed = 0
 			if s.slide then
 				local elapsed = now - s.slide.start
@@ -3119,7 +3302,7 @@ Run.Heartbeat:Connect(function(dt)
 				end
 			end
 			-- Budget horizontal distance over time, allowing packet bursts and server impulses.
-			if not active or not s.anchor or now < s.impulseUntil or s.dash.started then
+			if not active or not s.anchor or now < s.impulseUntil or s.dash.started or p:GetAttribute("CapturedBy") then
 				s.anchor = r.CFrame
 				s.distanceBudget = 12
 			elseif r.Position and s.anchor.Position then
@@ -3509,6 +3692,105 @@ while true do
 	task.wait(1)
 end
 ]====]
+local moduleCombatMechanicsUI = Instance.new("ModuleScript")
+moduleCombatMechanicsUI.Name = "CombatMechanicsUI"
+moduleCombatMechanicsUI.Source = [====[
+-- Native ProximityPrompts supply PC E-hold and touch-hold revival controls.
+return function(gui, remote, p)
+	local UIS = game:GetService("UserInputService")
+	local CAS = game:GetService("ContextActionService")
+	local Run = game:GetService("RunService")
+	local label = Instance.new("TextLabel")
+	label.Name = "CombatInteraction"
+	label.Size = UDim2.new(0.64, 0, 0, 60)
+	label.Position = UDim2.new(0.18, 0, 0.72, 0)
+	label.BackgroundColor3 = Color3.fromRGB(20, 24, 31)
+	label.BackgroundTransparency = 0.15
+	label.TextColor3 = Color3.fromRGB(110, 225, 235)
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 16
+	label.TextWrapped = true
+	label.Parent = gui
+	local function capture(_, input)
+		if input == Enum.UserInputState.Begin then
+			remote:FireServer(
+				p:GetAttribute("CapturedBy") and "EscapeCapture"
+					or p:GetAttribute("CarryingUntil") and "ReleaseCapture"
+					or "Capture"
+			)
+		end
+		return Enum.ContextActionResult.Sink
+	end
+	CAS:BindAction("CaptureOrEscape", capture, true, Enum.KeyCode.B)
+	CAS:SetTitle("CaptureOrEscape", "Capture / Release")
+	CAS:SetPosition("CaptureOrEscape", UDim2.new(1, -220, 1, -210))
+	local function trick()
+		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if
+			h
+			and h.FloorMaterial == Enum.Material.Air
+			and not UIS:IsKeyDown(Enum.KeyCode.F)
+			and (not p:GetAttribute("Guard") or p:GetAttribute("Guard") == "")
+		then
+			remote:FireServer("TrickShot")
+		end
+	end
+	UIS.InputBegan:Connect(function(input, processed)
+		if not processed and not UIS:GetFocusedTextBox() and input.KeyCode == Enum.KeyCode.S then
+			trick()
+		end
+	end)
+	CAS:BindAction("AerialTrick", function(_, input)
+		if input == Enum.UserInputState.Begin then
+			trick()
+		end
+		return Enum.ContextActionResult.Sink
+	end, true)
+	CAS:SetTitle("AerialTrick", "Aerial pose")
+	CAS:SetPosition("AerialTrick", UDim2.new(1, -290, 1, -150))
+	local second = Instance.new("TextButton")
+	second.Name = "SecondChance"
+	second.Size = UDim2.new(0.6, 0, 0, 46)
+	second.Position = UDim2.new(0.2, 0, 0.81, 0)
+	second.BackgroundColor3 = Color3.fromRGB(35, 39, 48)
+	second.TextColor3 = Color3.new(1, 1, 1)
+	second.Text = "Second Chance • proposed 15 Robux • payments unavailable"
+	second.TextWrapped = true
+	second.Parent = gui
+	second.Activated:Connect(function()
+		remote:FireServer("SecondChance")
+	end)
+	Run.RenderStepped:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		local down = p:GetAttribute("DownedUntil")
+		local revive = p:GetAttribute("RevivingUntil")
+		local held = p:GetAttribute("CarryingUntil")
+		local captured = p:GetAttribute("CapturedBy")
+		label.Visible = down ~= nil or revive ~= nil or held ~= nil
+		if captured then
+			label.Text = "CAPTURED • press B / Escape three times to break free"
+		elseif down then
+			label.Text = string.format(
+				"DOWNED • %.1fs • ally hold E to revive%s",
+				math.max(0, down - now),
+				p:GetAttribute("RevivedThisRound") and " • revival already used" or ""
+			)
+		elseif revive then
+			label.Text = string.format(
+				"REVIVING • %d%% • hold E / touch",
+				math.clamp((3 - (revive - now)) / 3 * 100, 0, 100)
+			)
+		elseif held then
+			label.Text =
+				string.format("CAPTURING • %.1fs • B / Release • reduced accuracy", math.max(0, held - now))
+		end
+		CAS:SetTitle("CaptureOrEscape", captured and "Escape" or held and "Release" or "Capture")
+		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		second.Visible = p:GetAttribute("SecondChanceMode") == true and h ~= nil and h.Health <= 0
+	end)
+end
+]====]
+moduleCombatMechanicsUI.Parent = root
 local moduleCompetitive = Instance.new("ModuleScript")
 moduleCompetitive.Name = "Competitive"
 moduleCompetitive.Source = [====[
@@ -3626,8 +3908,17 @@ moduleConfig.Name = "Config"
 moduleConfig.Source = [====[
 local Config = {
 	FeintKey = "H",
+	CaptureEnabled = true, -- casual only; requires Studio balancing
+	SecondChance = { Enabled = false, StudioPreview = false, ProductId = 0, ProposedRobux = 15 },
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training
 	Modes = {
+		CasualSecondChance = {
+			PerTeam = 4,
+			Map = "Industrial District",
+			Wins = 5,
+			RoundSeconds = 60,
+			SecondChance = true,
+		},
 		BombDefusal = { PerTeam = 4, Map = "Bunker", Wins = 5, RoundSeconds = 90, Bomb = true },
 		PayloadEscort = { PerTeam = 4, Map = "Dead City", RoundSeconds = 300, Payload = true },
 		TeamDeathmatch = { PerTeam = 4, Map = "Industrial District", Target = 40, RoundSeconds = 360 },
@@ -5695,6 +5986,7 @@ Lobby.Order = {
 	"Duel",
 	"Duos",
 	"TeamElimination",
+	"CasualSecondChance",
 	"TeamDeathmatch",
 	"KillConfirmed",
 	"BombDefusal",
@@ -5709,6 +6001,7 @@ for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefu
 end
 local names = {
 	TeamElimination = "Team Elimination",
+	CasualSecondChance = "Casual Second Chance (payments disabled)",
 	TeamDeathmatch = "Team Deathmatch",
 	KillConfirmed = "Kill Confirmed",
 	BombDefusal = "Bomb Defusal",
@@ -7964,6 +8257,279 @@ return {
 }
 ]====]
 moduleReleaseConfig.Parent = root
+local moduleRevival = Instance.new("ModuleScript")
+moduleRevival.Name = "Revival"
+moduleRevival.Source = [====[
+-- Runtime state belongs to the current round; no cooldown or dash state is restored.
+return function(players, run, eligible, participant, credit, disable, captureAllowed)
+	local down, reviving, used, held, capturedOnce = {}, {}, {}, {}, {}
+	local service = {}
+	local tryRevive
+	local function body(p)
+		local c = p.Character
+		return c and c:FindFirstChildOfClass("Humanoid"), c and c:FindFirstChild("HumanoidRootPart")
+	end
+	local function nearby(p, v)
+		local h, r = body(p)
+		local _, t = body(v)
+		if
+			not participant(p)
+			or not h
+			or h.Health <= 0
+			or not r
+			or not t
+			or (r.Position - t.Position).Magnitude > 7
+		then
+			return false
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { p.Character, v.Character }
+		return not workspace:Raycast(r.Position, t.Position - r.Position, params)
+	end
+	function service.cancel(p)
+		local attempt = reviving[p]
+		if attempt then
+			attempt.target:SetAttribute("ReviveProgress", nil)
+		end
+		reviving[p] = nil
+		p:SetAttribute("RevivingUntil", nil)
+	end
+	function service.release(p)
+		local v = held[p]
+		if not v then
+			return
+		end
+		held[p] = nil
+		p:SetAttribute("CarryingUntil", nil)
+		v:SetAttribute("CapturedBy", nil)
+		local _, r = body(v)
+		if r and r:CanSetNetworkOwnership() then
+			r:SetNetworkOwnershipAuto()
+		end
+	end
+	local function detach(v)
+		for p, target in held do
+			if target == v then
+				service.release(p)
+			end
+		end
+	end
+	local function clear(v)
+		local e = down[v]
+		if e then
+			e.hum.JumpPower = e.jumpPower
+			e.hum.JumpHeight = e.jumpHeight
+			e.prompt:Destroy()
+		end
+		down[v] = nil
+		v:SetAttribute("DownedUntil", nil)
+		detach(v)
+		for p, a in reviving do
+			if a.target == v then
+				service.cancel(p)
+			end
+		end
+	end
+	local function finish(v, attacker)
+		local e = down[v]
+		if not e then
+			return
+		end
+		clear(v)
+		credit(attacker or e.attacker, v, e.root.Position)
+		e.hum.Health = 0
+	end
+	function service.hit(attacker, v, amount)
+		if amount <= 0 then
+			return false
+		end
+		service.cancel(v)
+		service.release(v) -- shooting a captor rescues the captive
+		if down[v] then
+			finish(v, attacker)
+			return true
+		end
+		if not eligible() or not participant(v) then
+			return false
+		end
+		local h, r = body(v)
+		if not h or not r or amount < h.Health then
+			return false
+		end
+		disable(v)
+		h.Health = 1
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Revive ally • hold 3s"
+		prompt.ObjectText = v.DisplayName
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 3
+		prompt.MaxActivationDistance = 7
+		prompt.RequiresLineOfSight = true
+		prompt.Parent = r
+		local e = {
+			hum = h,
+			jumpPower = h.JumpPower,
+			jumpHeight = h.JumpHeight,
+			root = r,
+			attacker = attacker,
+			expires = workspace:GetServerTimeNow() + 15,
+			prompt = prompt,
+		}
+		down[v] = e
+		h.JumpPower = 0
+		h.JumpHeight = 0
+		v:SetAttribute("DownedUntil", e.expires)
+		prompt.PromptButtonHoldBegan:Connect(function(p)
+			if
+				p ~= v
+				and p.Team == v.Team
+				and not down[p]
+				and not held[p]
+				and not v:GetAttribute("CapturedBy")
+				and not used[v]
+				and nearby(p, v)
+			then
+				service.cancel(p)
+				disable(p)
+				reviving[p] = { target = v, start = workspace:GetServerTimeNow() }
+				p:SetAttribute("RevivingUntil", workspace:GetServerTimeNow() + 3)
+			end
+		end)
+		prompt.PromptButtonHoldEnded:Connect(function(p)
+			tryRevive(p)
+			service.cancel(p)
+		end)
+		return true
+	end
+	function service.action(p, action)
+		if action == "ReleaseCapture" then
+			service.release(p)
+			return
+		end
+		if action == "EscapeCapture" then
+			local e = down[p]
+			local now = workspace:GetServerTimeNow()
+			if e and p:GetAttribute("CapturedBy") and now >= (e.escapeAt or 0) then
+				e.escapeAt = now + 0.35
+				e.escapes = (e.escapes or 0) + 1
+				if e.escapes >= 3 then
+					detach(p)
+				end
+			end
+			return
+		end
+		if action ~= "Capture" or not captureAllowed() or not eligible() or down[p] or held[p] then
+			return
+		end
+		for v, e in down do
+			if p.Team ~= v.Team and not capturedOnce[v] and not v:GetAttribute("CapturedBy") and nearby(p, v) then
+				disable(p)
+				capturedOnce[v] = true
+				held[p] = v
+				e.captureEnd = workspace:GetServerTimeNow() + 4
+				e.escapes = 0
+				p:SetAttribute("CarryingUntil", e.captureEnd)
+				v:SetAttribute("CapturedBy", p.UserId)
+				if e.root:CanSetNetworkOwnership() then
+					e.root:SetNetworkOwner(nil)
+				end
+				return
+			end
+		end
+	end
+	function service.finalize()
+		local victims = {}
+		for v in down do
+			table.insert(victims, v)
+		end
+		for _, v in victims do
+			finish(v)
+		end
+	end
+	function service.reset(p, preserveRound)
+		clear(p)
+		service.release(p)
+		service.cancel(p)
+		if not preserveRound then
+			used[p] = nil
+			capturedOnce[p] = nil
+			p:SetAttribute("RevivedThisRound", nil)
+		end
+	end
+	tryRevive = function(p)
+		local a = reviving[p]
+		if not a then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		local e = down[a.target]
+		if
+			not e
+			or down[p]
+			or held[p]
+			or a.target:GetAttribute("CapturedBy")
+			or p.Team ~= a.target.Team
+			or not nearby(p, a.target)
+		then
+			service.cancel(p)
+		else
+			a.target:SetAttribute("ReviveProgress", math.clamp((now - a.start) / 3, 0, 1))
+			if now - a.start >= 3 then
+				used[a.target] = true
+				a.target:SetAttribute("RevivedThisRound", true)
+				clear(a.target)
+				e.hum.Health = 40
+				service.cancel(p)
+			end
+		end
+	end
+	run.Heartbeat:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		for v, e in down do
+			if not eligible() then
+				clear(v)
+			elseif not v.Parent or e.hum.Health <= 0 or now >= e.expires then
+				finish(v)
+			else
+				e.hum.Jump = false
+			end
+		end
+		for p, v in held do
+			local e = down[v]
+			local _, r = body(p)
+			if not e or not r or not eligible() or now >= e.captureEnd or not nearby(p, v) then
+				service.release(p)
+			else
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { p.Character, v.Character }
+				local offset = r.CFrame.LookVector * 2
+				if workspace:Raycast(r.Position, offset, params) then
+					service.release(p)
+				else
+					e.root.CFrame = r.CFrame * CFrame.new(0, 0, -2)
+					e.root.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end
+		for p in reviving do
+			tryRevive(p)
+		end
+	end)
+	players.PlayerRemoving:Connect(function(p)
+		if down[p] then
+			finish(p)
+		end
+		service.release(p)
+		service.cancel(p)
+		used[p] = nil
+		capturedOnce[p] = nil
+	end)
+	return service
+end
+]====]
+moduleRevival.Parent = root
 local moduleSeason = Instance.new("ModuleScript")
 moduleSeason.Name = "Season"
 moduleSeason.Source = [====[
@@ -8286,6 +8852,12 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 		local frame = (base * pose):Lerp(aim, Motion.ease(zoom))
 			* CFrame.new(0, 0, kick * 0.047 * amount)
 			* CFrame.Angles(kick * 0.008 * amount, 0, 0)
+		if (p:GetAttribute("TrickUntil") or 0) > now then
+			frame = CFrame.new(0, -1.05, -0.9) * CFrame.Angles(0.5, 0, 0) * frame
+		end
+		if p:GetAttribute("DownedUntil") then
+			frame *= CFrame.new(0, -3, 0)
+		end
 		local lower = CFrame.new(-drop * 0.176, -drop * 0.49, drop * 0.18)
 		rig.gun:PivotTo(frame)
 		rig.mag:PivotTo(frame * lower)

@@ -28,13 +28,13 @@ The lobby includes TeamElimination12, TeamDeathmatch12, KillConfirmed12, BombDef
 
 Configure the Roblox place's maximum player count to at least 12 before published testing. Existing maps are reused and have not yet been balanced or performance-tested with twelve clients. Test all objective scoring, spectator targets, mobile scoreboard layout and replication under load.
 
-The requested downed state, free revival, enemy capture, aerial shooting action and Casual Second Chance mode are not implemented. No respawn purchase product or gameplay payment path has been added.
+Downing, revival, capture and aerial shooting now have connected server handlers, controls, HUD and procedural poses. See [combat mechanics](CombatAlpha_0.4/COMBAT_MECHANICS.md) for controls, automated coverage and Studio requirements. Casual Second Chance is a separately labeled prototype; live purchase fulfillment remains unfinished and disabled.
 
 ## EXTINCTION prototype
 
 Casual Deathmatch, Kill Confirmed and FFA variants expose a persistent streak indicator and N/touch activation at twenty consecutive confirmed eliminations. A five-second warning precedes opposing-player elimination and victory. The match permits one activation. The blast does not feed elimination streaks. Ranked and objective modes reject activation. Reduced motion suppresses the local sky effect. Audio remains unconfigured.
 
-FFA's score target is now 30 so the twentieth elimination does not immediately end the match before activation. Normal score victory can still end a match during the warning. Test activation, disconnects, scoring races, twelve clients, mobile layout and visual comfort in Studio. The downed state, revival, capture, aerial trick shots and Second Chance purchase flow remain unimplemented.
+FFA's score target is now 30 so the twentieth elimination does not immediately end the match before activation. Normal score victory can still end a match during the warning. Test activation, disconnects, scoring races, twelve clients, mobile layout and visual comfort in Studio. See the combat mechanics status below for the subsequent update.
 
 ## EXTINCTION cinematic
 
@@ -42,4 +42,8 @@ The five-second warning now drives a shared-origin 3D ascent, trail, charged sph
 
 An accepted activation takes precedence over score and roster checks until its single detonation decision. Studio must verify countdown replication, client joins, twelve-player frame times, visibility from every map position, cleanup and simultaneous score/disconnect outcomes.
 
-ExtinctionCinema.SoundId is intentionally empty until an authorized deep explosion sound is supplied. Downing, revival, capture, aerial trick shots and Casual Second Chance remain unfinished.
+ExtinctionCinema.SoundId is intentionally empty until an authorized deep explosion sound is supplied.
+
+## Combat mechanics update
+
+Based on main `8280e35`. [Feature status and controls](CombatAlpha_0.4/COMBAT_MECHANICS.md) distinguish simulated runtime verification from outstanding Studio playtests. Existing EXTINCTION, weapons, assets and signature dash rules are preserved.

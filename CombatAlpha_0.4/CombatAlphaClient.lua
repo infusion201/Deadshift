@@ -12,6 +12,7 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Name = "CombatAlphaHUD"
 gui.ResetOnSpawn = false
 gui.Parent = p:WaitForChild("PlayerGui")
+require(root:WaitForChild("CombatMechanicsUI"))(gui, remote, p)
 local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")

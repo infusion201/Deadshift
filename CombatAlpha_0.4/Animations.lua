@@ -100,6 +100,17 @@ return function(players, run, reducedMotion)
 			elseif id == "" and wall ~= 0 then
 				id, hit, u = "Wall", 1, (now * 2) % 1
 			end
+			if p:GetAttribute("CapturedBy") then
+				id, hit = "Captive", 1
+			elseif p:GetAttribute("DownedUntil") then
+				id, hit, u = "Downed", 1, (now * 1.4) % 1
+			elseif p:GetAttribute("RevivingUntil") then
+				id, hit = "Revive", 1
+			elseif p:GetAttribute("CarryingUntil") then
+				id, hit = "Capture", 1
+			elseif (p:GetAttribute("TrickUntil") or 0) > now then
+				id, hit = "Trick", 1
+			end
 			local override = clips[rig.r15 and "R15" or "R6"][id]
 			if id ~= rig.id then
 				rig.id = id

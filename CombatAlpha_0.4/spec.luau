@@ -128,6 +128,9 @@ local function player(x)
 		IsA = function()
 			return false
 		end,
+		GetAttribute = function(self, k)
+			return self[k]
+		end,
 		SetAttribute = function(self, k, v)
 			self[k] = v
 		end,
@@ -167,6 +170,18 @@ end
 local Catalog = Cosmetics
 local Elimination = EliminationEffects
 local cosmetics = {}
+-- Revival runtime is exercised with its own Roblox boundary simulation.
+local Revival = function()
+	return {
+		hit = function()
+			return false
+		end,
+		reset = function() end,
+		cancel = function() end,
+		action = function() end,
+		finalize = function() end,
+	}
+end
 -- SERVER
 local p, v = player(1), player(0)
 local send = remote.OnServerEvent.fire
@@ -329,3 +344,34 @@ assert(Extinction.resolve(match, 15))
 assert(not Extinction.resolve(match, 15))
 assert(not Extinction.resolve(match, 99))
 print("Passed single EXTINCTION resolution")
+
+-- Actual action handler: aerial activation is manual and never changes dash state.
+reset(p)
+local ph = p.Character:FindFirstChildOfClass("Humanoid")
+ph.Health = 100
+ph.FloorMaterial = Enum.Material.Air
+state(p).weapon = "Gun"
+state(p).dash.available = false
+send(p, "TrickShot")
+local trick = p:GetAttribute("TrickUntil")
+assert(trick and state(p).trickUsed and not state(p).dash.available)
+advance(1)
+send(p, "TrickShot")
+assert(p:GetAttribute("TrickUntil") == trick and not state(p).dash.available)
+state(p).trickUsed = nil
+state(p).guard = "High"
+send(p, "TrickShot")
+assert(p:GetAttribute("TrickUntil") == trick)
+state(p).guard = nil
+ph.FloorMaterial = "Ground"
+send(p, "TrickShot")
+assert(p:GetAttribute("TrickUntil") == trick)
+p:SetAttribute("DownedUntil", t + 15)
+send(p, "Equip", "Knife")
+assert(not state(p).pending)
+send(p, "Power", "Z", aim)
+assert(not state(p).pending)
+p:SetAttribute("DownedUntil", nil)
+assert(not Config.SecondChance.Enabled and not Config.SecondChance.StudioPreview and Config.SecondChance.ProductId == 0)
+assert(Config.Modes.CasualSecondChance.SecondChance and not Config.Modes.TeamElimination.SecondChance)
+print("Passed actual aerial action, once-per-jump, guard/ground/downed gates and disabled Second Chance configuration")
