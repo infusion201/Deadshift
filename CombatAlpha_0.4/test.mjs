@@ -26,6 +26,7 @@ await state.loadstring(modules+'\n'+receiptModule+'\n'+cosmeticSpec,'cosmetics',
 await state.loadstring(modules+'\n'+readFileSync('visual.spec.luau','utf8'),'visual',true)()
 const bake = readFileSync('art/bake.spec.luau','utf8').replace('-- BAKE', readFileSync('art/BakeR15.luau','utf8'))
 await state.loadstring('local CFrame={Angles=vector.create}\n'+modules+'\n'+bake,'bake',true)()
+await state.loadstring(modules+'\n'+readFileSync('twelve.spec.luau','utf8'),'twelve',true)()
 state.destroy()
 const exchangeState = await LuauState.createAsync()
 await exchangeState.loadstring('local Exchange=(function()\n'+readFileSync('Exchange.lua','utf8')+'\nend)()\n'+readFileSync('exchange.spec.luau','utf8'),'exchange',true)()

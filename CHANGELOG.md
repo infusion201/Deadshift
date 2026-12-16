@@ -35,3 +35,7 @@ Added per-profile escrow, commit decisions and restart recovery with 30 simulate
 # Connected crate flow
 
 Added the Locker Crates tab, reward pool and model previews, match-completion awards, persistent unopened inventory, server-selected rewards, replay-safe cosmetic receipts and delivery retry on load. Added a simulated award-to-Locker receipt flow test. Live crates stay disabled. Trading and gifting remain incomplete.
+
+# Twelve-player variants
+
+Added six 12-player mode configurations, lobby entries, six-person party capacity and six spawn markers per side. Added assignment and unique-power regression tests. Existing maps are reused pending twelve-client playtesting. Revival, capture, aerial action and paid second chance remain outstanding.

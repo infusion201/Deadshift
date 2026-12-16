@@ -48,8 +48,8 @@ local function map(name,w,l,medium)
     end
     local sp=Instance.new("Folder");sp.Name="Spawns";sp.Parent=m
     for _,entry in ipairs({{"Blue",1},{"Red",-1}}) do
-        for i=1,4 do
-            local x=(i-2.5)*(medium and 12 or 6);if not medium and i==1 then x=0 end;local z=entry[2]*(l/2-8)
+        for i=1,6 do
+            local x=(i-3.5)*(medium and 12 or 6);if not medium and i==1 then x=0 end;local z=entry[2]*(l/2-8)
             local marker=part(sp,entry[1]..i,Vector3.new(3,.1,3),CFrame.lookAt(Vector3.new(x,.1,z),Vector3.new(x,.1,0)),entry[1]=="Blue" and palette.blue or palette.red)
             marker.Transparency=1;marker.CanCollide=false;marker.CanQuery=false
         end
@@ -3574,7 +3574,7 @@ moduleCompetitive.Parent = root
 local moduleConfig = Instance.new("ModuleScript")
 moduleConfig.Name = "Config"
 moduleConfig.Source = [====[
-return {
+local Config = {
 	FeintKey = "H",
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training
 	Modes = {
@@ -3597,6 +3597,13 @@ return {
 	},
 	PowerRoster = { "Vector", "Voltage", "Rupture", "Singularity", "Sever", "Inferno", "Glitch", "Resonance" },
 }
+
+for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefusal", "PayloadEscort", "FreeForAll" } do
+	local variant = table.clone(Config.Modes[name])
+	variant.PerTeam = 6
+	Config.Modes[name .. "12"] = variant
+end
+return Config
 ]====]
 moduleConfig.Parent = root
 local moduleCosmeticEffects = Instance.new("ModuleScript")
@@ -5440,6 +5447,9 @@ Lobby.Order = {
 	"Locker",
 	"Shop",
 }
+for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefusal", "PayloadEscort", "FreeForAll" } do
+	table.insert(Lobby.Order, name .. "12")
+end
 local names = {
 	TeamElimination = "Team Elimination",
 	TeamDeathmatch = "Team Deathmatch",
@@ -5502,12 +5512,14 @@ function Lobby.build(parent, modes, onInteract)
 	local signs = {}
 	for index, id in Lobby.Order do
 		local x = -50 + ((index - 1) % 6) * 20
-		local z = index <= 6 and -27 or 27
+		local z = -27 + math.floor((index - 1) / 6) * 27
 		local p = part(id, Vector3.new(x, 3, z), Vector3.new(4, 6, 4), charcoal)
 		local strip = part("Signal", Vector3.new(x, 6.15, z), Vector3.new(4, 0.3, 4), cyan)
 		strip.Material = Enum.Material.Neon
 		local mode = modes[id]
-		local name = names[id] or id
+		local base = id:gsub("12$", "")
+		local name = (names[base] or base)
+			.. (id ~= base and (base == "FreeForAll" and " • 12 players" or " • 6v6") or "")
 		signs[id] = {
 			title = label(p, name, 150),
 			name = name,
@@ -6668,7 +6680,7 @@ function Parties.leave(state, player)
 end
 function Parties.invite(state, leader, guest, now)
 	local members = Parties.members(state, leader)
-	if leader == guest or members[1] ~= leader or #members >= 4 or state.groups[guest] then
+	if leader == guest or members[1] ~= leader or #members >= 6 or state.groups[guest] then
 		return false
 	end
 	state.invites[guest] = { leader = leader, expires = now + 30 }
@@ -6682,7 +6694,7 @@ function Parties.accept(state, guest, now, eligible)
 	end
 	local leader = invite.leader
 	local group = state.groups[leader] or { members = { leader } }
-	if group.members[1] ~= leader or #group.members >= 4 then
+	if group.members[1] ~= leader or #group.members >= 6 then
 		return false
 	end
 	table.insert(group.members, guest)
@@ -6700,7 +6712,7 @@ function Parties.transfer(state, leader, guest)
 	return true
 end
 
--- The table has at most 25 states for two teams of four.
+-- The table has at most 49 states for two teams of six.
 function Parties.pick(state, candidates, teamSize)
 	local eligible = {}
 	for _, p in candidates do

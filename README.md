@@ -21,3 +21,11 @@ TransferJournal.lua now provides per-profile escrow and a durable commit decisio
 The Locker now includes a connected Crates tab. With ReleaseConfig.Crates enabled in an isolated published test deployment, completed non-training matches award an Industrial crate. Players can inspect exact probabilities, confirm opening and receive a persisted cosmetic entitlement. Duplicate cosmetics preserve the existing entitlement without extra gameplay value. Other configured collections are previewable but currently have no automatic award source.
 
 CrateService reserves the selected reward durably before granting through CosmeticStore receipts. Loading the Crates tab retries unfinished delivery. Test response loss, receipt failures, rejoin, mobile layout and all previews before enabling publicly. Automatic background discovery and shutdown-safe match-award retries remain outstanding. Trading and gifting interfaces and live inventory migration remain unfinished.
+
+## Twelve-player variants
+
+The lobby includes TeamElimination12, TeamDeathmatch12, KillConfirmed12, BombDefusal12, PayloadEscort12 and FreeForAll12. Existing four-player team variants remain available. Set Config.Mode to one of these identifiers for direct Studio tests. Team variants assign six unique powers from the eight-style roster. Party capacity is six; the queue still rejects parties larger than the selected mode permits. Maps have six spawn markers per side.
+
+Configure the Roblox place's maximum player count to at least 12 before published testing. Existing maps are reused and have not yet been balanced or performance-tested with twelve clients. Test all objective scoring, spectator targets, mobile scoreboard layout and replication under load.
+
+The requested downed state, free revival, enemy capture, aerial shooting action and Casual Second Chance mode are not implemented. No respawn purchase product or gameplay payment path has been added.

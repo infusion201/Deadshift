@@ -12,6 +12,9 @@ Lobby.Order = {
 	"Locker",
 	"Shop",
 }
+for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefusal", "PayloadEscort", "FreeForAll" } do
+	table.insert(Lobby.Order, name .. "12")
+end
 local names = {
 	TeamElimination = "Team Elimination",
 	TeamDeathmatch = "Team Deathmatch",
@@ -74,12 +77,14 @@ function Lobby.build(parent, modes, onInteract)
 	local signs = {}
 	for index, id in Lobby.Order do
 		local x = -50 + ((index - 1) % 6) * 20
-		local z = index <= 6 and -27 or 27
+		local z = -27 + math.floor((index - 1) / 6) * 27
 		local p = part(id, Vector3.new(x, 3, z), Vector3.new(4, 6, 4), charcoal)
 		local strip = part("Signal", Vector3.new(x, 6.15, z), Vector3.new(4, 0.3, 4), cyan)
 		strip.Material = Enum.Material.Neon
 		local mode = modes[id]
-		local name = names[id] or id
+		local base = id:gsub("12$", "")
+		local name = (names[base] or base)
+			.. (id ~= base and (base == "FreeForAll" and " • 12 players" or " • 6v6") or "")
 		signs[id] = {
 			title = label(p, name, 150),
 			name = name,

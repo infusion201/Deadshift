@@ -1,4 +1,4 @@
-return {
+local Config = {
 	FeintKey = "H",
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training
 	Modes = {
@@ -21,3 +21,10 @@ return {
 	},
 	PowerRoster = { "Vector", "Voltage", "Rupture", "Singularity", "Sever", "Inferno", "Glitch", "Resonance" },
 }
+
+for _, name in { "TeamElimination", "TeamDeathmatch", "KillConfirmed", "BombDefusal", "PayloadEscort", "FreeForAll" } do
+	local variant = table.clone(Config.Modes[name])
+	variant.PerTeam = 6
+	Config.Modes[name .. "12"] = variant
+end
+return Config

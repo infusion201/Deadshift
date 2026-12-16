@@ -20,7 +20,7 @@ function Parties.leave(state, player)
 end
 function Parties.invite(state, leader, guest, now)
 	local members = Parties.members(state, leader)
-	if leader == guest or members[1] ~= leader or #members >= 4 or state.groups[guest] then
+	if leader == guest or members[1] ~= leader or #members >= 6 or state.groups[guest] then
 		return false
 	end
 	state.invites[guest] = { leader = leader, expires = now + 30 }
@@ -34,7 +34,7 @@ function Parties.accept(state, guest, now, eligible)
 	end
 	local leader = invite.leader
 	local group = state.groups[leader] or { members = { leader } }
-	if group.members[1] ~= leader or #group.members >= 4 then
+	if group.members[1] ~= leader or #group.members >= 6 then
 		return false
 	end
 	table.insert(group.members, guest)
@@ -52,7 +52,7 @@ function Parties.transfer(state, leader, guest)
 	return true
 end
 
--- The table has at most 25 states for two teams of four.
+-- The table has at most 49 states for two teams of six.
 function Parties.pick(state, candidates, teamSize)
 	local eligible = {}
 	for _, p in candidates do
