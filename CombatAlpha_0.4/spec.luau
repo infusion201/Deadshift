@@ -324,3 +324,8 @@ assert(not Extinction.eligible(Config.Modes.TeamElimination, false))
 assert(not Extinction.eligible(Config.Modes.TeamDeathmatch, true))
 assert(Extinction.eligible(Config.Modes.TeamDeathmatch12, false))
 print("Passed EXTINCTION threshold, single activation, warning duration and mode gates")
+
+assert(Extinction.resolve(match, 15))
+assert(not Extinction.resolve(match, 15))
+assert(not Extinction.resolve(match, 99))
+print("Passed single EXTINCTION resolution")

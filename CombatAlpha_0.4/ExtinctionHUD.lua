@@ -27,31 +27,15 @@ return function(gui, remote, root, player, reduced)
 			or count >= 20 and "EXTINCTION READY [N]"
 			or "EXTINCTION " .. count .. " / 20"
 	end)
-	remote.OnClientEvent:Connect(function(kind)
-		if kind ~= "ExtinctionBlast" or reduced() then
-			return
+	local seen
+	local function start()
+		local deadline = root:GetAttribute("ExtinctionUntil")
+		local origin = root:GetAttribute("ExtinctionOrigin")
+		if deadline and origin and deadline ~= seen then
+			seen = deadline
+			require(script.Parent.ExtinctionCinema).play(gui, origin, deadline, reduced)
 		end
-		local camera = workspace.CurrentCamera
-		if not camera then
-			return
-		end
-		for i = 1, 3 do
-			local ring = Instance.new("Part")
-			ring.Shape = Enum.PartType.Ball
-			ring.Size = Vector3.one * (18 + i * 12)
-			ring.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, 70, 0))
-			ring.Anchored = true
-			ring.CanCollide = false
-			ring.CanQuery = false
-			ring.CanTouch = false
-			ring.Material = Enum.Material.Neon
-			ring.Color = Color3.fromRGB(170, 100, 235)
-			ring.Transparency = 0.88
-			ring.Parent = workspace
-			game:GetService("TweenService")
-				:Create(ring, TweenInfo.new(1.5), { Size = ring.Size * 3, Transparency = 1 })
-				:Play()
-			game:GetService("Debris"):AddItem(ring, 1.6)
-		end
-	end)
+	end
+	root:GetAttributeChangedSignal("ExtinctionUntil"):Connect(start)
+	start()
 end

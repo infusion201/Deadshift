@@ -35,3 +35,11 @@ The requested downed state, free revival, enemy capture, aerial shooting action 
 Casual Deathmatch, Kill Confirmed and FFA variants expose a persistent streak indicator and N/touch activation at twenty consecutive confirmed eliminations. A five-second warning precedes opposing-player elimination and victory. The match permits one activation. The blast does not feed elimination streaks. Ranked and objective modes reject activation. Reduced motion suppresses the local sky effect. Audio remains unconfigured.
 
 FFA's score target is now 30 so the twentieth elimination does not immediately end the match before activation. Normal score victory can still end a match during the warning. Test activation, disconnects, scoring races, twelve clients, mobile layout and visual comfort in Studio. The downed state, revival, capture, aerial trick shots and Second Chance purchase flow remain unimplemented.
+
+## EXTINCTION cinematic
+
+The five-second warning now drives a shared-origin 3D ascent, trail, charged sphere, implosion, expanding shells, three segmented rings, energy particles and a title reveal. Client geometry is synchronized with workspace server time and cleaned up after 7.5 seconds. Touch devices use fewer ring segments and particles. Reduced motion suppresses bright point lighting and contrast. The camera is never forced or shaken.
+
+An accepted activation takes precedence over score and roster checks until its single detonation decision. Studio must verify countdown replication, client joins, twelve-player frame times, visibility from every map position, cleanup and simultaneous score/disconnect outcomes.
+
+ExtinctionCinema.SoundId is intentionally empty until an authorized deep explosion sound is supplied. Downing, revival, capture, aerial trick shots and Casual Second Chance remain unfinished.

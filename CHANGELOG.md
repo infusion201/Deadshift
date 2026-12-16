@@ -43,3 +43,7 @@ Added six 12-player mode configurations, lobby entries, six-person party capacit
 # EXTINCTION prototype
 
 Connected server-confirmed streak progress, N/touch activation, five-second warning, a reduced-motion-aware sky effect and casual match victory. Added activation boundary and mode-gate tests. FFA score target changed to thirty. Downing, revival, capture, aerial action and paid respawn remain outstanding.
+
+# EXTINCTION cinematic
+
+Replaced the camera-relative sky spheres with a shared-origin timestamp-driven launch, charge, implosion and detonation sequence. Added rings, particles, atmospheric tint and title reveal with reduced-motion/mobile limits. Accepted activations now take precedence over score and roster completion and resolve once. Audio requires an authorized asset.

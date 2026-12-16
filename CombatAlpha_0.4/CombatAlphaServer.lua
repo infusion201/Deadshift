@@ -654,7 +654,7 @@ local function bombRound(attack, defense, required)
 		end)
 	end
 	local winner
-	while rosterPresent(required) do
+	while rosterPresent(required) or (extinction.used and not extinction.resolved) do
 		local now = os.clock()
 		if defused then
 			winner = defense
@@ -813,7 +813,7 @@ local function respawnMatch(players, required)
 	active = true
 	while rosterPresent(required) do
 		local now = os.clock()
-		if Extinction.due(extinction, now) then
+		if Extinction.resolve(extinction, now) then
 			winner = extinction.winner
 			for target in participants do
 				if target.UserId ~= extinction.owner and (mode.Solo or target.Team.Name ~= winner) then
@@ -829,7 +829,8 @@ local function respawnMatch(players, required)
 			remote:FireAllClients("ExtinctionBlast")
 			break
 		end
-		winner = Rules.winner(mode.Solo and freeScores or scores, mode.Target, now >= deadline)
+		winner = not extinction.used and Rules.winner(mode.Solo and freeScores or scores, mode.Target, now >= deadline)
+			or nil
 		if winner then
 			break
 		end
@@ -1059,6 +1060,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		then
 			if Extinction.activate(extinction, p.UserId, state(p).streak or 0, os.clock()) then
 				extinction.winner = mode.Solo and tostring(p.UserId) or p.Team.Name
+				local _, launchRoot = body(p)
+				root:SetAttribute("ExtinctionOrigin", launchRoot.Position)
 				root:SetAttribute("ExtinctionUntil", workspace:GetServerTimeNow() + Extinction.Warning)
 			end
 		end

@@ -12,6 +12,13 @@ function E.activate(match, user, streak, now)
 	return true
 end
 function E.due(match, now)
-	return match.detonate ~= nil and now >= match.detonate
+	return not match.resolved and match.detonate ~= nil and now >= match.detonate
+end
+function E.resolve(match, now)
+	if not E.due(match, now) then
+		return false
+	end
+	match.resolved = true
+	return true
 end
 return E
