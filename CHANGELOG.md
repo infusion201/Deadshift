@@ -27,3 +27,7 @@ Based on d37c06e. Added the Blender asset library and inspection reel, GLB expor
 # Main consolidation and exchange foundation
 
 Preserved the complete development history through c52cb0c and backed up the previous main. Added disabled exchange rules and configurable free crate definitions. The exchange module is an isolated atomic-ledger prototype with revision confirmation, gifting and replay checks. Live inventory migration, UI, distributed recovery and earned crate integration remain unfinished.
+
+# Durable transfer groundwork
+
+Added per-profile escrow, commit decisions and restart recovery with 30 simulated lost-response cases. Added inventory migration and earned-crate receipt helpers. UI, production profile cutover, recovery discovery and match-reward wiring remain incomplete.

@@ -5105,6 +5105,58 @@ return function(gui, remote, root, training)
 end
 ]====]
 moduleGunsmith.Parent = root
+local moduleInventory = Instance.new("ModuleScript")
+moduleInventory.Name = "Inventory"
+moduleInventory.Source = [====[
+local Inventory = {}
+function Inventory.migrate(user, legacy, catalog)
+	if type(legacy) ~= "table" or legacy.version ~= 1 or type(legacy.owned) ~= "table" then
+		return
+	end
+	local profile = { version = 2, items = {}, applied = {}, crates = {}, earned = {}, opened = {} }
+	for cosmetic, owned in legacy.owned do
+		if owned ~= true or type(cosmetic) ~= "string" then
+			return
+		end
+		local item = catalog[cosmetic]
+		profile.items["legacy/" .. user .. "/" .. cosmetic] = {
+			cosmetic = cosmetic,
+			tradable = item and item.Tradable == true or false,
+			origin = "Legacy",
+		}
+	end
+	return profile
+end
+-- event is a server-generated completed match/achievement ID. No client grant path.
+function Inventory.earn(profile, event, crate)
+	if profile.lock or profile.earned[event] then
+		return false
+	end
+	profile.earned[event] = true
+	profile.crates[event] = { kind = crate }
+	return true
+end
+-- reward and token must be selected by the server before UpdateAsync retries.
+-- Reopening the same crate always returns its original instance.
+function Inventory.open(profile, crateId, reward, catalog)
+	if profile.opened[crateId] then
+		return profile.opened[crateId]
+	end
+	if profile.lock or not profile.crates[crateId] or not catalog[reward] then
+		return
+	end
+	local id = "crate/" .. crateId
+	if profile.items[id] then
+		return
+	end
+	profile.items[id] = { cosmetic = reward, tradable = catalog[reward].Tradable == true, origin = "Earned" }
+	profile.opened[crateId] = id
+	profile.crates[crateId] = nil
+	return id
+end
+return Inventory
+]====]
+moduleInventory.Parent = root
 local moduleLobby = Instance.new("ModuleScript")
 moduleLobby.Name = "Lobby"
 moduleLobby.Source = [====[
@@ -7407,6 +7459,156 @@ end
 return Settings
 ]====]
 moduleSettings.Parent = root
+local moduleTransferJournal = Instance.new("ModuleScript")
+moduleTransferJournal.Name = "TransferJournal"
+moduleTransferJournal.Source = [====[
+-- Per-profile escrow with a durable commit decision. All callers retry the same ID.
+-- storage implements UpdateAsync. Profiles and journals share a store with key prefixes.
+local Journal = {}
+function Journal.new(storage, clock)
+	local service = {}
+	local function update(key, fn)
+		local ok, value = pcall(function()
+			return storage:UpdateAsync(key, fn)
+		end)
+		return ok and value or nil
+	end
+	function service.begin(id, a, b, offers)
+		if a == b then
+			return
+		end
+		return update("transaction/" .. id, function(old)
+			if old then
+				return old
+			end
+			return { id = id, users = { a, b }, offers = offers, phase = "Preparing", created = clock() }
+		end)
+	end
+	function service.recover(id)
+		local tx = update("transaction/" .. id, function(old)
+			return old
+		end)
+		if not tx then
+			return false
+		end
+		if tx.phase == "Done" or tx.phase == "Aborted" then
+			return true
+		end
+		if tx.phase == "Preparing" then
+			local valid = true
+			for i, user in tx.users do
+				local profile = update("inventory/" .. user, function(p)
+					if not p or p.version ~= 2 then
+						return nil
+					end
+					if p.lock then
+						return p
+					end
+					for _, serial in tx.offers[i] do
+						if not p.items[serial] or not p.items[serial].tradable then
+							return nil
+						end
+					end
+					p.lock = id
+					return p
+				end)
+				if not profile then
+					return false
+				end
+				if profile.lock ~= id then
+					valid = false
+					break
+				end
+			end
+			tx = update("transaction/" .. id, function(old)
+				if old.phase == "Preparing" then
+					old.phase = valid and "Committed" or "Aborting"
+				end
+				return old
+			end)
+			if not tx then
+				return false
+			end
+		end
+		-- Source escrows remain locked until BOTH destination writes are durable.
+		for i, user in tx.users do
+			local other = update("inventory/" .. tx.users[3 - i], function(p)
+				return p
+			end)
+			if not other then
+				return false
+			end
+			local profile = update("inventory/" .. user, function(p)
+				if not p then
+					return nil
+				end
+				if p.applied[id] then
+					return p
+				end
+				if tx.phase == "Committed" then
+					if p.lock ~= id or other.lock ~= id then
+						return nil
+					end
+					for _, serial in tx.offers[3 - i] do
+						local item = other.escrow and other.escrow[id] and other.escrow[id][serial]
+							or other.items[serial]
+						if not item then
+							return nil
+						end
+						p.items[serial] = item
+					end
+					p.escrow = p.escrow or {}
+					p.escrow[id] = {}
+					for _, serial in tx.offers[i] do
+						p.escrow[id][serial] = p.items[serial]
+						p.items[serial] = nil
+					end
+				end
+				p.applied[id] = true
+				return p
+			end)
+			if not profile or not profile.applied[id] then
+				return false
+			end
+		end
+		-- A terminal decision precedes unlocking. Recovery can repeat cleanup safely.
+		tx = update("transaction/" .. id, function(old)
+			old.phase = old.phase == "Committed" and "Finalizing"
+				or old.phase == "Aborting" and "Releasing"
+				or old.phase
+			return old
+		end)
+		if not tx then
+			return false
+		end
+		for _, user in tx.users do
+			if
+				not update("inventory/" .. user, function(p)
+					if not p then
+						return nil
+					end
+					if p.lock == id then
+						p.lock = nil
+					end
+					if p.escrow then
+						p.escrow[id] = nil
+					end
+					return p
+				end)
+			then
+				return false
+			end
+		end
+		return update("transaction/" .. id, function(old)
+			old.phase = old.phase == "Finalizing" and "Done" or "Aborted"
+			return old
+		end) ~= nil
+	end
+	return service
+end
+return Journal
+]====]
+moduleTransferJournal.Parent = root
 local moduleViewRig = Instance.new("ModuleScript")
 moduleViewRig.Name = "ViewRig"
 moduleViewRig.Source = [====[
