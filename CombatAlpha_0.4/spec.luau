@@ -69,6 +69,7 @@ local os = {
 	end,
 }
 local workspace = { GetServerTimeNow = os.clock }
+local extinction = {}
 local Models = { equip = function() end }
 local taskQueue
 local task = {
@@ -307,7 +308,19 @@ remote.FireAllClients = function(_, kind, position, id)
 end
 reset(p)
 reset(v)
+p.Team = "Blue"
+v.Team = "Red"
 damage(p, v, 100)
 damage(p, v, 100)
 assert(effects == 1 and state(p).streak == 1 and state(v).eliminated)
 print("Passed actual server damage elimination and duplicate-hit path")
+
+assert(not Extinction.activate({}, 1, 19, 0))
+local match = {}
+assert(Extinction.activate(match, 1, 20, 10))
+assert(not Extinction.activate(match, 2, 50, 11))
+assert(not Extinction.due(match, 14.99) and Extinction.due(match, 15))
+assert(not Extinction.eligible(Config.Modes.TeamElimination, false))
+assert(not Extinction.eligible(Config.Modes.TeamDeathmatch, true))
+assert(Extinction.eligible(Config.Modes.TeamDeathmatch12, false))
+print("Passed EXTINCTION threshold, single activation, warning duration and mode gates")

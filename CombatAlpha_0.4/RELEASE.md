@@ -55,3 +55,5 @@ This draft targets the release-candidate branch at b961a98, the head of PR #4. W
 | Mesh import, first-person rig and avatar motors | Implemented but requires Studio testing | Complete the visual checks in STUDIO_TESTS.md |
 | Published assets | Blocked by external configuration | Owner-authorized uploads, correct mesh permissions and asset availability on other accounts |
 | Final avatar and hand animation | Partially implemented | R15 sequence studies, R6 joint fallback and rigid gauntlets. Hand polish, avatar-specific fit and final tracks remain |
+
+EXTINCTION has integrated server handlers, HUD and casual match results. Automated threshold and mode-gate checks pass. Studio tests for warning replication, disconnects, simultaneous victory and twelve-player presentation remain required. Licensed audio and the requested downing/revival/capture/aerial/Second Chance systems remain outstanding.

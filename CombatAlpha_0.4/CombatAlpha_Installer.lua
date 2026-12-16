@@ -669,6 +669,9 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
+require(root.ExtinctionHUD)(gui, remote, root, p, function()
+	return reducedMotion
+end)
 local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
 	local button = Instance.new("TextButton")
@@ -1409,6 +1412,7 @@ local Teams = game:GetService("Teams")
 local Run = game:GetService("RunService")
 local root = RS:WaitForChild("CombatAlpha")
 local Config = require(root.Config)
+local Extinction = require(root.Extinction)
 local remote = root.Action
 local A = require(root.Arsenal)
 local Moves = require(root.Moves)
@@ -1476,6 +1480,7 @@ local active = false
 local matchRunning = false
 local scores = { Blue = 0, Red = 0 }
 local trainingDummy
+local extinction = {}
 local recordKill
 local tagModels = {}
 local freeScores = {}
@@ -1744,6 +1749,7 @@ local function reset(p)
 	local s = state(p)
 	s.eliminated = false
 	s.streak = 0
+	p:SetAttribute("Killstreak", 0)
 	s.weapon = "Knife"
 	s.stance = false
 	s.ammo = s.stats.Magazine
@@ -1932,7 +1938,7 @@ powerRuntime = require(root.PowerRuntime)({
 	end,
 })
 recordKill = function(p, v, position)
-	if not active or not participants[p] or not participants[v] then
+	if not active or not participants[p] or not participants[v] or p == v or (not mode.Solo and p.Team == v.Team) then
 		return
 	end
 	local attacker = state(p)
@@ -1940,6 +1946,8 @@ recordKill = function(p, v, position)
 	if not confirmed then
 		return
 	end
+	p:SetAttribute("Killstreak", attacker.streak)
+	v:SetAttribute("Killstreak", 0)
 	local selected = attacker.cosmetics and attacker.cosmetics.equipped or Catalog.Defaults
 	remote:FireAllClients("CosmeticFX", position, selected.Elimination)
 	if announcement then
@@ -2183,6 +2191,9 @@ local function payloadMatch(players, required)
 end
 
 local function respawnMatch(players, required)
+	extinction = {}
+	root:SetAttribute("ExtinctionEnabled", Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked"))
+	root:SetAttribute("ExtinctionUntil", nil)
 	local locations = {}
 	local deadAt = {}
 	freeScores = {}
@@ -2209,6 +2220,22 @@ local function respawnMatch(players, required)
 	active = true
 	while rosterPresent(required) do
 		local now = os.clock()
+		if Extinction.due(extinction, now) then
+			winner = extinction.winner
+			for target in participants do
+				if target.UserId ~= extinction.owner and (mode.Solo or target.Team.Name ~= winner) then
+					local hum = body(target)
+					if hum then
+						state(target).eliminated = true
+						state(target).streak = 0
+						target:SetAttribute("Killstreak", 0)
+						hum.Health = 0
+					end
+				end
+			end
+			remote:FireAllClients("ExtinctionBlast")
+			break
+		end
 		winner = Rules.winner(mode.Solo and freeScores or scores, mode.Target, now >= deadline)
 		if winner then
 			break
@@ -2233,6 +2260,12 @@ local function respawnMatch(players, required)
 		task.wait(0.25)
 	end
 	active = false
+	root:SetAttribute("ExtinctionEnabled", false)
+	root:SetAttribute("ExtinctionUntil", nil)
+	for player in participants do
+		state(player).streak = 0
+		player:SetAttribute("Killstreak", 0)
+	end
 	for token in pairs(tagModels) do
 		token:Destroy()
 	end
@@ -2424,6 +2457,20 @@ local function runMatch(selected)
 	matchRunning = false
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	if action == "Extinction" then
+		if
+			active
+			and participants[p]
+			and ready(p)
+			and Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked")
+		then
+			if Extinction.activate(extinction, p.UserId, state(p).streak or 0, os.clock()) then
+				extinction.winner = mode.Solo and tostring(p.UserId) or p.Team.Name
+				root:SetAttribute("ExtinctionUntil", workspace:GetServerTimeNow() + Extinction.Warning)
+			end
+		end
+		return
+	end
 	local s = state(p)
 	if typeof(action) ~= "string" then
 		return
@@ -3582,7 +3629,7 @@ local Config = {
 		PayloadEscort = { PerTeam = 4, Map = "Dead City", RoundSeconds = 300, Payload = true },
 		TeamDeathmatch = { PerTeam = 4, Map = "Industrial District", Target = 40, RoundSeconds = 360 },
 		KillConfirmed = { PerTeam = 4, Map = "Industrial District", Target = 30, RoundSeconds = 360, Tags = true },
-		FreeForAll = { PerTeam = 4, Map = "Industrial District", Target = 20, RoundSeconds = 360, Solo = true },
+		FreeForAll = { PerTeam = 4, Map = "Industrial District", Target = 30, RoundSeconds = 360, Solo = true },
 		Training = { Training = true, Map = "Warehouse" },
 		Duel = { PerTeam = 1, Map = "Warehouse", Wins = 5, RoundSeconds = 60 },
 		Duos = { PerTeam = 2, Map = "Warehouse", Wins = 5, RoundSeconds = 75 },
@@ -5139,6 +5186,90 @@ end
 return Exchange
 ]====]
 moduleExchange.Parent = root
+local moduleExtinction = Instance.new("ModuleScript")
+moduleExtinction.Name = "Extinction"
+moduleExtinction.Source = [====[
+local E = { Required = 20, Warning = 5 }
+function E.eligible(mode, ranked)
+	return not ranked and mode.Target ~= nil and not mode.Training and not mode.Bomb and not mode.Payload
+end
+function E.activate(match, user, streak, now)
+	if match.used or streak < E.Required then
+		return false
+	end
+	match.used = true
+	match.owner = user
+	match.detonate = now + E.Warning
+	return true
+end
+function E.due(match, now)
+	return match.detonate ~= nil and now >= match.detonate
+end
+return E
+]====]
+moduleExtinction.Parent = root
+local moduleExtinctionHUD = Instance.new("ModuleScript")
+moduleExtinctionHUD.Name = "ExtinctionHUD"
+moduleExtinctionHUD.Source = [====[
+return function(gui, remote, root, player, reduced)
+	local input = game:GetService("UserInputService")
+	local run = game:GetService("RunService")
+	local button = Instance.new("TextButton", gui)
+	button.Size = UDim2.fromOffset(230, 42)
+	button.Position = UDim2.new(0.5, -115, 0, 64)
+	button.BackgroundColor3 = Color3.fromRGB(35, 30, 44)
+	button.TextColor3 = Color3.fromRGB(255, 205, 115)
+	button.Font = Enum.Font.GothamBold
+	button.TextSize = 16
+	local function activate()
+		remote:FireServer("Extinction")
+	end
+	button.Activated:Connect(activate)
+	input.InputBegan:Connect(function(key, used)
+		if not used and not input:GetFocusedTextBox() and key.KeyCode == Enum.KeyCode.N then
+			activate()
+		end
+	end)
+	run.RenderStepped:Connect(function()
+		local deadline = root:GetAttribute("ExtinctionUntil")
+		local enabled = root:GetAttribute("ExtinctionEnabled")
+		button.Visible = enabled == true
+		local count = player:GetAttribute("Killstreak") or 0
+		button.Text = deadline
+				and ("EXTINCTION • " .. math.max(0, math.ceil(deadline - workspace:GetServerTimeNow())) .. "s")
+			or count >= 20 and "EXTINCTION READY [N]"
+			or "EXTINCTION " .. count .. " / 20"
+	end)
+	remote.OnClientEvent:Connect(function(kind)
+		if kind ~= "ExtinctionBlast" or reduced() then
+			return
+		end
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		for i = 1, 3 do
+			local ring = Instance.new("Part")
+			ring.Shape = Enum.PartType.Ball
+			ring.Size = Vector3.one * (18 + i * 12)
+			ring.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, 70, 0))
+			ring.Anchored = true
+			ring.CanCollide = false
+			ring.CanQuery = false
+			ring.CanTouch = false
+			ring.Material = Enum.Material.Neon
+			ring.Color = Color3.fromRGB(170, 100, 235)
+			ring.Transparency = 0.88
+			ring.Parent = workspace
+			game:GetService("TweenService")
+				:Create(ring, TweenInfo.new(1.5), { Size = ring.Size * 3, Transparency = 1 })
+				:Play()
+			game:GetService("Debris"):AddItem(ring, 1.6)
+		end
+	end)
+end
+]====]
+moduleExtinctionHUD.Parent = root
 local moduleGunsmith = Instance.new("ModuleScript")
 moduleGunsmith.Name = "Gunsmith"
 moduleGunsmith.Source = [====[

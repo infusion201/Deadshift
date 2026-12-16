@@ -10,7 +10,7 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
 for (const helper of ['BakeR15','InstallMeshes']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
-const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Motion','BodyMotion','MeshIndex'].map(name =>
+const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Extinction','Motion','BodyMotion','MeshIndex'].map(name =>
     'local '+(name==='Arsenal'?'A':name)+'=(function()\n'+files[name+'.lua']+'\nend)()').join('\n')
 await state.loadstring(modules+'\n'+readFileSync('spec.luau','utf8').replace('-- SERVER',logic),'simulation',true)()
 await state.loadstring(modules+'\n'+readFileSync('ranked.spec.luau','utf8'),'ranked',true)()

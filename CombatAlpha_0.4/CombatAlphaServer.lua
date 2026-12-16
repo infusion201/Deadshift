@@ -5,6 +5,7 @@ local Teams = game:GetService("Teams")
 local Run = game:GetService("RunService")
 local root = RS:WaitForChild("CombatAlpha")
 local Config = require(root.Config)
+local Extinction = require(root.Extinction)
 local remote = root.Action
 local A = require(root.Arsenal)
 local Moves = require(root.Moves)
@@ -72,6 +73,7 @@ local active = false
 local matchRunning = false
 local scores = { Blue = 0, Red = 0 }
 local trainingDummy
+local extinction = {}
 local recordKill
 local tagModels = {}
 local freeScores = {}
@@ -340,6 +342,7 @@ local function reset(p)
 	local s = state(p)
 	s.eliminated = false
 	s.streak = 0
+	p:SetAttribute("Killstreak", 0)
 	s.weapon = "Knife"
 	s.stance = false
 	s.ammo = s.stats.Magazine
@@ -528,7 +531,7 @@ powerRuntime = require(root.PowerRuntime)({
 	end,
 })
 recordKill = function(p, v, position)
-	if not active or not participants[p] or not participants[v] then
+	if not active or not participants[p] or not participants[v] or p == v or (not mode.Solo and p.Team == v.Team) then
 		return
 	end
 	local attacker = state(p)
@@ -536,6 +539,8 @@ recordKill = function(p, v, position)
 	if not confirmed then
 		return
 	end
+	p:SetAttribute("Killstreak", attacker.streak)
+	v:SetAttribute("Killstreak", 0)
 	local selected = attacker.cosmetics and attacker.cosmetics.equipped or Catalog.Defaults
 	remote:FireAllClients("CosmeticFX", position, selected.Elimination)
 	if announcement then
@@ -779,6 +784,9 @@ local function payloadMatch(players, required)
 end
 
 local function respawnMatch(players, required)
+	extinction = {}
+	root:SetAttribute("ExtinctionEnabled", Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked"))
+	root:SetAttribute("ExtinctionUntil", nil)
 	local locations = {}
 	local deadAt = {}
 	freeScores = {}
@@ -805,6 +813,22 @@ local function respawnMatch(players, required)
 	active = true
 	while rosterPresent(required) do
 		local now = os.clock()
+		if Extinction.due(extinction, now) then
+			winner = extinction.winner
+			for target in participants do
+				if target.UserId ~= extinction.owner and (mode.Solo or target.Team.Name ~= winner) then
+					local hum = body(target)
+					if hum then
+						state(target).eliminated = true
+						state(target).streak = 0
+						target:SetAttribute("Killstreak", 0)
+						hum.Health = 0
+					end
+				end
+			end
+			remote:FireAllClients("ExtinctionBlast")
+			break
+		end
 		winner = Rules.winner(mode.Solo and freeScores or scores, mode.Target, now >= deadline)
 		if winner then
 			break
@@ -829,6 +853,12 @@ local function respawnMatch(players, required)
 		task.wait(0.25)
 	end
 	active = false
+	root:SetAttribute("ExtinctionEnabled", false)
+	root:SetAttribute("ExtinctionUntil", nil)
+	for player in participants do
+		state(player).streak = 0
+		player:SetAttribute("Killstreak", 0)
+	end
 	for token in pairs(tagModels) do
 		token:Destroy()
 	end
@@ -1020,6 +1050,20 @@ local function runMatch(selected)
 	matchRunning = false
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	if action == "Extinction" then
+		if
+			active
+			and participants[p]
+			and ready(p)
+			and Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked")
+		then
+			if Extinction.activate(extinction, p.UserId, state(p).streak or 0, os.clock()) then
+				extinction.winner = mode.Solo and tostring(p.UserId) or p.Team.Name
+				root:SetAttribute("ExtinctionUntil", workspace:GetServerTimeNow() + Extinction.Warning)
+			end
+		end
+		return
+	end
 	local s = state(p)
 	if typeof(action) ~= "string" then
 		return

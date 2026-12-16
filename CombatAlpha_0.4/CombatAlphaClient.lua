@@ -76,6 +76,9 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
+require(root.ExtinctionHUD)(gui, remote, root, p, function()
+	return reducedMotion
+end)
 local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
 	local button = Instance.new("TextButton")

@@ -6,7 +6,7 @@ local Config = {
 		PayloadEscort = { PerTeam = 4, Map = "Dead City", RoundSeconds = 300, Payload = true },
 		TeamDeathmatch = { PerTeam = 4, Map = "Industrial District", Target = 40, RoundSeconds = 360 },
 		KillConfirmed = { PerTeam = 4, Map = "Industrial District", Target = 30, RoundSeconds = 360, Tags = true },
-		FreeForAll = { PerTeam = 4, Map = "Industrial District", Target = 20, RoundSeconds = 360, Solo = true },
+		FreeForAll = { PerTeam = 4, Map = "Industrial District", Target = 30, RoundSeconds = 360, Solo = true },
 		Training = { Training = true, Map = "Warehouse" },
 		Duel = { PerTeam = 1, Map = "Warehouse", Wins = 5, RoundSeconds = 60 },
 		Duos = { PerTeam = 2, Map = "Warehouse", Wins = 5, RoundSeconds = 75 },

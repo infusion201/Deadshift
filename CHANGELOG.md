@@ -39,3 +39,7 @@ Added the Locker Crates tab, reward pool and model previews, match-completion aw
 # Twelve-player variants
 
 Added six 12-player mode configurations, lobby entries, six-person party capacity and six spawn markers per side. Added assignment and unique-power regression tests. Existing maps are reused pending twelve-client playtesting. Revival, capture, aerial action and paid second chance remain outstanding.
+
+# EXTINCTION prototype
+
+Connected server-confirmed streak progress, N/touch activation, five-second warning, a reduced-motion-aware sky effect and casual match victory. Added activation boundary and mode-gate tests. FFA score target changed to thirty. Downing, revival, capture, aerial action and paid respawn remain outstanding.
