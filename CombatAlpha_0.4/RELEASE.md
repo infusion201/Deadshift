@@ -2,7 +2,7 @@
 
 | System | Status | Evidence or remaining work |
 |---|---|---|
-| Dash recharge and distance rules | Implemented and automatically tested | Equip completion, 0.49/0.5 second boundary, knife idle, reset, distance caps |
+| Dash cooldown and distance rules | Implemented and automatically tested | End-based 0.999/1.000 second boundary, repeat knife dashes, release replay, reset, distance caps |
 | Dash movement and controls | Implemented but requires Studio testing | Sweep against corners, floor and moving avatars. Check tap and full hold under latency and interrupted touch |
 | Sliding, wall movement and camera | Implemented but requires Studio testing | Humanoid acceleration and air control, slide jump, wall jump, third-person corner visibility |
 | First-person gun model and HUD | Implemented but requires Studio testing | Verify attachment alignment, recoil, ADS, FOV and touch layouts. Sensitivity and settings persistence are pending |

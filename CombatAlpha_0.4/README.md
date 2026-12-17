@@ -21,7 +21,7 @@ Elimination rounds allow 20 seconds of preparation for equipment changes. Ties r
 
 ## Controls
 
-- Move with WASD. Hold Shift to sprint. Jump with Space, hold alongside a marked wall to run and release during the run to jump away. Equip knives, press Q to dash and release Q to stop. A tap moves up to 8 studs and a full hold moves up to 24 over 0.6 seconds. Equip the gun, hold it fully equipped for at least 0.5 seconds, then complete the knife equip to recharge.
+- Move with WASD. Hold Shift to sprint. Jump with Space, hold alongside a marked wall to run and release during the run to jump away. Equip knives, press Q to dash and release Q to stop. A tap moves up to 8 studs and a full hold moves up to 24 over 0.6 seconds. The one-second cooldown begins when the dash ends. Keep knives equipped and dash again after it expires; weapon swapping is not required.
 - Start with paired knives. Use 1 for the primary, 2 for knives, R for reload, G to inspect. Aim with the mouse. Left click fires, right click aims. Hold primary for automatic classes. Keep the trigger held through sprint recovery.
 - Vector uses Z to launch, X to pull, C to toggle manual stance and V to repel. Aim each action. Hold F and choose A, D, W or S for left, right, high or low. H feints during the first 55% of melee startup. Change FeintKey in Config to rebind.
 - B toggles [Gunsmith](GUNSMITH.md) during preparation or Training. T cycles stationary, moving and guard drills in Training. Approach within eight studs for the guard drill. The accuracy display counts shots with at least one hit.
@@ -54,7 +54,7 @@ The tests check the installer against its template and sources, compile every Lu
 
 - [ ] Install twice. Check one copy of each managed object and preservation of unrelated objects. Check Output on server and clients.
 - [ ] Verify hand alignment on R6 and R15, startup poses, touch placement, HUD and crosshair alignment at phone and desktop sizes.
-- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Check Q release and the 0.49/0.50 second fully equipped gun boundary. Test wall exits, air control and collision under latency.
+- [ ] Try every stance move, knife attack, feint boundary, guard direction, rear hit, perfect block, guard break and recovery. Check Q release and rejection at 0.999 seconds / acceptance at 1.000 seconds after dash end. Test wall exits, air control and collision under latency.
 - [ ] Compare all six defaults and presets. Measure ADS and sprint release, taps versus held fire, swap locks, recoil, falloff and finite reloads. Change builds in Training and verify competitive lockout.
 - [ ] Test all three roster sizes. Check death, disconnects, ties, score updates, five wins and next-match opt-in. Check cooldown continuity through replacement characters.
 - [ ] Verify Training target respawn, damage feedback, movement, guard warnings and accuracy reset on loadout change.
@@ -81,7 +81,7 @@ Studio checklist for this update
 
 - Test the full movement chain with knives and light and heavy weapons. Check early and late slide jumping, walls, ledges, non-flat floors and network latency.
 - Check first-person reticle alignment, corner shots, ADS, menu focus, third-person switching, hit confirmation and recoil across frame rates.
-- Check slide and jump input on touch. Validate actual momentum, landing transitions, simultaneous movement inputs and dash distance and recharge under replication.
+- Check slide and jump input on touch. Validate actual momentum, landing transitions, simultaneous movement inputs and dash distance and cooldown under replication.
 - Verify lobby safe-zone behavior, queue toggles, player return, respawn and objective interactions with multiple clients. Ranked continues in development mode.
 
 

@@ -1,6 +1,6 @@
 # Connected combat mechanics
 
-Base: main 8280e35. The installer includes Revival.lua and CombatMechanicsUI.lua automatically. Run the installer in Edit mode as described in README.md. Existing maps, combat statistics and the hold/release dash with 0.5-second gun-equipped recharge are unchanged.
+Base: main 8280e35. The installer includes Revival.lua and CombatMechanicsUI.lua automatically. Run the installer in Edit mode as described in README.md. Existing maps, combat statistics and the hold/release dash with a one-second end-based cooldown are unchanged.
 
 | Feature | Status | Current behavior |
 |---|---|---|

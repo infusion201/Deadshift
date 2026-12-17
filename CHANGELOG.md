@@ -10,11 +10,11 @@ Based on 60d8e1e. Added eight power prototypes, shared power definitions and run
 
 # Studio playtest candidate
 
-Based on e81cb81. Replaced dash cooldown with hold/release displacement and a confirmed weapon cycle. Added the local industrial lobby, nine selectable mode prototypes, objective scoring, Bunker, Dead City, a first-person gun model, and session FOV and reduced motion controls. Ranked and purchases remain disabled.
+Based on e81cb81. Added hold/release dash displacement (subsequently updated to an end-based cooldown). Added the local industrial lobby, nine selectable mode prototypes, objective scoring, Bunker, Dead City, a first-person gun model, and session FOV and reduced motion controls. Ranked and purchases remain disabled.
 
 # Beta development
 
-Based on b961a98. Added cosmetic presets and ownership checks, procedural finishes and knife silhouettes, isolated catalog previews, capped defeat and dash effects, streaks, recharge progress, and server-local parties. Real purchases, online ranked and cross-server queue transport remain disabled or pending.
+Based on b961a98. Added cosmetic presets and ownership checks, procedural finishes and knife silhouettes, isolated catalog previews, capped defeat and dash effects, streaks, dash status feedback, and server-local parties. Real purchases, online ranked and cross-server queue transport remain disabled or pending.
 
 # Beta finalization
 
@@ -55,3 +55,9 @@ Added combat-lethal downing, 15-second bleed-out, native E/touch hold revival, 4
 Added airborne S/touch manual shooting pose, once per jump, with increased server-calculated spread. Added procedural world poses, first-person gun positioning and a contextual HUD. Added separately labeled Casual Second Chance with disabled payments and opt-in Studio-only once-per-round respawn simulation. Live receipt fulfillment remains unfinished. No marketplace IDs or uploaded animation assets invented.
 
 Added actual revival-runtime simulations and aerial server-action regressions. Existing regressions pass; installer regenerated. Studio feel, rig alignment, physical shield collisions, touch layout and published services remain unverified.
+
+# One-second dash cooldown
+
+Based on main dcc498b. Removed all gun-hold and equip-cycle eligibility logic. Dash remains immediate hold/release with an 8-stud tap, 24-stud maximum and 0.6-second maximum hold. A server-owned one-second cooldown begins at actual dash end (release, collision, timeout or interruption). Duplicate release requests and character reset cannot shorten it. Repeated dashes require no weapon swapping. Airborne dashes preserve vertical momentum/gravity instead of zeroing velocity. HUD and touch controls use the replicated cooldown deadline.
+
+Replaced obsolete swap-recharge regressions with cooldown boundary, repeated-knife-dash, interruption, reset and swap-independence tests. Existing combat and visual systems are preserved. Studio latency, collision, aerial chains and touch feel still require manual verification.

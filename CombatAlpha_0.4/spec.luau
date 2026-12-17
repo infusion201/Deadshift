@@ -288,31 +288,34 @@ for _, case in cases do
 end
 print("Passed all ten manual startup and feint paths")
 
--- Exercise the actual confirmed equipment transitions with a spent dash.
+-- Actual end/release/reset and equipment transitions cannot shorten cooldown.
 body(p).FloorMaterial = "floor"
 send(p, "Equip", "Knife")
 advance(2)
 assert(s.weapon == "Knife" and not s.stance)
 assert(Dash.begin(s.dash, t, true))
-s.dash.started = nil
-send(p, "Equip", "Gun")
-advance(2)
-assert(s.weapon == "Gun" and s.dash.gunSince == t)
-advance(0.49)
-send(p, "Equip", "Knife")
-advance(2)
-assert(s.weapon == "Knife" and not s.dash.available)
-send(p, "Equip", "Gun")
-advance(2)
-advance(0.501)
-send(p, "Equip", "Knife")
-assert(s.pending and not s.dash.available)
-advance(2)
-assert(s.weapon == "Knife" and s.dash.available)
-assert(Dash.begin(s.dash, t, true))
+send(p, "DashRelease")
+local deadline = s.dash.readyAt
+assert(deadline == t + 1 and not s.dash.started)
+send(p, "DashRelease")
+assert(s.dash.readyAt == deadline)
 reset(p)
-assert(not s.dash.available and not s.dash.started and not s.dash.gunSince)
-print("Passed server weapon transition and respawn dash checks")
+assert(s.dash.readyAt == deadline)
+assert(not Dash.begin(s.dash, t + 0.999, true))
+advance(1)
+assert(Dash.begin(s.dash, t, true))
+reset(p) -- interruption starts a new cooldown, never grants readiness
+assert(s.dash.readyAt == t + 1 and not s.dash.started)
+local swapDeadline = s.dash.readyAt
+send(p, "Equip", "Gun")
+advance(2)
+assert(s.weapon == "Gun" and s.dash.readyAt == swapDeadline)
+send(p, "Equip", "Knife")
+advance(2)
+assert(s.weapon == "Knife" and s.dash.readyAt == swapDeadline)
+assert(Dash.begin(s.dash, t, true))
+send(p, "DashRelease")
+print("Passed end-based dash cooldown, repeated knife dashes, release replay, swap and respawn preservation")
 
 local effects = 0
 remote.FireAllClients = function(_, kind, position, id)
@@ -351,13 +354,13 @@ local ph = p.Character:FindFirstChildOfClass("Humanoid")
 ph.Health = 100
 ph.FloorMaterial = Enum.Material.Air
 state(p).weapon = "Gun"
-state(p).dash.available = false
+state(p).dash.readyAt = t + 10
 send(p, "TrickShot")
 local trick = p:GetAttribute("TrickUntil")
-assert(trick and state(p).trickUsed and not state(p).dash.available)
+assert(trick and state(p).trickUsed and state(p).dash.readyAt > t)
 advance(1)
 send(p, "TrickShot")
-assert(p:GetAttribute("TrickUntil") == trick and not state(p).dash.available)
+assert(p:GetAttribute("TrickUntil") == trick and state(p).dash.readyAt > t)
 state(p).trickUsed = nil
 state(p).guard = "High"
 send(p, "TrickShot")

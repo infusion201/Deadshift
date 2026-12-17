@@ -44,7 +44,7 @@ end
 actor.DashStart = 10
 actor.DashStatus = "DASHING"
 assert(Motion.dash(actor, 10) > 0 and Motion.dash(actor, 10.59) == 1)
-actor.DashStatus = "EQUIP GUN"
+actor.DashStatus = "DASH COOLDOWN"
 assert(Motion.dash(actor, 10.02) > 0 and Motion.dash(actor, 10.2) == 0)
 for _, id in A.Order do
 	local data = MeshIndex[id]

@@ -796,8 +796,8 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 	local status = p:GetAttribute("DashStatus")
 	if status == "DASHING" then
 		Audio.play("Dash")
-	elseif status == "EQUIP KNIVES" then
-		Audio.play("DashRecharge")
+	elseif status == "DASH READY" then
+		Audio.play("DashReady")
 	end
 end)
 local hitUntil = 0
@@ -1208,16 +1208,16 @@ leaveButton.Parent = leave
 leaveButton.Activated:Connect(function()
 	send(p:GetAttribute("InTraining") and "ExitTraining" or "LeaveQueue")
 end)
-local recharge = Instance.new("Frame")
-recharge.Size = UDim2.fromOffset(120, 4)
-recharge.Position = UDim2.new(0.5, -60, 1, -58)
-recharge.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
-recharge.BorderSizePixel = 0
-recharge.Parent = gui
-local rechargeFill = Instance.new("Frame")
-rechargeFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
-rechargeFill.BorderSizePixel = 0
-rechargeFill.Parent = recharge
+local cooldownBar = Instance.new("Frame")
+cooldownBar.Size = UDim2.fromOffset(120, 4)
+cooldownBar.Position = UDim2.new(0.5, -60, 1, -58)
+cooldownBar.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
+cooldownBar.BorderSizePixel = 0
+cooldownBar.Parent = gui
+local cooldownFill = Instance.new("Frame")
+cooldownFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
+cooldownFill.BorderSizePixel = 0
+cooldownFill.Parent = cooldownBar
 local trainingLocker = Instance.new("TextButton")
 trainingLocker.Size = UDim2.fromOffset(170, 32)
 trainingLocker.Position = UDim2.fromOffset(12, 231)
@@ -1255,11 +1255,11 @@ local function update()
 		root:GetAttribute("RedScore") or 0
 	)
 	local dash = p:GetAttribute("DashStatus") or "DASH READY"
-	local gunSince = p:GetAttribute("DashGunSince")
-	recharge.Visible = dash == "RECHARGING" and gunSince ~= nil
-	if recharge.Visible then
-		rechargeFill.Size =
-			UDim2.fromScale(math.clamp((workspace:GetServerTimeNow() - gunSince) / dashRules.GunHold, 0, 1), 1)
+	local remaining = math.max(0, (p:GetAttribute("DashReadyAt") or 0) - workspace:GetServerTimeNow())
+	cooldownBar.Visible = dash == "DASH COOLDOWN" and remaining > 0
+	if cooldownBar.Visible then
+		cooldownFill.Size = UDim2.fromScale(1 - math.clamp(remaining / dashRules.Cooldown, 0, 1), 1)
+		dash = string.format("DASH %.1fs", remaining)
 	end
 	local function cd(key)
 		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))
@@ -1842,9 +1842,8 @@ local function reset(p)
 	s.ccUntil = 0
 	s.wallUntil = 0
 	s.dash = s.dash or Dash.state()
-	s.dash.started = nil
-	s.dash.gunSince = nil
-	p:SetAttribute("DashGunSince", nil)
+	Dash.finish(s.dash, os.clock())
+	p:SetAttribute("DashReadyAt", workspace:GetServerTimeNow() + Dash.remaining(s.dash, os.clock()))
 	s.dashRoot = nil
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 	s.slide = nil
@@ -1874,7 +1873,8 @@ local function endDash(p, s)
 		end
 	end
 	s.dashRoot = nil
-	s.dash.started = nil
+	Dash.finish(s.dash, os.clock())
+	p:SetAttribute("DashReadyAt", workspace:GetServerTimeNow() + Dash.remaining(s.dash, os.clock()))
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 end
 local function moveDash(p, s, r, c, distance)
@@ -1883,7 +1883,8 @@ local function moveDash(p, s, r, c, distance)
 	ray.RespectCanCollide = true
 	local hit = workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), delta, ray)
 	local amount = Dash.sweptDistance(distance, hit and hit.Distance)
-	r.AssemblyLinearVelocity = Vector3.zero
+	-- Preserve gravity and existing vertical momentum; repeated dashes cannot hover.
+	r.AssemblyLinearVelocity = Vector3.yAxis * r.AssemblyLinearVelocity.Y
 	if amount > 0 then
 		c:PivotTo(c:GetPivot() + s.dashDirection * amount)
 	end
@@ -2867,9 +2868,6 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		p:SetAttribute("Accuracy", 0)
 		s.ammo, s.reserve = g.Magazine, g.Reserve
 		s.weapon, s.stance = "Knife", false
-		if s.dash then
-			Dash.holster(s.dash, time)
-		end
 		stop(p, s, time)
 		publish(p, s)
 		remote:FireClient(p, "Saved", a, build)
@@ -3027,12 +3025,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
 		local new = dest == "Gun" and not stance and g or A.Knife
-		local qualified = Dash.holster(s.dash, now)
-		p:SetAttribute("DashGunSince", nil)
 		transition("Equip", old.Holster + new.Equip, function()
 			s.weapon, s.stance = dest, stance
-			Dash.equip(s.dash, stance and "Stance" or dest, os.clock(), qualified and action == "Equip")
-			p:SetAttribute("DashGunSince", s.dash.gunSince and workspace:GetServerTimeNow() or nil)
 			p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 		end)
 		return
@@ -5272,20 +5266,32 @@ local Dash = {
 	TapDistance = 8,
 	MaxDistance = 24,
 	MaxHold = 0.6,
-	GunHold = 0.5,
+	Cooldown = 1,
 }
 
 function Dash.state()
-	return { available = true }
+	return { readyAt = 0 }
+end
+
+function Dash.remaining(state, now)
+	return math.max(0, state.readyAt - now)
 end
 
 function Dash.begin(state, now, knives)
-	if not state.available or not knives then
+	if state.started or now < state.readyAt or not knives then
 		return false
 	end
-	state.available = false
 	state.started = now
-	state.gunSince = nil
+	return true
+end
+
+-- Only a real end starts the cooldown. Duplicate release messages cannot move it.
+function Dash.finish(state, now)
+	if not state.started then
+		return false
+	end
+	state.started = nil
+	state.readyAt = now + Dash.Cooldown
 	return true
 end
 
@@ -5300,34 +5306,14 @@ function Dash.sweptDistance(requested, obstacle)
 	return math.clamp(obstacle - 0.25, 0, requested)
 end
 
-function Dash.holster(state, now)
-	local qualified = state.gunSince ~= nil and now - state.gunSince >= Dash.GunHold
-	state.gunSince = nil
-	return qualified
-end
-
-function Dash.equip(state, weapon, now, qualified)
-	if weapon == "Gun" then
-		state.gunSince = now
-	elseif weapon == "Knife" and qualified then
-		state.available = true
-	end
-end
-
 function Dash.label(state, now)
 	if state.started then
 		return "DASHING"
 	end
-	if state.available then
-		return "DASH READY"
+	if Dash.remaining(state, now) > 0 then
+		return "DASH COOLDOWN"
 	end
-	if not state.gunSince then
-		return "EQUIP GUN"
-	end
-	if now - state.gunSince < Dash.GunHold then
-		return "RECHARGING"
-	end
-	return "EQUIP KNIVES"
+	return "DASH READY"
 end
 
 return Dash

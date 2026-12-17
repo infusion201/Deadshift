@@ -378,9 +378,8 @@ local function reset(p)
 	s.ccUntil = 0
 	s.wallUntil = 0
 	s.dash = s.dash or Dash.state()
-	s.dash.started = nil
-	s.dash.gunSince = nil
-	p:SetAttribute("DashGunSince", nil)
+	Dash.finish(s.dash, os.clock())
+	p:SetAttribute("DashReadyAt", workspace:GetServerTimeNow() + Dash.remaining(s.dash, os.clock()))
 	s.dashRoot = nil
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 	s.slide = nil
@@ -410,7 +409,8 @@ local function endDash(p, s)
 		end
 	end
 	s.dashRoot = nil
-	s.dash.started = nil
+	Dash.finish(s.dash, os.clock())
+	p:SetAttribute("DashReadyAt", workspace:GetServerTimeNow() + Dash.remaining(s.dash, os.clock()))
 	p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 end
 local function moveDash(p, s, r, c, distance)
@@ -419,7 +419,8 @@ local function moveDash(p, s, r, c, distance)
 	ray.RespectCanCollide = true
 	local hit = workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), delta, ray)
 	local amount = Dash.sweptDistance(distance, hit and hit.Distance)
-	r.AssemblyLinearVelocity = Vector3.zero
+	-- Preserve gravity and existing vertical momentum; repeated dashes cannot hover.
+	r.AssemblyLinearVelocity = Vector3.yAxis * r.AssemblyLinearVelocity.Y
 	if amount > 0 then
 		c:PivotTo(c:GetPivot() + s.dashDirection * amount)
 	end
@@ -1403,9 +1404,6 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		p:SetAttribute("Accuracy", 0)
 		s.ammo, s.reserve = g.Magazine, g.Reserve
 		s.weapon, s.stance = "Knife", false
-		if s.dash then
-			Dash.holster(s.dash, time)
-		end
 		stop(p, s, time)
 		publish(p, s)
 		remote:FireClient(p, "Saved", a, build)
@@ -1563,12 +1561,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		local old = s.weapon == "Gun" and not s.stance and g or A.Knife
 		local new = dest == "Gun" and not stance and g or A.Knife
-		local qualified = Dash.holster(s.dash, now)
-		p:SetAttribute("DashGunSince", nil)
 		transition("Equip", old.Holster + new.Equip, function()
 			s.weapon, s.stance = dest, stance
-			Dash.equip(s.dash, stance and "Stance" or dest, os.clock(), qualified and action == "Equip")
-			p:SetAttribute("DashGunSince", s.dash.gunSince and workspace:GetServerTimeNow() or nil)
 			p:SetAttribute("DashStatus", Dash.label(s.dash, os.clock()))
 		end)
 		return

@@ -147,8 +147,8 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 	local status = p:GetAttribute("DashStatus")
 	if status == "DASHING" then
 		Audio.play("Dash")
-	elseif status == "EQUIP KNIVES" then
-		Audio.play("DashRecharge")
+	elseif status == "DASH READY" then
+		Audio.play("DashReady")
 	end
 end)
 local hitUntil = 0
@@ -559,16 +559,16 @@ leaveButton.Parent = leave
 leaveButton.Activated:Connect(function()
 	send(p:GetAttribute("InTraining") and "ExitTraining" or "LeaveQueue")
 end)
-local recharge = Instance.new("Frame")
-recharge.Size = UDim2.fromOffset(120, 4)
-recharge.Position = UDim2.new(0.5, -60, 1, -58)
-recharge.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
-recharge.BorderSizePixel = 0
-recharge.Parent = gui
-local rechargeFill = Instance.new("Frame")
-rechargeFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
-rechargeFill.BorderSizePixel = 0
-rechargeFill.Parent = recharge
+local cooldownBar = Instance.new("Frame")
+cooldownBar.Size = UDim2.fromOffset(120, 4)
+cooldownBar.Position = UDim2.new(0.5, -60, 1, -58)
+cooldownBar.BackgroundColor3 = Color3.fromRGB(53, 65, 81)
+cooldownBar.BorderSizePixel = 0
+cooldownBar.Parent = gui
+local cooldownFill = Instance.new("Frame")
+cooldownFill.BackgroundColor3 = Color3.fromRGB(67, 220, 190)
+cooldownFill.BorderSizePixel = 0
+cooldownFill.Parent = cooldownBar
 local trainingLocker = Instance.new("TextButton")
 trainingLocker.Size = UDim2.fromOffset(170, 32)
 trainingLocker.Position = UDim2.fromOffset(12, 231)
@@ -606,11 +606,11 @@ local function update()
 		root:GetAttribute("RedScore") or 0
 	)
 	local dash = p:GetAttribute("DashStatus") or "DASH READY"
-	local gunSince = p:GetAttribute("DashGunSince")
-	recharge.Visible = dash == "RECHARGING" and gunSince ~= nil
-	if recharge.Visible then
-		rechargeFill.Size =
-			UDim2.fromScale(math.clamp((workspace:GetServerTimeNow() - gunSince) / dashRules.GunHold, 0, 1), 1)
+	local remaining = math.max(0, (p:GetAttribute("DashReadyAt") or 0) - workspace:GetServerTimeNow())
+	cooldownBar.Visible = dash == "DASH COOLDOWN" and remaining > 0
+	if cooldownBar.Visible then
+		cooldownFill.Size = UDim2.fromScale(1 - math.clamp(remaining / dashRules.Cooldown, 0, 1), 1)
+		dash = string.format("DASH %.1fs", remaining)
 	end
 	local function cd(key)
 		return math.ceil(math.max(0, (p:GetAttribute(key .. "Until") or 0) - workspace:GetServerTimeNow()))

@@ -47,3 +47,7 @@ ExtinctionCinema.SoundId is intentionally empty until an authorized deep explosi
 ## Combat mechanics update
 
 Based on main `8280e35`. [Feature status and controls](CombatAlpha_0.4/COMBAT_MECHANICS.md) distinguish simulated runtime verification from outstanding Studio playtests. Existing EXTINCTION, weapons, assets and signature dash rules are preserved.
+
+## Current dash rules
+
+Hold Q (or the mobile Dash button) to dash immediately; release to stop. Tap up to 8 studs, full hold up to 24 studs, maximum hold 0.6 seconds. A one-second cooldown starts when the dash ends. **Weapon swapping is no longer required**: keep dual knives equipped and dash again when the HUD says DASH READY. Swapping, powers, revival and resetting cannot shorten the cooldown.
