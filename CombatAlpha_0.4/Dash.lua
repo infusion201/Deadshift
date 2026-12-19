@@ -5,6 +5,19 @@ local Dash = {
 	Cooldown = 1,
 }
 
+-- Normalize only horizontal components, including a tilted-avatar fallback.
+function Dash.horizontal(x, z, fx, fz)
+	local magnitude = math.sqrt(x * x + z * z)
+	if magnitude < 0.01 then
+		x, z = fx, fz
+		magnitude = math.sqrt(x * x + z * z)
+	end
+	if magnitude ~= magnitude or magnitude < 0.01 or magnitude == math.huge then
+		return 0, -1
+	end
+	return x / magnitude, z / magnitude
+end
+
 function Dash.state()
 	return { readyAt = 0 }
 end

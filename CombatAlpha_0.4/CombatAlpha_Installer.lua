@@ -3335,8 +3335,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		stop(p, s, now)
 		s.wallUntil = 0
-		local flat = Vector3.new(dir.X, 0, dir.Z)
-		s.dashDirection = (flat.Magnitude > 0.01 and flat or r.CFrame.LookVector).Unit
+		local dx, dz = Dash.horizontal(dir.X, dir.Z, r.CFrame.LookVector.X, r.CFrame.LookVector.Z)
+		s.dashDirection = Vector3.new(dx, 0, dz)
 		s.dashDistance = 0
 		s.dashRoot = r
 		if r:CanSetNetworkOwnership() then
@@ -5605,6 +5605,19 @@ local Dash = {
 	MaxHold = 0.6,
 	Cooldown = 1,
 }
+
+-- Normalize only horizontal components, including a tilted-avatar fallback.
+function Dash.horizontal(x, z, fx, fz)
+	local magnitude = math.sqrt(x * x + z * z)
+	if magnitude < 0.01 then
+		x, z = fx, fz
+		magnitude = math.sqrt(x * x + z * z)
+	end
+	if magnitude ~= magnitude or magnitude < 0.01 or magnitude == math.huge then
+		return 0, -1
+	end
+	return x / magnitude, z / magnitude
+end
 
 function Dash.state()
 	return { readyAt = 0 }

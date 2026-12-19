@@ -122,3 +122,14 @@ assert(Season.id(0, 100) == nil)
 assert(Season.id(10, 10) == "s10-1")
 assert(Season.id(10, 10 + 56 * 86400) == "s10-2")
 print("Passed queue isolation, party placement, atomic claim rules, reserved admission and season rollover")
+
+for _, direction in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { 1, 1 } } do
+	local x, z = Dash.horizontal(direction[1], direction[2], 0, -1)
+	assert(math.abs(x * x + z * z - 1) < 1e-6)
+	assert(x * direction[1] + z * direction[2] > 0)
+end
+local x, z = Dash.horizontal(0, 0, 0, 0)
+assert(x == 0 and z == -1)
+x, z = Dash.horizontal(0, 0, 0, 0.2)
+assert(x == 0 and z == 1)
+print("Passed cardinal/diagonal dash direction and vertically tilted root fallback")

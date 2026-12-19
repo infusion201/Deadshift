@@ -1607,8 +1607,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		stop(p, s, now)
 		s.wallUntil = 0
-		local flat = Vector3.new(dir.X, 0, dir.Z)
-		s.dashDirection = (flat.Magnitude > 0.01 and flat or r.CFrame.LookVector).Unit
+		local dx, dz = Dash.horizontal(dir.X, dir.Z, r.CFrame.LookVector.X, r.CFrame.LookVector.Z)
+		s.dashDirection = Vector3.new(dx, 0, dz)
 		s.dashDistance = 0
 		s.dashRoot = r
 		if r:CanSetNetworkOwnership() then

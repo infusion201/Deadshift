@@ -69,3 +69,5 @@ Fixed B/Gunsmith/capture input collision; added J capture, K/touch teammate help
 Refined knife geometry with thinner blades, contoured grips and finer bevels. Added UVs to all 18 GLBs and editable roughness texture source; rebuilt Blender assets, renders and the inspection reel. Added a disabled approved-asset registry and script-rejecting Edit-mode geometry importer. Expanded R15 baking to 57 procedural studies including downing, revival, capture, trick and landing. No third-party assets or audio/animation IDs invented.
 
 Added settings/provenance/help/announcement regressions and UV verification. Updated current-main documentation to distinguish connected features, helper-only foundations and release blockers. Live services remain disabled; no Studio or published-server test pass is claimed.
+
+Final movement review also flattened the dash's facing fallback, preventing a tilted avatar root from turning a vertical aim request into upward dash displacement. Added cardinal/diagonal and degenerate-facing regressions; the one-second end-based cooldown and vertical gravity preservation remain unchanged.
