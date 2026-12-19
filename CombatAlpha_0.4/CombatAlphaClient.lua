@@ -17,9 +17,11 @@ local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
 local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+require(root.TrainingGuide)(gui, p, page)
 local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
 local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
 require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local GunEffects = require(root.GunEffects)
 local Audio = require(root:WaitForChild("AudioCues"))
 local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
@@ -77,8 +79,27 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
+local preferences = require(root.Settings).clean({ fov = 75, reduced = false })
+local settingsRevision = 0
+local settingsTouched = false
+local function savePreferences()
+	settingsTouched = true
+	preferences.fov = baseFov
+	preferences.reduced = reducedMotion
+	Audio.configure(preferences.volumes)
+	settingsRevision += 1
+	local revision = settingsRevision
+	task.delay(2.1, function()
+		if revision == settingsRevision then
+			send("SaveSettings", preferences)
+		end
+	end)
+end
+local accessPage = require(root.AccessibilityMenu)(gui, function()
+	return preferences
+end, savePreferences)
 require(root.ExtinctionHUD)(gui, remote, root, p, function()
-	return reducedMotion
+	return reducedMotion or preferences.flashes
 end)
 local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
@@ -151,13 +172,21 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashReady")
 	end
 end)
+p:GetAttributeChangedSignal("Pose"):Connect(function()
+	local pose = p:GetAttribute("Pose") or ""
+	Audio.play(pose)
+end)
 local hitUntil = 0
+local hitHead = false
 local cameraToggle = Instance.new("TextButton")
 cameraToggle.Size = UDim2.fromOffset(125, 30)
 cameraToggle.Position = UDim2.new(1, -137, 0, 14)
 cameraToggle.Text = "VIEW [M]"
 cameraToggle.Parent = gui
 local function toggleView()
+	if root:GetAttribute("CompetitiveCamera") then
+		return
+	end
 	thirdPerson = not thirdPerson
 	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
 end
@@ -170,7 +199,7 @@ settings.Parent = gui
 settings.Activated:Connect(function()
 	baseFov = baseFov == 75 and 85 or baseFov == 85 and 95 or 75
 	settings.Text = "FOV " .. baseFov
-	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
+	savePreferences()
 end)
 local motion = Instance.new("TextButton")
 motion.Size = UDim2.fromOffset(125, 30)
@@ -179,7 +208,7 @@ motion.Text = "MOTION ON"
 motion.Parent = gui
 motion.Activated:Connect(function()
 	reducedMotion = not reducedMotion
-	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
+	savePreferences()
 	motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 end)
 UIS.InputBegan:Connect(function(input, processed)
@@ -208,7 +237,7 @@ p:GetAttributeChangedSignal("Sliding"):Connect(function()
 	jumpConsumed = false
 end)
 local function attack(right, axis)
-	if guard or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
+	if guard or accessPage.Visible or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
 		return
 	end
 	if melee() then
@@ -230,7 +259,8 @@ local function bind(name, keys, fn, touch)
 	if #keys > 0 then
 		CAS:BindAction(name, function(_, phase)
 			if
-				page.Visible
+				accessPage.Visible
+				or page.Visible
 				or cosmeticPage.Visible
 				or UIS:GetFocusedTextBox()
 				or not root:GetAttribute("RoundActive")
@@ -247,6 +277,7 @@ local function bind(name, keys, fn, touch)
 	end
 	local button = Instance.new("TextButton")
 	button.Text = name
+	button:SetAttribute("MobileControl", true)
 	button.TextScaled = true
 	button.BackgroundColor3 = Color3.fromRGB(32, 44, 56)
 	button.TextColor3 = Color3.new(1, 1, 1)
@@ -256,12 +287,14 @@ local function bind(name, keys, fn, touch)
 	touchIndex += 1
 	button.Parent = gui
 	local function visibility()
-		button.Visible = not page.Visible
+		button.Visible = not accessPage.Visible
+			and not page.Visible
 			and not cosmeticPage.Visible
 			and root:GetAttribute("RoundActive") == true
 			and not p:GetAttribute("InLobby")
 	end
 	visibility()
+	accessPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
@@ -291,7 +324,7 @@ end
 local nextFire = 0
 local function fire()
 	local g = A.Guns[p:GetAttribute("Gun")]
-	if not g or melee() or guard or page.Visible then
+	if not g or melee() or guard or accessPage.Visible or page.Visible then
 		firing = false
 		return
 	end
@@ -333,7 +366,7 @@ bind(
 	once(function()
 		send("Inspect")
 	end),
-	false
+	true
 )
 bind(
 	"Slide",
@@ -454,6 +487,14 @@ for k, d in pairs(keys) do
 	end, false, 3000, Enum.KeyCode[k])
 end
 if UIS.TouchEnabled then
+	bind(
+		"Wall jump",
+		{},
+		once(function()
+			send("WallJump", aim())
+		end),
+		true
+	)
 	for _, axis in { "W", "S", "A", "D" } do
 		bind(
 			axis .. " hit",
@@ -510,13 +551,14 @@ UIS.InputEnded:Connect(function(input)
 end)
 local function stopMenuInput()
 	firing = false
-	if page.Visible or cosmeticPage.Visible then
+	if accessPage.Visible or page.Visible or cosmeticPage.Visible then
 		send("DashRelease")
 		clearGuard()
 		send("ADS", false)
 		send("Sprint", false)
 	end
 end
+accessPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 page:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 root:GetAttributeChangedSignal("RoundActive"):Connect(function()
@@ -578,17 +620,20 @@ trainingLocker.Activated:Connect(function()
 	send("TrainingCosmetics")
 end)
 local function update()
-	trainingLocker.Visible = p:GetAttribute("InTraining") == true and not cosmeticPage.Visible and not page.Visible
+	trainingLocker.Visible = p:GetAttribute("InTraining") == true
+		and not cosmeticPage.Visible
+		and not accessPage.Visible
+		and not page.Visible
 	local queued = p:GetAttribute("QueuedMode")
 	local training = config.Mode == "Lobby" and p:GetAttribute("InTraining")
 	leave.Visible = queued ~= nil or training == true
 	leaveButton.Text = training and "Return to lobby" or "Leave " .. (queued or "") .. " queue"
-	drill.Visible = p:GetAttribute("InTraining") and not page.Visible
+	drill.Visible = p:GetAttribute("InTraining") and not accessPage.Visible and not page.Visible
 	drill.Text =
 		string.format("[T] %s   •   Hits %d%%", p:GetAttribute("Drill") or "Stand", p:GetAttribute("Accuracy") or 0)
 	local character = p.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	vitals.Visible = humanoid ~= nil and not page.Visible
+	vitals.Visible = humanoid ~= nil and not accessPage.Visible and not page.Visible
 	if humanoid then
 		vitals.Text = string.format(
 			"%s   •   %d HP   •   %.1f studs/s",
@@ -597,7 +642,7 @@ local function update()
 			humanoid.WalkSpeed
 		)
 	end
-	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not page.Visible
+	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not accessPage.Visible and not page.Visible
 
 	status.Text = string.format(
 		"%s   |   BLUE %s : %s RED",
@@ -662,8 +707,16 @@ local function updateSpectator(cam, combat)
 end
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
-	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local menu = accessPage.Visible
+		or page.Visible
+		or cosmeticPage.Visible
+		or p:GetAttribute("MenuOpen")
+		or UIS:GetFocusedTextBox()
 	local spectating = updateSpectator(workspace.CurrentCamera, combat)
+	if root:GetAttribute("CompetitiveCamera") then
+		thirdPerson = false
+		cameraToggle.Text = "COMPETITIVE FIRST PERSON"
+	end
 	local firstPerson = combat and not menu and not thirdPerson and not spectating
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
@@ -676,8 +729,11 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilPitch *= decay
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
+		UIS.MouseDeltaSensitivity = preferences.sensitivity
+			* (p:GetAttribute("Aiming") and preferences.adsSensitivity or 1)
 		local lock = combat
 			and not spectating
+			and not accessPage.Visible
 			and not page.Visible
 			and not cosmeticPage.Visible
 			and not p:GetAttribute("MenuOpen")
@@ -701,7 +757,8 @@ end)
 Run.RenderStepped:Connect(function(dt)
 	update()
 	local hit = os.clock() < hitUntil
-	dot.BackgroundColor3 = hit and Color3.fromRGB(72, 255, 218) or Color3.new(1, 1, 1)
+	dot.BackgroundColor3 = hit and (hitHead and Color3.fromRGB(255, 180, 80) or Color3.fromRGB(72, 255, 218))
+		or Color3.new(1, 1, 1)
 	dot.Size = hit and UDim2.fromOffset(10, 10) or UDim2.fromOffset(6, 6)
 	dot.Position = hit and UDim2.new(0.5, -5, 0.5, -5) or UDim2.new(0.5, -3, 0.5, -3)
 	local now = os.clock()
@@ -745,13 +802,22 @@ local function fx(pos, color, size)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "CosmeticProfile" and a.settings then
-		baseFov = a.settings.fov
-		reducedMotion = a.settings.reduced
+		if not settingsTouched then
+			preferences = require(root.Settings).clean(a.settings) or preferences
+			baseFov = preferences.fov
+			reducedMotion = preferences.reduced
+		end
+		Audio.configure(preferences.volumes)
 		settings.Text = "FOV " .. baseFov
 		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
-		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
+		if
+			cam
+			and not reducedMotion
+			and not preferences.flashes
+			and (cam.CFrame.Position - a).Magnitude <= (preferences.quality == "Low" and 45 or 95)
+		then
 			cosmeticEffects.play(workspace, a, b, false)
 		end
 	elseif kind == "Streak" then
@@ -769,9 +835,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
 		hitUntil = os.clock() + 0.13
+		hitHead = a == true
 	elseif kind == "AbilityFX" then
 		Audio.play(b.Power)
-		if reducedMotion and b.Shape ~= "Warning" then
+		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
 			return
 		end
 		local definition = require(root.Powers).Definitions[b.Power]
@@ -803,7 +870,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "PowerFX" then
 		fx(a, Color3.fromRGB(65, 165, 255), 5)
 	elseif kind == "Shot" then
-		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
+		GunEffects.shot(a, b, reducedMotion or preferences.flashes, UIS.TouchEnabled or preferences.quality == "Low")
 	end
 end)
 require(root:WaitForChild("Animations"))(Players, Run, function()

@@ -28,7 +28,12 @@ local CFrame = {
 		return {}
 	end,
 }
-local Vector3 = { zero = vec(0) }
+local Vector3 = {
+	zero = vec(0),
+	new = function(x)
+		return vec(x)
+	end,
+}
 local RaycastParams = {
 	new = function()
 		return {}
@@ -44,6 +49,7 @@ local workspace = {
 		return blocked and {} or nil
 	end,
 }
+workspace.Blockcast = workspace.Raycast
 local prompts = {}
 local Instance = {
 	new = function(kind)

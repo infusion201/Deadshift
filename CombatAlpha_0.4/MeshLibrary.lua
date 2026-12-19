@@ -1,5 +1,6 @@
 -- Geometry is imported in Edit mode. Never accept asset references from remotes.
 local index = require(script.Parent.MeshIndex)
+local Registry = require(script.Parent.AssetRegistry)
 local library = {}
 local storage = game:GetService("ReplicatedStorage")
 local classes = { SMG = "Wasp", AR = "Raptor", Shotgun = "Breach", LMG = "Atlas", Sniper = "Longshot", DMR = "Falcon" }
@@ -18,7 +19,8 @@ local function templates(label)
 	if not folder or not data then
 		return
 	end
-	local kit = folder:FindFirstChild((data.Pivot or data.Wrist) and label:sub(1, -2) or label)
+	local kit = folder:FindFirstChild(Registry.approved(label) or "")
+		or folder:FindFirstChild((data.Pivot or data.Wrist) and label:sub(1, -2) or label)
 	if not kit then
 		return
 	end

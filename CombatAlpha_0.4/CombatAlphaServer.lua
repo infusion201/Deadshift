@@ -188,7 +188,7 @@ local function target(p, dir, range)
 	if victim and (mode.Solo or victim.Team ~= p.Team) and victim ~= p and participants[victim] then
 		return victim, hit
 	end
-	return nil
+	return nil, hit
 end
 local function setGuard(p, s, direction)
 	s.guard = direction
@@ -553,6 +553,9 @@ recordKill = function(p, v, position)
 	local confirmed, announcement = Elimination.confirm(attacker, state(v))
 	if not confirmed then
 		return
+	end
+	if attacker.trickShot then
+		remote:FireClient(p, "Streak", "AERIAL SHIFT")
 	end
 	p:SetAttribute("Killstreak", attacker.streak)
 	v:SetAttribute("Killstreak", 0)
@@ -926,6 +929,7 @@ local function runMatch(selected)
 	local round = 0
 	local rankedResult
 	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	root:SetAttribute("CompetitiveCamera", ranked == true)
 	while
 		not mode.Target
 		and not mode.Payload
@@ -1068,6 +1072,7 @@ local function runMatch(selected)
 	participants = {}
 	task.wait(5)
 	matchRunning = false
+	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "Extinction" then
@@ -1103,6 +1108,16 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.inputCount > 45 then
+		return
+	end
+	if action == "RequestHelp" then
+		if active and participants[p] and p:GetAttribute("DownedUntil") and cooldown(s, "HelpPing", 5) then
+			for ally in participants do
+				if ally ~= p and ally.Team == p.Team then
+					remote:FireClient(ally, "ReviveHelp", p)
+				end
+			end
+		end
 		return
 	end
 	if action == "SecondChance" then
@@ -1635,16 +1650,26 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		local bloom = math.max(0, (s.bloom or 0) - (now - (s.lastShot or 0)) / g.Recovery * 4)
 		s.bloom = math.min(4, bloom + 1)
 		s.lastShot = now
-		local connected = false
+		local connected, headshot = false, false
+		local origin = r.Position + Vector3.new(0, 1.5, 0)
+		local rays = {}
+		s.trickShot = (p:GetAttribute("TrickUntil") or 0) > workspace:GetServerTimeNow()
 		for i = 1, g.Pellets or 1 do
 			local yaw = (math.random() - 0.5) * (spread * 2 + bloom * g.Horizontal)
 			local pitch = (math.random() - 0.5) * spread * 2 + bloom * g.Vertical * 0.18
 			local ray = (frame * CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)).LookVector
 			local v, hit = target(p, ray, math.max(85, g.Range * 2))
 			if v then
-				connected = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name)) or connected
+				local accepted = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name))
+				connected = accepted or connected
+				headshot = headshot or (accepted and hit.Instance.Name == "Head")
 			end
+			table.insert(
+				rays,
+				{ position = hit and hit.Position or origin + ray * math.max(85, g.Range * 2), hit = hit ~= nil }
+			)
 		end
+		s.trickShot = nil
 		if mode.Training then
 			s.shots = (s.shots or 0) + 1
 			s.hits = (s.hits or 0) + (connected and 1 or 0)
@@ -1652,9 +1677,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		remote:FireClient(p, "Kick", g.Vertical, g.Horizontal)
 		if connected then
-			remote:FireClient(p, "HitConfirm")
+			remote:FireClient(p, "HitConfirm", headshot)
 		end
-		remote:FireAllClients("Shot", r.Position + Vector3.new(0, 1.5, 0), dir)
+		remote:FireAllClients("Shot", origin, rays)
 		return
 	end
 	if action == "Melee" and (s.stance or s.weapon == "Knife") and type(b) == "table" then

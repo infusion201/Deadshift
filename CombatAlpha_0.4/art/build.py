@@ -49,6 +49,17 @@ for key, code in palette.items():
     mats[key] = mat
 
 
+texture=bpy.data.images.new("GripRoughness",width=128,height=128)
+pixels=[]
+for y in range(128):
+    for x in range(128):
+        value=0.58+0.12*math.sin(x*1.7)*math.sin(y*1.7)+0.07*math.sin((x+y)*0.33)
+        pixels.extend((value,value,value,1))
+texture.pixels=pixels
+texture.filepath_raw=str(OUT / "grip_roughness.png")
+texture.file_format="PNG"
+texture.save()
+texture.pack()
 # Coordinates in studs, +Y forward, +Z up. Every independent detail is closed.
 # Batch by movable group and finish to keep the number of MeshParts small.
 def solid(role, mat, verts, faces, edge=0):
@@ -58,7 +69,7 @@ def solid(role, mat, verts, faces, edge=0):
         bm.faces.new([vs[i] for i in face])
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     if edge:
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=edge, segments=1, clamp_overlap=True)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=edge, segments=3 if asset_is_knife else 1, clamp_overlap=True)
     bmesh.ops.triangulate(bm, faces=list(bm.faces))
     bm.normal_update()
     assert all(e.is_manifold for e in bm.edges)
@@ -370,7 +381,7 @@ def knife(name, side):
     inner = "Black" if k >= 9 else "Alloy" if k < 5 else "Graphite"
     pts, faces = [], []
     for i, (y, z, h) in enumerate(sections):
-        t = min(0.058, h * 0.65)
+        t = min(0.036, h * 0.42)
         pts += [(0, 0.38 + y, z + h), (t, 0.38 + y, z), (0, 0.38 + y, z - h), (-t, 0.38 + y, z)]
         if i:
             for j in range(4):
@@ -418,9 +429,22 @@ def knife(name, side):
                     n=8,
                 )
     else:
-        hoop("Grip", "Ink", 0, 0, 0.106, 0.719, n=8)
-        for i in range(7):
-            hoop("Grip", "Graphite" if i % 3 else inner, -0.269 + i * 0.086, 0, 0.114, 0.048, n=8)
+        # Tapered elliptical palm swell, finger relief and inset grip bands.
+        profile=[(-0.36,0.078),(-0.29,0.101),(-0.17,0.115),(0,0.12),(0.16,0.108),(0.29,0.09),(0.35,0.081)]
+        vertices=[]
+        sides=12
+        for y,radius in profile:
+            for j in range(sides):
+                angle=2*PI*j/sides
+                vertices.append((math.cos(angle)*radius,y,math.sin(angle)*radius*0.82))
+        faces=[tuple(reversed(range(sides))),tuple(range((len(profile)-1)*sides,len(profile)*sides))]
+        for ring in range(len(profile)-1):
+            for j in range(sides):
+                a=ring*sides+j; b=ring*sides+(j+1)%sides
+                faces.append((a,b,b+sides,a+sides))
+        solid("Grip","Cloth" if k<8 else "Black",vertices,faces,0.004)
+        for i in range(5):
+            hoop("Grip", "Graphite" if k<8 else outer, -0.22+i*0.105,0,0.103,0.014,n=12)
     if k in (2, 7):
         hoop("Grip", outer, -0.448, 0, 0.169, 0.102, 0.109, True, n=16)
     else:
@@ -482,6 +506,14 @@ def group(identifier, handcode, offset, anchors):
         ob = bpy.data.objects.new(name, mesh)
         ob.location = offset
         collection.objects.link(ob)
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active=ob
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(island_margin=0.025)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        assert mesh.uv_layers.active is not None
         lo = [min(v[i] for v in verts) for i in range(3)]
         hi = [max(v[i] for v in verts) for i in range(3)]
         size = [b - a for a, b in zip(lo, hi)]
@@ -506,7 +538,9 @@ manifest = [
 ]
 manifest += ['{}="{}",'.format(*item) for item in palette.items()] + ["},"]
 batches = defaultdict(lambda: ([], []))
+asset_is_knife=False
 for i, name in enumerate([*guns, *styles, "Gauntlet"]):
+    asset_is_knife=name in styles
     collection = bpy.data.collections.new(name)
     scene.collection.children.link(collection)
     if name in guns:
@@ -542,7 +576,7 @@ bpy.ops.object.select_all(action="DESELECT")
 scene.world = bpy.data.worlds.new("Dusk")
 scene.world.color = (0.035, 0.052, 0.09)
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 24
+scene.cycles.samples = 96
 scene.cycles.use_denoising = False
 scene.render.resolution_percentage = 100
 scene.render.resolution_x = 1800

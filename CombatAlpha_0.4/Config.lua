@@ -1,5 +1,7 @@
 local Config = {
 	FeintKey = "H",
+	CaptureKey = "J",
+	HelpKey = "K",
 	CaptureEnabled = true, -- casual only; requires Studio balancing
 	SecondChance = { Enabled = false, StudioPreview = false, ProductId = 0, ProposedRobux = 15 },
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training

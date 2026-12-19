@@ -61,3 +61,11 @@ Added actual revival-runtime simulations and aerial server-action regressions. E
 Based on main dcc498b. Removed all gun-hold and equip-cycle eligibility logic. Dash remains immediate hold/release with an 8-stud tap, 24-stud maximum and 0.6-second maximum hold. A server-owned one-second cooldown begins at actual dash end (release, collision, timeout or interruption). Duplicate release requests and character reset cannot shorten it. Repeated dashes require no weapon swapping. Airborne dashes preserve vertical momentum/gravity instead of zeroing velocity. HUD and touch controls use the replicated cooldown deadline.
 
 Replaced obsolete swap-recharge regressions with cooldown boundary, repeated-knife-dash, interruption, reset and swap-independence tests. Existing combat and visual systems are preserved. Studio latency, collision, aerial chains and touch feel still require manual verification.
+
+# Beta integration polish (base cefe9d2)
+
+Fixed B/Gunsmith/capture input collision; added J capture, K/touch teammate help, a body-sized capture sweep, server-confirmed pooled tracers/impacts/headshot feedback and duplicate-protected aerial-elimination recognition. Connected an optional Training guide and persistent accessibility controls with backwards-compatible settings validation. Ranked camera policy now disallows third-person switching. Preserved dash timing and all existing gameplay/stat definitions.
+
+Refined knife geometry with thinner blades, contoured grips and finer bevels. Added UVs to all 18 GLBs and editable roughness texture source; rebuilt Blender assets, renders and the inspection reel. Added a disabled approved-asset registry and script-rejecting Edit-mode geometry importer. Expanded R15 baking to 57 procedural studies including downing, revival, capture, trick and landing. No third-party assets or audio/animation IDs invented.
+
+Added settings/provenance/help/announcement regressions and UV verification. Updated current-main documentation to distinguish connected features, helper-only foundations and release blockers. Live services remain disabled; no Studio or published-server test pass is claimed.

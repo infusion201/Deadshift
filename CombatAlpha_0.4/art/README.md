@@ -52,10 +52,10 @@ ViewRig renders local gauntlets in a transparent ViewportFrame behind the HUD. I
 
 ## Editable animation workflow
 
-Run [BakeR15.luau](BakeR15.luau) in the Studio Command Bar in Edit mode after installation. ServerStorage → DeadshiftClips receives 51 editable KeyframeSequences. Rename the folder before rebaking to preserve edits. Each sequence has seven frames including a Contact marker. The template uses the standard HumanoidRootPart → LowerTorso → UpperTorso hierarchy, head, paired upper and lower limbs, hands and feet.
+Run [BakeR15.luau](BakeR15.luau) in the Studio Command Bar in Edit mode after installation. ServerStorage → DeadshiftClips receives 57 editable KeyframeSequences. Rename the folder before rebaking to preserve edits. Each sequence has seven frames including a Contact marker. The template uses the standard HumanoidRootPart → LowerTorso → UpperTorso hierarchy, head, paired upper and lower limbs, hands and feet.
 
 - The ten stance and four knife actions use Moves startup, active and recovery values. The 24 Z/X/V clips use Powers startup and 0.22 seconds of recovery. C selects manual stance. The four guard directions use held poses.
-- The remaining nine studies cover dash, wall-run, slide, both jump transitions, feint, reload, inspect and equip. The baked reload uses the Raptor baseline. In play, server timestamps drive the actual transitions, including attachment-dependent timing and modified melee startup.
+- The remaining fifteen studies cover dash, wall-run, slide, both jump transitions, feint, reload, inspect and equip. The baked reload uses the Raptor baseline. In play, server timestamps drive the actual transitions, including attachment-dependent timing and modified melee startup.
 - Review on a standard R15 mannequin. For publishing, transfer a chosen sequence into the rig's animation editor workflow, refine contact poses, and publish under the experience owner. Enter numeric IDs under the matching motion key in clips.R15 in Animations.lua. Supply separately authored R6 tracks under clips.R6. Guards are procedural in play. The runtime uses Action priority and stops overrides on a change of motion. Check track length and loop settings for each rig. No ID is needed for the built-in procedural path.
 
 ## Rebuild
@@ -75,3 +75,11 @@ npm test
 Append `-- --skip-render` to the Blender command to skip plate rendering. The reel script regenerates Inspect.blend and uses temporary frames to encode inspections.mp4. To rebuild just its editable timeline, run `blender -b art/Deadshift.blend --python-exit-code 1 -P art/inspect.py`. The Blender hinge and ring controls are for presentation. Studio uses Motion.inspect, independent of gameplay state transitions.
 
 The generator checks closed solids, normals, positive volume and triangle areas. The Python verifier parses GLB buffers, checks indices, normals, finite coordinates, names, bounds and anchors. The reel checks framing and separation across all 96 frames. Luau tests sample pose curves and simulate the Studio bake using a mock hierarchy. None of these verifies Studio import, rig fit, client replication or published asset permissions.
+
+## Current UV/grip refresh and approved replacements
+
+The generator now creates thinner blade sections, contoured elliptical grips, three-segment knife bevels and smart-projected UVs. `verify.py` also validates finite VEC2 UV coordinates for every mesh. `grip_roughness.png` is an editable tile source; it is not automatically applied by the runtime tint pipeline. The gallery uses 96 CPU samples; this Blender build has no OpenImageDenoise support. Source geometry, GLBs, MeshIndex, renders and the inspection reel were regenerated together.
+
+The bake script now includes six additional studies (57 total): Downed 1s, Revive 3s, Captive 1s, Capture 1s, Trick 0.85s and Landing 0.18s. Held-state overrides loop while their server state remains active. Review and author final clips before publishing.
+
+For an authorized Creator Store replacement, import in **Edit mode** into a separate inspection place with script execution stopped. Review ownership/licensing and remove/reject executable descendants before deployment. Configure AssetRegistry.Weapons for the matching weapon key with Enabled, SourceUrl, License and ReviewedBy. Prepare the model with the exact MeshIndex component names and add a WeaponKey attribute. Select that one model and run ApproveWeapon.luau. It preflights completeness and rejects script-bearing models before replacing the managed Approved_* kit. Runtime uses the same attachment mounts, stat calculator and cosmetic tint rules; validate all optics, magazines and grip poses. Invalid/unconfigured registry entries retain original assets. No Creator Store model is shipped or approved by this update.

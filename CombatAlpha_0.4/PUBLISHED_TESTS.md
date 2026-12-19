@@ -21,3 +21,9 @@ Leave ReleaseConfig.Purchases false until validation. Configure only actual deve
 Further verify all nine modes using STUDIO_TESTS.md, with special attention to spectator camera, bomb prompt range, payload overtime, death and return to lobby. This document records required tests. No Roblox Studio or published multiplayer run was performed in the development environment.
 
 Second Chance remains unavailable. Before implementing/activating checkout, verify a legitimate product and actual price, durable idempotent fulfillment, stale-round policy, retries, shutdown/rejoin and no charging after round closure. Config.SecondChance.Enabled is not sufficient to enable payments. Confirm StudioPreview cannot grant respawns in a published server. Test capture ownership reconciliation, prompt holds and final credit under latency with twelve clients before considering these mechanics release-ready.
+
+## Beta settings and asset gates
+
+Use isolated test profiles to verify old two-field settings migrate to optional accessibility defaults and successful updates persist sensitivity, quality, touch scale and volumes. Rapid changes should coalesce into a debounced save; failed writes must report the existing storage error without clearing ownership. Test published audio/mesh/animation permissions under the actual experience owner, including unauthorized assets falling back safely. Registry review metadata does not replace license verification.
+
+The new guide and local feedback do not award inventory, XP or RP. Do not infer completion of cross-server parties, live trading/gifting or ranked whole-match reconciliation from their helper tests; AUDIT.md enumerates those remaining integration blockers. Keep ReleaseConfig flags and Ranked.Enabled off.

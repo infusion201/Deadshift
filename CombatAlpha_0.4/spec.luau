@@ -378,3 +378,38 @@ p:SetAttribute("DownedUntil", nil)
 assert(not Config.SecondChance.Enabled and not Config.SecondChance.StudioPreview and Config.SecondChance.ProductId == 0)
 assert(Config.Modes.CasualSecondChance.SecondChance and not Config.Modes.TeamElimination.SecondChance)
 print("Passed actual aerial action, once-per-jump, guard/ground/downed gates and disabled Second Chance configuration")
+-- Server-confirmed assistance pings cannot be spammed or sent while standing.
+local help = 0
+local notifications = 0
+remote.FireClient = function(_, recipient, kind, message)
+	if kind == "ReviveHelp" then
+		help += 1
+	end
+	if kind == "Streak" and message == "AERIAL SHIFT" then
+		notifications += 1
+	end
+end
+reset(p)
+reset(v)
+body(p).Health = 100
+v.Character:FindFirstChildOfClass("Humanoid").Health = 100
+p.Team = "Blue"
+v.Team = "Blue"
+send(p, "RequestHelp")
+assert(help == 0)
+p:SetAttribute("DownedUntil", t + 15)
+send(p, "RequestHelp")
+send(p, "RequestHelp")
+assert(help == 1)
+advance(5)
+send(p, "RequestHelp")
+assert(help == 2)
+p:SetAttribute("DownedUntil", nil)
+v.Team = "Red"
+state(p).trickShot = true
+recordKill(p, v, {})
+recordKill(p, v, {})
+assert(notifications == 1)
+state(p).trickShot = nil
+assert(Config.CaptureKey ~= "B" and Config.CaptureKey ~= Config.FeintKey)
+print("Passed actual help ping gates, duplicate aerial elimination announcement and nonconflicting keys")

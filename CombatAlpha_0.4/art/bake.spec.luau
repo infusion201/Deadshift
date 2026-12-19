@@ -44,7 +44,7 @@ local function require(m)
 end
 -- BAKE
 local seen = {}
-assert(#bank.children == 51)
+assert(#bank.children == 57)
 for _, sequence in bank.children do
 	assert(not seen[sequence.Name] and #sequence.children == 7)
 	seen[sequence.Name] = true
@@ -57,4 +57,4 @@ for _, sequence in bank.children do
 		assert(#pelvis.children[1].children == 3)
 	end
 end
-print("Passed simulated R15 bake, 51 sequences and 357 full-body frames")
+print("Passed simulated R15 bake, 57 sequences and 399 full-body frames")

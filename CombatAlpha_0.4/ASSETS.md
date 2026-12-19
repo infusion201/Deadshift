@@ -20,3 +20,15 @@ Sovereign previews include six class-specific black and gold gun finishes, paire
 AudioCues.lua maps owned sound IDs to each gun identifier, each power identifier, Dash, DashReady and Streak. Add authorized IDs and verify volume and duration in an isolated place. None are supplied. Other cues and positional playback remain asset and integration work. Existing attack, block and movement poses are procedural. Supply final R6/R15 and first-person clips before describing presentation as complete.
 
 Combat interaction poses: BodyMotion.lua supplies procedural Downed (crawl cycle), Captive, Revive, Capture and Trick poses; Animations.lua selects them from server attributes. ViewRig.lua supplies a matching lowered first-person trick-shot weapon/arms transform. Final artist-authored R6/R15 crawl, kneeling revive, captive hold and acrobatic shooting clips remain missing. Use the existing animation integration/rig guide; do not invent IDs. First-person leg geometry and scaled-avatar clipping checks remain outstanding.
+
+## Current beta visual refresh
+
+`art/Deadshift.blend` contains the refreshed static library; `art/models/*.glb` contains 18 UV-mapped exports including ten ordinary knife pairs plus Sovereign, all six guns and gauntlets. `art/blades.png` and `art/arsenal.png` are regenerated previews. `art/Inspect.blend` and `art/inspections.mp4` contain the rebuilt butterfly/karambit inspection studies. `art/grip_roughness.png` is editable 128×128 tile source, packed in the Blender file; assigning it as an approved Studio roughness map is a manual material step, not an automatic live skin upgrade.
+
+All 385 named meshes, 93,184 total triangles across the entire library, UV coordinates, bounds and anchors are verified. Only equipped geometry is instantiated; twelve-player GPU/VRAM performance remains unmeasured. Knife/gameplay hitboxes and timing do not use these mesh dimensions. No production-quality animation/skin claim is made.
+
+BakeR15 now emits 57 editable sequences / 399 sampled keyframes, including Downed, Revive, Captive, Capture, Trick and Landing. Publish refined experience-owned tracks separately and populate Animations.lua. R6 adaptations, first-person leg geometry and contact IK remain artist tasks.
+
+`AssetRegistry.lua` is empty/disabled by default. After owner review, `art/ApproveWeapon.luau` can install a Creator Store replacement matching the existing named-component/grip contract; it rejects every LuaSourceContainer and copies only required geometry. License metadata is a required owner record, not automated proof of permission. No asset downloads or asset-ID require calls occur during play.
+
+`AudioConfig.lua` is the only new audio cue manifest. Populate authorized IDs with a channel (Music, Weapons, Combat, UI or Announcements) and bounded volume. Supported calls include weapon IDs, power IDs, accepted Pose names, Dash, DashReady and Streak. Voice count is capped at 24 and transient sounds expire after eight seconds. Long-loop lobby ambience and positional mix refinement remain outstanding. EXTINCTION retains its separate empty SoundId configuration.

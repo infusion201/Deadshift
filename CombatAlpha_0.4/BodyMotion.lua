@@ -40,7 +40,10 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 	local crouch = (cast and cast[5] or 16) * (wind + 0.42 * hit)
 	local bend = (id == "Retreat" and 18 or kick and 14 or -9) * hit - 6 * wind
 	local roll = 0
-	if id == "Captive" then
+	if id == "Landing" then
+		bend = 14 * hit
+		crouch = 28 * hit
+	elseif id == "Captive" then
 		bend = 15
 		crouch = 35
 	elseif id == "Downed" then
@@ -138,7 +141,8 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		out[arm .. "Shoulder"] = { pitch, yaw, spread * sign }
 		out[arm .. "Elbow"] = { elbow, 0, 0 }
 		if
-			id == "Captive"
+			id == "Landing"
+			or id == "Captive"
 			or id == "Downed"
 			or id == "Revive"
 			or id == "Trick"

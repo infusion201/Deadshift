@@ -7,7 +7,7 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
     state.loadstring(files[name], name, true)
     console.log('Compiled', name)
 }
-for (const helper of ['BakeR15','InstallMeshes']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
+for (const helper of ['BakeR15','InstallMeshes','ApproveWeapon']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
 const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Extinction','Motion','BodyMotion','MeshIndex'].map(name =>
@@ -28,6 +28,7 @@ const bake = readFileSync('art/bake.spec.luau','utf8').replace('-- BAKE', readFi
 await state.loadstring('local CFrame={Angles=vector.create}\n'+modules+'\n'+bake,'bake',true)()
 await state.loadstring(modules+'\n'+readFileSync('twelve.spec.luau','utf8'),'twelve',true)()
 await state.loadstring(readFileSync('mechanics.spec.luau','utf8').replace('-- RUNTIME','local Runtime=(function()\n'+files['Revival.lua']+'\nend)()'),'mechanics',true)()
+await state.loadstring('local Registry=(function()\n'+files['AssetRegistry.lua']+'\nend)()\n'+readFileSync('asset-registry.spec.luau','utf8'),'registry',true)()
 state.destroy()
 const exchangeState = await LuauState.createAsync()
 await exchangeState.loadstring('local Exchange=(function()\n'+readFileSync('Exchange.lua','utf8')+'\nend)()\n'+readFileSync('exchange.spec.luau','utf8'),'exchange',true)()

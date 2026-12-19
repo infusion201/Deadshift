@@ -93,3 +93,13 @@ assert(not account.owned.sovereignFalcon and not account.receipts["receipt-2"])
 assert(Settings.clean({ fov = 85, reduced = true }).reduced)
 assert(not Settings.clean({ fov = 250, reduced = true }))
 print("Passed receipt replay protection, atomic entitlement validation and settings validation")
+local oldSettings = assert(Settings.clean({ fov = 75, reduced = false }))
+assert(oldSettings.sensitivity == 1 and oldSettings.adsSensitivity == 0.75 and oldSettings.volumes.Weapons == 0.65)
+assert(not Settings.clean({ fov = 75, reduced = false, sensitivity = 0 / 0 }))
+assert(not Settings.clean({ fov = 75, reduced = false, touchScale = 10 }))
+assert(not Settings.clean({ fov = 75, reduced = false, volumes = { Weapons = 2 } }))
+assert(
+	Settings.clean({ fov = 95, reduced = true, flashes = true, quality = "Low", volumes = { Weapons = 0 } }).volumes.Weapons
+		== 0
+)
+print("Passed backward-compatible accessibility defaults and invalid settings rejection")

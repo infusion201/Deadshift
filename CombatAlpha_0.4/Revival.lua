@@ -243,7 +243,8 @@ return function(players, run, eligible, participant, credit, disable, captureAll
 				params.FilterType = Enum.RaycastFilterType.Exclude
 				params.FilterDescendantsInstances = { p.Character, v.Character }
 				local offset = r.CFrame.LookVector * 2
-				if workspace:Raycast(r.Position, offset, params) then
+				params.RespectCanCollide = true
+				if workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), offset, params) then
 					service.release(p)
 				else
 					e.root.CFrame = r.CFrame * CFrame.new(0, 0, -2)

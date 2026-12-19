@@ -67,6 +67,124 @@ for _,x in ipairs({-105,105}) do
 end
 local preview=Instance.new("Folder");preview.Name="CombatAlphaPreview"
 local a=medium:Clone();a.Parent=preview;local b=duel:Clone();b.Parent=preview;b:PivotTo(b:GetPivot()+Vector3.new(155,0,0))
+local moduleAccessibilityMenu = Instance.new("ModuleScript")
+moduleAccessibilityMenu.Name = "AccessibilityMenu"
+moduleAccessibilityMenu.Source = [====[
+return function(gui, get, save)
+	local CAS = game:GetService("ContextActionService")
+	local UIS = game:GetService("UserInputService")
+	local open = Instance.new("TextButton", gui)
+	open.Size = UDim2.fromOffset(125, 30)
+	open.Position = UDim2.new(1, -137, 0, 116)
+	open.Text = "ACCESSIBILITY"
+	local panel = Instance.new("ScrollingFrame", gui)
+	panel.Size = UDim2.new(0.55, 0, 0.65, 0)
+	panel.Position = UDim2.fromScale(0.22, 0.18)
+	panel.BackgroundColor3 = Color3.fromRGB(24, 27, 34)
+	panel.ScrollBarThickness = 6
+	panel.Visible = false
+	panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	panel.CanvasSize = UDim2.new()
+	local layout = Instance.new("UIListLayout", panel)
+	layout.Padding = UDim.new(0, 6)
+	local rows = {}
+	local function row(label, read, change)
+		local b = Instance.new("TextButton", panel)
+		b.Size = UDim2.new(1, -10, 0, 38)
+		b.BackgroundColor3 = Color3.fromRGB(39, 43, 52)
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Font = Enum.Font.Gotham
+		b.TextSize = 15
+		local function refresh()
+			b.Text = label .. read(get())
+		end
+		b.Activated:Connect(function()
+			change(get())
+			save()
+			for _, f in rows do
+				f()
+			end
+		end)
+		table.insert(rows, refresh)
+		refresh()
+	end
+	local function cycle(key, list)
+		return function(v)
+			local i = table.find(list, v[key]) or 1
+			v[key] = list[i % #list + 1]
+		end
+	end
+	row("Mouse sensitivity: ", function(v)
+		return tostring(v.sensitivity)
+	end, cycle("sensitivity", { 0.5, 0.75, 1, 1.25, 1.5, 2 }))
+	row("ADS multiplier: ", function(v)
+		return tostring(v.adsSensitivity)
+	end, cycle("adsSensitivity", { 0.25, 0.5, 0.75, 1, 1.25 }))
+	row("Reduced flashing: ", function(v)
+		return v.flashes and "ON" or "OFF"
+	end, function(v)
+		v.flashes = not v.flashes
+	end)
+	row("Effect quality: ", function(v)
+		return v.quality
+	end, cycle("quality", { "Low", "High" }))
+	row("Touch button scale: ", function(v)
+		return tostring(v.touchScale)
+	end, cycle("touchScale", { 0.8, 1, 1.15, 1.3 }))
+	for _, channel in { "Music", "Weapons", "Combat", "UI", "Announcements" } do
+		row(channel .. " volume: ", function(v)
+			return string.format("%d%%", math.floor(v.volumes[channel] * 100))
+		end, function(v)
+			local x = v.volumes[channel]
+			v.volumes[channel] = x >= 1 and 0 or math.min(1, x + 0.25)
+		end)
+	end
+	local close = Instance.new("TextButton", panel)
+	close.Size = UDim2.new(1, -10, 0, 38)
+	close.Text = "Close"
+	open.Activated:Connect(function()
+		panel.Visible = not panel.Visible
+		for _, f in rows do
+			f()
+		end
+	end)
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	local original = setmetatable({}, { __mode = "k" })
+	local elapsed = 0
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 1 or not UIS.TouchEnabled then
+			return
+		end
+		elapsed = 0
+		local buttons = {}
+		for _, child in gui:GetChildren() do
+			if child:IsA("GuiButton") and child:GetAttribute("MobileControl") then
+				table.insert(buttons, child)
+			end
+		end
+		for name in CAS:GetAllBoundActionInfo() do
+			local b = CAS:GetButton(name)
+			if b then
+				table.insert(buttons, b)
+			end
+		end
+		for _, b in buttons do
+			if b then
+				original[b] = original[b] or b.Size
+				local size = original[b]
+				local scale = get().touchScale
+				b.Size =
+					UDim2.new(size.X.Scale * scale, size.X.Offset * scale, size.Y.Scale * scale, size.Y.Offset * scale)
+			end
+		end
+	end)
+	return panel
+end
+]====]
+moduleAccessibilityMenu.Parent = root
 local moduleAnimations = Instance.new("ModuleScript")
 moduleAnimations.Name = "Animations"
 moduleAnimations.Source = [====[
@@ -183,6 +301,15 @@ return function(players, run, reducedMotion)
 			elseif (p:GetAttribute("TrickUntil") or 0) > now then
 				id, hit = "Trick", 1
 			end
+			local hum = c:FindFirstChildOfClass("Humanoid")
+			local air = hum and hum.FloorMaterial == Enum.Material.Air
+			if rig.wasAir and not air then
+				rig.landed = now
+			end
+			rig.wasAir = air
+			if id == "" and rig.landed and now - rig.landed < 0.18 then
+				id, hit = "Landing", 1 - (now - rig.landed) / 0.18
+			end
 			local override = clips[rig.r15 and "R15" or "R6"][id]
 			if id ~= rig.id then
 				rig.id = id
@@ -196,6 +323,7 @@ return function(players, run, reducedMotion)
 					clip.AnimationId = "rbxassetid://" .. override
 					local track = animator:LoadAnimation(clip)
 					track.Priority = Enum.AnimationPriority.Action
+					track.Looped = id == "Downed" or id == "Revive" or id == "Capture" or id == "Captive"
 					track:Play(0.05)
 					rig.track = track
 					clip:Destroy()
@@ -443,23 +571,88 @@ end
 return A
 ]====]
 moduleArsenal.Parent = root
+local moduleAssetRegistry = Instance.new("ModuleScript")
+moduleAssetRegistry.Name = "AssetRegistry"
+moduleAssetRegistry.Source = [====[
+-- Owner-reviewed visual replacements only. No runtime downloads or asset requires.
+-- Import using art/ApproveWeapon.luau after reviewing license and all descendants.
+local Registry = { Weapons = {} }
+for _, name in { "Wasp", "Raptor", "Breach", "Atlas", "Longshot", "Falcon" } do
+	Registry.Weapons[name] =
+		{ Enabled = false, Kit = "Approved_" .. name, SourceUrl = "", License = "", ReviewedBy = "" }
+end
+function Registry.approved(name)
+	local entry = Registry.Weapons[name]
+	if not entry or entry.Enabled ~= true or entry.Kit ~= "Approved_" .. name then
+		return nil
+	end
+	if
+		type(entry.SourceUrl) ~= "string" or not entry.SourceUrl:match("^https://create%.roblox%.com/store/asset/%d+")
+	then
+		return nil
+	end
+	if
+		type(entry.License) ~= "string"
+		or #entry.License == 0
+		or type(entry.ReviewedBy) ~= "string"
+		or #entry.ReviewedBy == 0
+	then
+		return nil
+	end
+	return entry.Kit
+end
+return Registry
+]====]
+moduleAssetRegistry.Parent = root
+local moduleAudioConfig = Instance.new("ModuleScript")
+moduleAudioConfig.Name = "AudioConfig"
+moduleAudioConfig.Source = [====[
+-- Only add experience-authorized uploaded IDs after permission verification.
+return {
+	Assets = {}, -- [cue] = {Id=verified numeric ID, Channel='Weapons', Volume=0.5}
+	Channels = { Music = true, Weapons = true, Combat = true, UI = true, Announcements = true },
+	MaxVoices = 24,
+}
+]====]
+moduleAudioConfig.Parent = root
 local moduleAudioCues = Instance.new("ModuleScript")
 moduleAudioCues.Name = "AudioCues"
 moduleAudioCues.Source = [====[
--- Populate with experience-owned audio IDs after upload and permission checks.
-local assets = {}
+local config = require(script.Parent.AudioConfig)
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 local Audio = {}
+local volumes = {}
+local voices = {}
+function Audio.configure(value)
+	for channel in config.Channels do
+		volumes[channel] = math.clamp(value[channel] or 0.65, 0, 1)
+	end
+end
 function Audio.play(cue)
-	local id = assets[cue]
-	if type(id) ~= "number" or id <= 0 then
+	local spec = config.Assets[cue]
+	if
+		type(spec) ~= "table"
+		or type(spec.Id) ~= "number"
+		or spec.Id <= 0
+		or spec.Id % 1 ~= 0
+		or not config.Channels[spec.Channel]
+	then
+		return
+	end
+	for i = #voices, 1, -1 do
+		if not voices[i].Parent then
+			table.remove(voices, i)
+		end
+	end
+	if #voices >= config.MaxVoices then
 		return
 	end
 	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. id
-	sound.Volume = 0.35
+	sound.SoundId = "rbxassetid://" .. spec.Id
+	sound.Volume = math.clamp(spec.Volume or 0.5, 0, 1) * (volumes[spec.Channel] or 0.65)
 	sound.Parent = SoundService
+	table.insert(voices, sound)
 	sound.Ended:Once(function()
 		sound:Destroy()
 	end)
@@ -514,7 +707,10 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 	local crouch = (cast and cast[5] or 16) * (wind + 0.42 * hit)
 	local bend = (id == "Retreat" and 18 or kick and 14 or -9) * hit - 6 * wind
 	local roll = 0
-	if id == "Captive" then
+	if id == "Landing" then
+		bend = 14 * hit
+		crouch = 28 * hit
+	elseif id == "Captive" then
 		bend = 15
 		crouch = 35
 	elseif id == "Downed" then
@@ -612,7 +808,8 @@ function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
 		out[arm .. "Shoulder"] = { pitch, yaw, spread * sign }
 		out[arm .. "Elbow"] = { elbow, 0, 0 }
 		if
-			id == "Captive"
+			id == "Landing"
+			or id == "Captive"
 			or id == "Downed"
 			or id == "Revive"
 			or id == "Trick"
@@ -666,9 +863,11 @@ local config = require(root:WaitForChild("Config"))
 local A = require(root:WaitForChild("Arsenal"))
 require(root:WaitForChild("PowerMenu"))(gui, remote, root, config.Mode == "Training")
 local page = require(root:WaitForChild("Gunsmith"))(gui, remote, root, config.Mode == "Training")
+require(root.TrainingGuide)(gui, p, page)
 local cosmeticPage = require(root:WaitForChild("CosmeticMenu"))(gui, remote, root, p, page)
 local cosmeticEffects = require(root:WaitForChild("CosmeticEffects"))
 require(root:WaitForChild("PartyMenu"))(gui, remote, p)
+local GunEffects = require(root.GunEffects)
 local Audio = require(root:WaitForChild("AudioCues"))
 local dashRules = require(root:WaitForChild("Dash"))
 remote:FireServer("LoadPresets")
@@ -726,8 +925,27 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
+local preferences = require(root.Settings).clean({ fov = 75, reduced = false })
+local settingsRevision = 0
+local settingsTouched = false
+local function savePreferences()
+	settingsTouched = true
+	preferences.fov = baseFov
+	preferences.reduced = reducedMotion
+	Audio.configure(preferences.volumes)
+	settingsRevision += 1
+	local revision = settingsRevision
+	task.delay(2.1, function()
+		if revision == settingsRevision then
+			send("SaveSettings", preferences)
+		end
+	end)
+end
+local accessPage = require(root.AccessibilityMenu)(gui, function()
+	return preferences
+end, savePreferences)
 require(root.ExtinctionHUD)(gui, remote, root, p, function()
-	return reducedMotion
+	return reducedMotion or preferences.flashes
 end)
 local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
@@ -800,13 +1018,21 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashReady")
 	end
 end)
+p:GetAttributeChangedSignal("Pose"):Connect(function()
+	local pose = p:GetAttribute("Pose") or ""
+	Audio.play(pose)
+end)
 local hitUntil = 0
+local hitHead = false
 local cameraToggle = Instance.new("TextButton")
 cameraToggle.Size = UDim2.fromOffset(125, 30)
 cameraToggle.Position = UDim2.new(1, -137, 0, 14)
 cameraToggle.Text = "VIEW [M]"
 cameraToggle.Parent = gui
 local function toggleView()
+	if root:GetAttribute("CompetitiveCamera") then
+		return
+	end
 	thirdPerson = not thirdPerson
 	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
 end
@@ -819,7 +1045,7 @@ settings.Parent = gui
 settings.Activated:Connect(function()
 	baseFov = baseFov == 75 and 85 or baseFov == 85 and 95 or 75
 	settings.Text = "FOV " .. baseFov
-	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
+	savePreferences()
 end)
 local motion = Instance.new("TextButton")
 motion.Size = UDim2.fromOffset(125, 30)
@@ -828,7 +1054,7 @@ motion.Text = "MOTION ON"
 motion.Parent = gui
 motion.Activated:Connect(function()
 	reducedMotion = not reducedMotion
-	send("SaveSettings", { fov = baseFov, reduced = reducedMotion })
+	savePreferences()
 	motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 end)
 UIS.InputBegan:Connect(function(input, processed)
@@ -857,7 +1083,7 @@ p:GetAttributeChangedSignal("Sliding"):Connect(function()
 	jumpConsumed = false
 end)
 local function attack(right, axis)
-	if guard or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
+	if guard or accessPage.Visible or page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") then
 		return
 	end
 	if melee() then
@@ -879,7 +1105,8 @@ local function bind(name, keys, fn, touch)
 	if #keys > 0 then
 		CAS:BindAction(name, function(_, phase)
 			if
-				page.Visible
+				accessPage.Visible
+				or page.Visible
 				or cosmeticPage.Visible
 				or UIS:GetFocusedTextBox()
 				or not root:GetAttribute("RoundActive")
@@ -896,6 +1123,7 @@ local function bind(name, keys, fn, touch)
 	end
 	local button = Instance.new("TextButton")
 	button.Text = name
+	button:SetAttribute("MobileControl", true)
 	button.TextScaled = true
 	button.BackgroundColor3 = Color3.fromRGB(32, 44, 56)
 	button.TextColor3 = Color3.new(1, 1, 1)
@@ -905,12 +1133,14 @@ local function bind(name, keys, fn, touch)
 	touchIndex += 1
 	button.Parent = gui
 	local function visibility()
-		button.Visible = not page.Visible
+		button.Visible = not accessPage.Visible
+			and not page.Visible
 			and not cosmeticPage.Visible
 			and root:GetAttribute("RoundActive") == true
 			and not p:GetAttribute("InLobby")
 	end
 	visibility()
+	accessPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	page:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
@@ -940,7 +1170,7 @@ end
 local nextFire = 0
 local function fire()
 	local g = A.Guns[p:GetAttribute("Gun")]
-	if not g or melee() or guard or page.Visible then
+	if not g or melee() or guard or accessPage.Visible or page.Visible then
 		firing = false
 		return
 	end
@@ -982,7 +1212,7 @@ bind(
 	once(function()
 		send("Inspect")
 	end),
-	false
+	true
 )
 bind(
 	"Slide",
@@ -1103,6 +1333,14 @@ for k, d in pairs(keys) do
 	end, false, 3000, Enum.KeyCode[k])
 end
 if UIS.TouchEnabled then
+	bind(
+		"Wall jump",
+		{},
+		once(function()
+			send("WallJump", aim())
+		end),
+		true
+	)
 	for _, axis in { "W", "S", "A", "D" } do
 		bind(
 			axis .. " hit",
@@ -1159,13 +1397,14 @@ UIS.InputEnded:Connect(function(input)
 end)
 local function stopMenuInput()
 	firing = false
-	if page.Visible or cosmeticPage.Visible then
+	if accessPage.Visible or page.Visible or cosmeticPage.Visible then
 		send("DashRelease")
 		clearGuard()
 		send("ADS", false)
 		send("Sprint", false)
 	end
 end
+accessPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 page:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(stopMenuInput)
 root:GetAttributeChangedSignal("RoundActive"):Connect(function()
@@ -1227,17 +1466,20 @@ trainingLocker.Activated:Connect(function()
 	send("TrainingCosmetics")
 end)
 local function update()
-	trainingLocker.Visible = p:GetAttribute("InTraining") == true and not cosmeticPage.Visible and not page.Visible
+	trainingLocker.Visible = p:GetAttribute("InTraining") == true
+		and not cosmeticPage.Visible
+		and not accessPage.Visible
+		and not page.Visible
 	local queued = p:GetAttribute("QueuedMode")
 	local training = config.Mode == "Lobby" and p:GetAttribute("InTraining")
 	leave.Visible = queued ~= nil or training == true
 	leaveButton.Text = training and "Return to lobby" or "Leave " .. (queued or "") .. " queue"
-	drill.Visible = p:GetAttribute("InTraining") and not page.Visible
+	drill.Visible = p:GetAttribute("InTraining") and not accessPage.Visible and not page.Visible
 	drill.Text =
 		string.format("[T] %s   •   Hits %d%%", p:GetAttribute("Drill") or "Stand", p:GetAttribute("Accuracy") or 0)
 	local character = p.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	vitals.Visible = humanoid ~= nil and not page.Visible
+	vitals.Visible = humanoid ~= nil and not accessPage.Visible and not page.Visible
 	if humanoid then
 		vitals.Text = string.format(
 			"%s   •   %d HP   •   %.1f studs/s",
@@ -1246,7 +1488,7 @@ local function update()
 			humanoid.WalkSpeed
 		)
 	end
-	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not page.Visible
+	rematch.Visible = p:GetAttribute("AwaitRematch") == true and not accessPage.Visible and not page.Visible
 
 	status.Text = string.format(
 		"%s   |   BLUE %s : %s RED",
@@ -1311,8 +1553,16 @@ local function updateSpectator(cam, combat)
 end
 Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local combat = root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby")
-	local menu = page.Visible or cosmeticPage.Visible or p:GetAttribute("MenuOpen") or UIS:GetFocusedTextBox()
+	local menu = accessPage.Visible
+		or page.Visible
+		or cosmeticPage.Visible
+		or p:GetAttribute("MenuOpen")
+		or UIS:GetFocusedTextBox()
 	local spectating = updateSpectator(workspace.CurrentCamera, combat)
+	if root:GetAttribute("CompetitiveCamera") then
+		thirdPerson = false
+		cameraToggle.Text = "COMPETITIVE FIRST PERSON"
+	end
 	local firstPerson = combat and not menu and not thirdPerson and not spectating
 	p.CameraMode = firstPerson and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
 	p.CameraMinZoomDistance = combat and thirdPerson and math.min(6, p.CameraMaxZoomDistance) or originalMinZoom
@@ -1325,8 +1575,11 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	recoilPitch *= decay
 	recoilYaw *= decay
 	if UIS.MouseEnabled then
+		UIS.MouseDeltaSensitivity = preferences.sensitivity
+			* (p:GetAttribute("Aiming") and preferences.adsSensitivity or 1)
 		local lock = combat
 			and not spectating
+			and not accessPage.Visible
 			and not page.Visible
 			and not cosmeticPage.Visible
 			and not p:GetAttribute("MenuOpen")
@@ -1350,7 +1603,8 @@ end)
 Run.RenderStepped:Connect(function(dt)
 	update()
 	local hit = os.clock() < hitUntil
-	dot.BackgroundColor3 = hit and Color3.fromRGB(72, 255, 218) or Color3.new(1, 1, 1)
+	dot.BackgroundColor3 = hit and (hitHead and Color3.fromRGB(255, 180, 80) or Color3.fromRGB(72, 255, 218))
+		or Color3.new(1, 1, 1)
 	dot.Size = hit and UDim2.fromOffset(10, 10) or UDim2.fromOffset(6, 6)
 	dot.Position = hit and UDim2.new(0.5, -5, 0.5, -5) or UDim2.new(0.5, -3, 0.5, -3)
 	local now = os.clock()
@@ -1394,13 +1648,22 @@ local function fx(pos, color, size)
 end
 remote.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "CosmeticProfile" and a.settings then
-		baseFov = a.settings.fov
-		reducedMotion = a.settings.reduced
+		if not settingsTouched then
+			preferences = require(root.Settings).clean(a.settings) or preferences
+			baseFov = preferences.fov
+			reducedMotion = preferences.reduced
+		end
+		Audio.configure(preferences.volumes)
 		settings.Text = "FOV " .. baseFov
 		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
-		if cam and not reducedMotion and (cam.CFrame.Position - a).Magnitude <= 95 then
+		if
+			cam
+			and not reducedMotion
+			and not preferences.flashes
+			and (cam.CFrame.Position - a).Magnitude <= (preferences.quality == "Low" and 45 or 95)
+		then
 			cosmeticEffects.play(workspace, a, b, false)
 		end
 	elseif kind == "Streak" then
@@ -1418,9 +1681,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
 		hitUntil = os.clock() + 0.13
+		hitHead = a == true
 	elseif kind == "AbilityFX" then
 		Audio.play(b.Power)
-		if reducedMotion and b.Shape ~= "Warning" then
+		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
 			return
 		end
 		local definition = require(root.Powers).Definitions[b.Power]
@@ -1452,7 +1716,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "PowerFX" then
 		fx(a, Color3.fromRGB(65, 165, 255), 5)
 	elseif kind == "Shot" then
-		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
+		GunEffects.shot(a, b, reducedMotion or preferences.flashes, UIS.TouchEnabled or preferences.quality == "Low")
 	end
 end)
 require(root:WaitForChild("Animations"))(Players, Run, function()
@@ -1652,7 +1916,7 @@ local function target(p, dir, range)
 	if victim and (mode.Solo or victim.Team ~= p.Team) and victim ~= p and participants[victim] then
 		return victim, hit
 	end
-	return nil
+	return nil, hit
 end
 local function setGuard(p, s, direction)
 	s.guard = direction
@@ -2017,6 +2281,9 @@ recordKill = function(p, v, position)
 	local confirmed, announcement = Elimination.confirm(attacker, state(v))
 	if not confirmed then
 		return
+	end
+	if attacker.trickShot then
+		remote:FireClient(p, "Streak", "AERIAL SHIFT")
 	end
 	p:SetAttribute("Killstreak", attacker.streak)
 	v:SetAttribute("Killstreak", 0)
@@ -2390,6 +2657,7 @@ local function runMatch(selected)
 	local round = 0
 	local rankedResult
 	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	root:SetAttribute("CompetitiveCamera", ranked == true)
 	while
 		not mode.Target
 		and not mode.Payload
@@ -2532,6 +2800,7 @@ local function runMatch(selected)
 	participants = {}
 	task.wait(5)
 	matchRunning = false
+	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "Extinction" then
@@ -2567,6 +2836,16 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if s.inputCount > 45 then
+		return
+	end
+	if action == "RequestHelp" then
+		if active and participants[p] and p:GetAttribute("DownedUntil") and cooldown(s, "HelpPing", 5) then
+			for ally in participants do
+				if ally ~= p and ally.Team == p.Team then
+					remote:FireClient(ally, "ReviveHelp", p)
+				end
+			end
+		end
 		return
 	end
 	if action == "SecondChance" then
@@ -3099,16 +3378,26 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		local bloom = math.max(0, (s.bloom or 0) - (now - (s.lastShot or 0)) / g.Recovery * 4)
 		s.bloom = math.min(4, bloom + 1)
 		s.lastShot = now
-		local connected = false
+		local connected, headshot = false, false
+		local origin = r.Position + Vector3.new(0, 1.5, 0)
+		local rays = {}
+		s.trickShot = (p:GetAttribute("TrickUntil") or 0) > workspace:GetServerTimeNow()
 		for i = 1, g.Pellets or 1 do
 			local yaw = (math.random() - 0.5) * (spread * 2 + bloom * g.Horizontal)
 			local pitch = (math.random() - 0.5) * spread * 2 + bloom * g.Vertical * 0.18
 			local ray = (frame * CFrame.Angles(math.rad(pitch), math.rad(yaw), 0)).LookVector
 			local v, hit = target(p, ray, math.max(85, g.Range * 2))
 			if v then
-				connected = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name)) or connected
+				local accepted = damage(p, v, A.hit(g, hit.Distance, hit.Instance.Name))
+				connected = accepted or connected
+				headshot = headshot or (accepted and hit.Instance.Name == "Head")
 			end
+			table.insert(
+				rays,
+				{ position = hit and hit.Position or origin + ray * math.max(85, g.Range * 2), hit = hit ~= nil }
+			)
 		end
+		s.trickShot = nil
 		if mode.Training then
 			s.shots = (s.shots or 0) + 1
 			s.hits = (s.hits or 0) + (connected and 1 or 0)
@@ -3116,9 +3405,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		remote:FireClient(p, "Kick", g.Vertical, g.Horizontal)
 		if connected then
-			remote:FireClient(p, "HitConfirm")
+			remote:FireClient(p, "HitConfirm", headshot)
 		end
-		remote:FireAllClients("Shot", r.Position + Vector3.new(0, 1.5, 0), dir)
+		remote:FireAllClients("Shot", origin, rays)
 		return
 	end
 	if action == "Melee" and (s.stance or s.weapon == "Knife") and type(b) == "table" then
@@ -3694,6 +3983,7 @@ return function(gui, remote, p)
 	local UIS = game:GetService("UserInputService")
 	local CAS = game:GetService("ContextActionService")
 	local Run = game:GetService("RunService")
+	local config = require(game.ReplicatedStorage.CombatAlpha.Config)
 	local label = Instance.new("TextLabel")
 	label.Name = "CombatInteraction"
 	label.Size = UDim2.new(0.64, 0, 0, 60)
@@ -3706,7 +3996,7 @@ return function(gui, remote, p)
 	label.TextWrapped = true
 	label.Parent = gui
 	local function capture(_, input)
-		if input == Enum.UserInputState.Begin then
+		if input == Enum.UserInputState.Begin and not UIS:GetFocusedTextBox() then
 			remote:FireServer(
 				p:GetAttribute("CapturedBy") and "EscapeCapture"
 					or p:GetAttribute("CarryingUntil") and "ReleaseCapture"
@@ -3715,9 +4005,17 @@ return function(gui, remote, p)
 		end
 		return Enum.ContextActionResult.Sink
 	end
-	CAS:BindAction("CaptureOrEscape", capture, true, Enum.KeyCode.B)
+	CAS:BindAction("CaptureOrEscape", capture, true, Enum.KeyCode[config.CaptureKey or "J"])
 	CAS:SetTitle("CaptureOrEscape", "Capture / Release")
 	CAS:SetPosition("CaptureOrEscape", UDim2.new(1, -220, 1, -210))
+	CAS:BindAction("RequestRevival", function(_, input)
+		if input == Enum.UserInputState.Begin then
+			remote:FireServer("RequestHelp")
+		end
+		return Enum.ContextActionResult.Sink
+	end, true, Enum.KeyCode[config.HelpKey or "K"])
+	CAS:SetTitle("RequestRevival", "Need revival")
+	CAS:SetPosition("RequestRevival", UDim2.new(1, -290, 1, -270))
 	local function trick()
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		if
@@ -3754,15 +4052,52 @@ return function(gui, remote, p)
 	second.Activated:Connect(function()
 		remote:FireServer("SecondChance")
 	end)
+	remote.OnClientEvent:Connect(function(kind, who)
+		if kind ~= "ReviveHelp" or typeof(who) ~= "Instance" or not who:IsA("Player") then
+			return
+		end
+		local char = who.Character
+		local head = char and char:FindFirstChild("Head")
+		if not head then
+			return
+		end
+		local marker = Instance.new("BillboardGui")
+		marker.Adornee = head
+		marker.Size = UDim2.fromOffset(160, 40)
+		marker.StudsOffset = Vector3.new(0, 3, 0)
+		marker.MaxDistance = 120
+		marker.AlwaysOnTop = true
+		marker.Parent = gui
+		local text = Instance.new("TextLabel", marker)
+		text.Size = UDim2.fromScale(1, 1)
+		text.Text = "ALLY NEEDS REVIVAL"
+		text.TextScaled = true
+		text.TextColor3 = Color3.fromRGB(100, 230, 230)
+		text.BackgroundTransparency = 0.4
+		game:GetService("Debris"):AddItem(marker, 3)
+	end)
 	Run.RenderStepped:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		local down = p:GetAttribute("DownedUntil")
 		local revive = p:GetAttribute("RevivingUntil")
 		local held = p:GetAttribute("CarryingUntil")
 		local captured = p:GetAttribute("CapturedBy")
+		local helpButton = CAS:GetButton("RequestRevival")
+		if helpButton then
+			helpButton.Visible = down ~= nil
+		end
+		local captureButton = CAS:GetButton("CaptureOrEscape")
+		if captureButton then
+			captureButton.Visible = not p:GetAttribute("InLobby")
+				and (captured ~= nil or held ~= nil or p:GetAttribute("Weapon") == "Gun")
+		end
+		local trickButton = CAS:GetButton("AerialTrick")
+		if trickButton then
+			trickButton.Visible = not p:GetAttribute("InLobby") and not down and p:GetAttribute("Weapon") == "Gun"
+		end
 		label.Visible = down ~= nil or revive ~= nil or held ~= nil
 		if captured then
-			label.Text = "CAPTURED • press B / Escape three times to break free"
+			label.Text = "CAPTURED • press J / Escape three times to break free"
 		elseif down then
 			label.Text = string.format(
 				"DOWNED • %.1fs • ally hold E to revive%s",
@@ -3776,7 +4111,7 @@ return function(gui, remote, p)
 			)
 		elseif held then
 			label.Text =
-				string.format("CAPTURING • %.1fs • B / Release • reduced accuracy", math.max(0, held - now))
+				string.format("CAPTURING • %.1fs • J / Release • reduced accuracy", math.max(0, held - now))
 		end
 		CAS:SetTitle("CaptureOrEscape", captured and "Escape" or held and "Release" or "Capture")
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
@@ -3902,6 +4237,8 @@ moduleConfig.Name = "Config"
 moduleConfig.Source = [====[
 local Config = {
 	FeintKey = "H",
+	CaptureKey = "J",
+	HelpKey = "K",
 	CaptureEnabled = true, -- casual only; requires Studio balancing
 	SecondChance = { Enabled = false, StudioPreview = false, ProductId = 0, ProposedRobux = 15 },
 	Mode = "Lobby", -- Lobby, Duel, Duos, TeamElimination, Training
@@ -5673,6 +6010,86 @@ return function(gui, remote, root, player, reduced)
 end
 ]====]
 moduleExtinctionHUD.Parent = root
+local moduleGunEffects = Instance.new("ModuleScript")
+moduleGunEffects.Name = "GunEffects"
+moduleGunEffects.Source = [====[
+-- Cosmetic-only local pool. No hitboxes, touches, damage or physics ownership.
+local Effects = {}
+local Run = game:GetService("RunService")
+local free, live = {}, {}
+local allocated = 0
+local cap = 96
+local function take()
+	local part = table.remove(free)
+	if not part then
+		if allocated >= cap then
+			return
+		end
+		allocated += 1
+		part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.CastShadow = false
+		part.Material = Enum.Material.Neon
+	end
+	part.Parent = workspace
+	part.Transparency = 0.35
+	return part
+end
+local function add(frame, size, color, duration)
+	local p = take()
+	if not p then
+		return
+	end
+	p.CFrame = frame
+	p.Size = size
+	p.Color = color
+	live[p] = { finish = os.clock() + duration, duration = duration }
+end
+Run.RenderStepped:Connect(function()
+	local now = os.clock()
+	for p, e in live do
+		if now >= e.finish then
+			live[p] = nil
+			p.Parent = nil
+			table.insert(free, p)
+		else
+			p.Transparency = 0.4 + 0.6 * (1 - (e.finish - now) / e.duration)
+		end
+	end
+end)
+function Effects.shot(origin, rays, reduced, mobile)
+	local cam = workspace.CurrentCamera
+	if not cam or (cam.CFrame.Position - origin).Magnitude > 180 or type(rays) ~= "table" then
+		return
+	end
+	local limit = mobile and 2 or 4
+	for i = 1, math.min(limit, #rays) do
+		local endpoint = rays[i].position
+		local delta = endpoint - origin
+		local length = math.min(180, delta.Magnitude)
+		if length > 0.01 then
+			local finish = origin + delta.Unit * length
+			add(
+				CFrame.lookAt((origin + finish) / 2, finish),
+				Vector3.new(0.035, 0.035, length),
+				Color3.fromRGB(220, 190, 125),
+				reduced and 0.035 or 0.065
+			)
+		end
+		if rays[i].hit and not reduced and (endpoint - cam.CFrame.Position).Magnitude < 100 then
+			add(CFrame.new(endpoint), Vector3.one * 0.16, Color3.fromRGB(220, 225, 230), 0.11)
+		end
+	end
+	if not reduced then
+		add(CFrame.new(origin), Vector3.one * 0.25, Color3.fromRGB(255, 210, 140), 0.04)
+	end
+end
+return Effects
+]====]
+moduleGunEffects.Parent = root
 local moduleGunsmith = Instance.new("ModuleScript")
 moduleGunsmith.Name = "Gunsmith"
 moduleGunsmith.Source = [====[
@@ -6341,31 +6758,29 @@ Falcon={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.22000},
 {"Module","Rose",{0.22000,0.38500,-1.37500},{0.12000,0.09400,0.03400}},
 }},
 DaggerL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.11600,0.30600,1.12000}},
+{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.07200,0.30600,1.12000}},
 {"Edge","Ice",{0.00000,-0.07832,-0.94000},{0.01700,0.14935,1.12000}},
 {"Rune","Pulse",{0.00000,0.04697,-0.94000},{0.07500,0.08965,1.12000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Pulse",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 DaggerR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.11600,0.30600,1.12000}},
+{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.07200,0.30600,1.12000}},
 {"Edge","Ice",{0.00000,-0.07832,-0.94000},{0.01700,0.14935,1.12000}},
 {"Rune","Pulse",{0.00000,0.04697,-0.94000},{0.07500,0.08965,1.12000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Pulse",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 ButterflyL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.11600,0.21700,0.98500}},
+{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.07200,0.21700,0.98500}},
 {"Edge","Ice",{0.00000,0.00818,-0.87250},{0.01700,0.20235,0.98500}},
 {"Rune","Rose",{0.00000,0.07799,-0.87250},{0.07500,0.07601,0.98500}},
 {"Grip","Graphite",{0.00000,-0.07900,-0.00000},{0.14200,0.11100,0.73200}},
@@ -6379,7 +6794,7 @@ ButterflyL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},
 {"Guard","Ice",{-0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
 }},
 ButterflyR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.11600,0.21700,0.98500}},
+{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.07200,0.21700,0.98500}},
 {"Edge","Ice",{0.00000,0.00818,-0.87250},{0.01700,0.20235,0.98500}},
 {"Rune","Rose",{0.00000,0.07799,-0.87250},{0.07500,0.07601,0.98500}},
 {"Grip","Graphite",{0.00000,-0.07900,-0.00000},{0.14200,0.11100,0.73200}},
@@ -6393,206 +6808,192 @@ ButterflyR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700}
 {"Guard","Ice",{0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
 }},
 KarambitL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.11600,0.67700,0.62400}},
+{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.07200,0.67700,0.62400}},
 {"Edge","Ice",{0.00000,0.19831,-0.69200},{0.01700,0.66662,0.62400}},
 {"Rune","Flame",{0.00000,0.29883,-0.69200},{0.07500,0.48155,0.62400}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 {"Guard","Ice",{-0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
 }},
 KarambitR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.11600,0.67700,0.62400}},
+{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.07200,0.67700,0.62400}},
 {"Edge","Ice",{0.00000,0.19831,-0.69200},{0.01700,0.66662,0.62400}},
 {"Rune","Flame",{0.00000,0.29883,-0.69200},{0.07500,0.48155,0.62400}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 {"Guard","Ice",{0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
 }},
 TantoL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.11600,0.30600,1.12700}},
+{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.07200,0.30600,1.12700}},
 {"Edge","Ice",{0.00000,-0.00342,-0.94350},{0.01700,0.27516,1.12700}},
 {"Rune","Viridian",{0.00000,0.10272,-0.94350},{0.07500,0.08417,1.12700}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Viridian",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Viridian",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 TantoR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.11600,0.30600,1.12700}},
+{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.07200,0.30600,1.12700}},
 {"Edge","Ice",{0.00000,-0.00342,-0.94350},{0.01700,0.27516,1.12700}},
 {"Rune","Viridian",{0.00000,0.10272,-0.94350},{0.07500,0.08417,1.12700}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Viridian",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Viridian",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 ReaperL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.11600,0.62800,0.80600}},
+{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.07200,0.62800,0.80600}},
 {"Edge","Ice",{0.00000,0.14681,-0.78300},{0.01700,0.61762,0.80600}},
 {"Rune","Rose",{0.00000,0.26233,-0.78300},{0.07500,0.40254,0.80600}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Rose",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.65000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 ReaperR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.11600,0.62800,0.80600}},
+{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.07200,0.62800,0.80600}},
 {"Edge","Ice",{0.00000,0.14681,-0.78300},{0.01700,0.61762,0.80600}},
 {"Rune","Rose",{0.00000,0.26233,-0.78300},{0.07500,0.40254,0.80600}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Rose",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.65000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 PhantomL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.11600,0.29300,1.27000}},
+{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.07200,0.29300,1.27000}},
 {"Edge","Ice",{0.00000,0.02054,-1.01500},{0.01700,0.27908,1.27000}},
 {"Rune","Orchid",{0.00000,0.07754,-1.01500},{0.07500,0.17572,1.27000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Orchid",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 PhantomR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.11600,0.29300,1.27000}},
+{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.07200,0.29300,1.27000}},
 {"Edge","Ice",{0.00000,0.02054,-1.01500},{0.01700,0.27908,1.27000}},
 {"Rune","Orchid",{0.00000,0.07754,-1.01500},{0.07500,0.17572,1.27000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Orchid",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 CrystalL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.11600,0.48200,1.06200}},
+{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.07200,0.48200,1.06200}},
 {"Edge","Ice",{0.00000,-0.12232,-0.91100},{0.01700,0.23735,1.06200}},
 {"Rune","Pulse",{0.00000,0.07338,-0.91100},{0.07500,0.14245,1.06200}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Pulse",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 CrystalR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.11600,0.48200,1.06200}},
+{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.07200,0.48200,1.06200}},
 {"Edge","Ice",{0.00000,-0.12232,-0.91100},{0.01700,0.23735,1.06200}},
 {"Rune","Pulse",{0.00000,0.07338,-0.91100},{0.07500,0.14245,1.06200}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Pulse",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 KunaiL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.11600,0.44200,0.77000}},
+{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.07200,0.44200,0.77000}},
 {"Edge","Ice",{0.00000,-0.11306,-0.76500},{0.01700,0.21589,0.77000}},
 {"Rune","Flame",{0.00000,0.06780,-0.76500},{0.07500,0.12959,0.77000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 KunaiR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.11600,0.44200,0.77000}},
+{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.07200,0.44200,0.77000}},
 {"Edge","Ice",{0.00000,-0.11306,-0.76500},{0.01700,0.21589,0.77000}},
 {"Rune","Flame",{0.00000,0.06780,-0.76500},{0.07500,0.12959,0.77000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Cloth",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Graphite",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 {"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
 }},
 CelestialL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.11600,0.43300,1.22000}},
+{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.07200,0.43300,1.22000}},
 {"Edge","Brass",{0.00000,0.02290,-0.99000},{0.01700,0.36981,1.22000}},
 {"Rune","Brass",{0.00000,0.12071,-0.99000},{0.07500,0.18218,1.22000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Brass",{0.00000,0.00000,0.07250},{0.25694,0.25694,0.55900}},
 {"Guard","Brass",{-0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 CelestialR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.11600,0.43300,1.22000}},
+{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.07200,0.43300,1.22000}},
 {"Edge","Brass",{0.00000,0.02290,-0.99000},{0.01700,0.36981,1.22000}},
 {"Rune","Brass",{0.00000,0.12071,-0.99000},{0.07500,0.18218,1.22000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Brass",{0.00000,0.00000,0.07250},{0.25694,0.25694,0.55900}},
 {"Guard","Brass",{0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 ObsidianL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Black",{0.00000,0.03700,-0.90000},{0.11600,0.43800,1.04000}},
+{"Blade","Black",{0.00000,0.03700,-0.90000},{0.07200,0.43800,1.04000}},
 {"Edge","Ice",{0.00000,-0.04046,-0.90000},{0.01700,0.28308,1.04000}},
 {"Rune","Orchid",{0.00000,0.10543,-0.90000},{0.07500,0.12594,1.04000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Ice",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Orchid",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 ObsidianR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Black",{0.00000,0.03700,-0.90000},{0.11600,0.43800,1.04000}},
+{"Blade","Black",{0.00000,0.03700,-0.90000},{0.07200,0.43800,1.04000}},
 {"Edge","Ice",{0.00000,-0.04046,-0.90000},{0.01700,0.28308,1.04000}},
 {"Rune","Orchid",{0.00000,0.10543,-0.90000},{0.07500,0.12594,1.04000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Ice",{0.00000,0.00000,0.01000},{0.19898,0.19898,0.43400}},
 {"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
 {"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
 {"Guard","Orchid",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 SovereignL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Black",{0.00000,0.00000,-1.01000},{0.11600,0.44600,1.26000}},
+{"Blade","Black",{0.00000,0.00000,-1.01000},{0.07200,0.44600,1.26000}},
 {"Edge","Brass",{0.00000,-0.11296,-1.01000},{0.01700,0.22008,1.26000}},
 {"Rune","Brass",{0.00000,0.06776,-1.01000},{0.07500,0.13208,1.26000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
-{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Brass",{0.00000,0.00000,0.07250},{0.25694,0.25694,0.55900}},
 {"Guard","Brass",{-0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
 SovereignR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
-{"Blade","Black",{0.00000,0.00000,-1.01000},{0.11600,0.44600,1.26000}},
+{"Blade","Black",{0.00000,0.00000,-1.01000},{0.07200,0.44600,1.26000}},
 {"Edge","Brass",{0.00000,-0.11296,-1.01000},{0.01700,0.22008,1.26000}},
 {"Rune","Brass",{0.00000,0.06776,-1.01000},{0.07500,0.13208,1.26000}},
-{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
-{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
-{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
-{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Grip","Black",{0.00000,0.00000,0.00500},{0.23976,0.19661,0.71000}},
+{"Grip","Brass",{0.00000,0.00000,0.07250},{0.25694,0.25694,0.55900}},
 {"Guard","Brass",{0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
 {"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
 }},
@@ -6624,6 +7025,7 @@ moduleMeshLibrary.Name = "MeshLibrary"
 moduleMeshLibrary.Source = [====[
 -- Geometry is imported in Edit mode. Never accept asset references from remotes.
 local index = require(script.Parent.MeshIndex)
+local Registry = require(script.Parent.AssetRegistry)
 local library = {}
 local storage = game:GetService("ReplicatedStorage")
 local classes = { SMG = "Wasp", AR = "Raptor", Shotgun = "Breach", LMG = "Atlas", Sniper = "Longshot", DMR = "Falcon" }
@@ -6642,7 +7044,8 @@ local function templates(label)
 	if not folder or not data then
 		return
 	end
-	local kit = folder:FindFirstChild((data.Pivot or data.Wrist) and label:sub(1, -2) or label)
+	local kit = folder:FindFirstChild(Registry.approved(label) or "")
+		or folder:FindFirstChild((data.Pivot or data.Wrist) and label:sub(1, -2) or label)
 	if not kit then
 		return
 	end
@@ -8491,7 +8894,8 @@ return function(players, run, eligible, participant, credit, disable, captureAll
 				params.FilterType = Enum.RaycastFilterType.Exclude
 				params.FilterDescendantsInstances = { p.Character, v.Character }
 				local offset = r.CFrame.LookVector * 2
-				if workspace:Raycast(r.Position, offset, params) then
+				params.RespectCanCollide = true
+				if workspace:Blockcast(r.CFrame, Vector3.new(3, 4, 3), offset, params) then
 					service.release(p)
 				else
 					e.root.CFrame = r.CFrame * CFrame.new(0, 0, -2)
@@ -8533,6 +8937,15 @@ local moduleSettings = Instance.new("ModuleScript")
 moduleSettings.Name = "Settings"
 moduleSettings.Source = [====[
 local Settings = {}
+local function bounded(value, default, low, high)
+	if value == nil then
+		return default
+	end
+	if type(value) ~= "number" or value ~= value or value < low or value > high then
+		return nil
+	end
+	return value
+end
 function Settings.clean(value)
 	if
 		type(value) ~= "table"
@@ -8541,11 +8954,219 @@ function Settings.clean(value)
 	then
 		return nil
 	end
-	return { fov = value.fov, reduced = value.reduced }
+	local out = { fov = value.fov, reduced = value.reduced }
+	for key, rule in
+		{ sensitivity = { 1, 0.25, 2 }, adsSensitivity = { 0.75, 0.25, 1.5 }, touchScale = { 1, 0.8, 1.3 } }
+	do
+		out[key] = bounded(value[key], table.unpack(rule))
+		if out[key] == nil then
+			return nil
+		end
+	end
+	if value.flashes ~= nil and type(value.flashes) ~= "boolean" then
+		return nil
+	end
+	out.flashes = value.flashes == true
+	if value.quality ~= nil and value.quality ~= "Low" and value.quality ~= "High" then
+		return nil
+	end
+	out.quality = value.quality or "High"
+	if value.volumes ~= nil and type(value.volumes) ~= "table" then
+		return nil
+	end
+	out.volumes = {}
+	for _, channel in { "Music", "Weapons", "Combat", "UI", "Announcements" } do
+		out.volumes[channel] = bounded(value.volumes and value.volumes[channel], 0.65, 0, 1)
+		if out.volumes[channel] == nil then
+			return nil
+		end
+	end
+	return out
 end
 return Settings
 ]====]
 moduleSettings.Parent = root
+local moduleTrainingGuide = Instance.new("ModuleScript")
+moduleTrainingGuide.Name = "TrainingGuide"
+moduleTrainingGuide.Source = [====[
+-- A local practice guide, never an authority for rewards, ranks or unlocks.
+return function(gui, p, page)
+	local Run = game:GetService("RunService")
+	local steps = {
+		{
+			"Equip your primary",
+			"Press 1 or tap Gun. Aim manually at a target.",
+			function()
+				return p:GetAttribute("Weapon") == "Gun"
+			end,
+		},
+		{
+			"Fire at a target",
+			"Aim and fire. Ammo must decrease.",
+			function(base)
+				return (p:GetAttribute("Ammo") or 999) < base.ammo
+			end,
+		},
+		{
+			"Sprint",
+			"Hold Shift or tap Sprint and move.",
+			function()
+				return p:GetAttribute("Sprint") == true
+			end,
+		},
+		{
+			"Slide",
+			"Reach sprint speed, then Ctrl or Slide.",
+			function()
+				return p:GetAttribute("Sliding") == true
+			end,
+		},
+		{
+			"Slide jump",
+			"Jump during a slide. Carry momentum manually.",
+			function()
+				return p:GetAttribute("Pose") == "SlideJump"
+			end,
+		},
+		{
+			"Equip knives",
+			"Press 2 or tap Knives.",
+			function()
+				return p:GetAttribute("Weapon") == "Knife"
+			end,
+		},
+		{
+			"Hold and release dash",
+			"Q / hold Dash: immediate burst, release to stop. 8–24 studs; 0.6s maximum.",
+			function()
+				return p:GetAttribute("DashStatus") == "DASHING"
+			end,
+		},
+		{
+			"Dash again without swapping",
+			"Wait one second after ending; then dash again with knives.",
+			function(base)
+				return (p:GetAttribute("DashStart") or 0) > base.dash
+			end,
+		},
+		{
+			"Wall run",
+			"Jump alongside a marked wall. Hold jump; release to wall jump.",
+			function()
+				return (p:GetAttribute("WallSide") or 0) ~= 0
+			end,
+		},
+		{
+			"Use a power",
+			"Aim Z, X or V at a target. Each action is manual.",
+			function()
+				local id = p:GetAttribute("Pose") or ""
+				return id:match("[ZXV]$") ~= nil
+			end,
+		},
+		{
+			"Manual martial arts",
+			"C toggles stance. Use primary and secondary with movement directions.",
+			function()
+				return p:GetAttribute("Stance") and (p:GetAttribute("AttackDirection") or "") ~= ""
+			end,
+		},
+		{
+			"Directional guard",
+			"Hold F then W/A/S/D; touch users choose a direction. Match the incoming strike.",
+			function()
+				return (p:GetAttribute("Guard") or "") ~= ""
+			end,
+		},
+		{
+			"Feint",
+			"Begin a melee attack, then H during startup.",
+			function()
+				return p:GetAttribute("Pose") == "Feint"
+			end,
+		},
+		{
+			"Compare a Gunsmith build",
+			"Open B / Gunsmith. Read exact ADS, movement and recoil trade-offs.",
+			function()
+				return page.Visible
+			end,
+		},
+	}
+	local button = Instance.new("TextButton", gui)
+	button.Size = UDim2.fromOffset(150, 32)
+	button.Position = UDim2.new(0, 12, 0, 190)
+	button.Text = "TRAINING GUIDE"
+	button.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
+	button.TextColor3 = Color3.new(1, 1, 1)
+	local panel = Instance.new("Frame", gui)
+	panel.Size = UDim2.new(0.32, 120, 0, 176)
+	panel.Position = UDim2.new(0, 12, 0.34, 0)
+	panel.BackgroundColor3 = Color3.fromRGB(23, 26, 33)
+	panel.Visible = false
+	local text = Instance.new("TextLabel", panel)
+	text.Size = UDim2.new(1, -20, 1, -48)
+	text.Position = UDim2.fromOffset(10, 6)
+	text.TextWrapped = true
+	text.TextSize = 16
+	text.Font = Enum.Font.Gotham
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.new(1, 1, 1)
+	local index, base = 1, {}
+	local function snapshot()
+		base = { ammo = p:GetAttribute("Ammo") or 0, dash = p:GetAttribute("DashStart") or 0 }
+	end
+	local function nextStep()
+		index += 1
+		snapshot()
+	end
+	local skip = Instance.new("TextButton", panel)
+	skip.Size = UDim2.fromOffset(120, 30)
+	skip.Position = UDim2.new(0, 8, 1, -36)
+	skip.Text = "Skip practice step"
+	skip.Activated:Connect(nextStep)
+	local close = Instance.new("TextButton", panel)
+	close.Size = UDim2.fromOffset(80, 30)
+	close.Position = UDim2.new(1, -88, 1, -36)
+	close.Text = "Close"
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	button.Activated:Connect(function()
+		panel.Visible = not panel.Visible
+		index = 1
+		snapshot()
+	end)
+	local elapsed = 0
+	Run.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 0.1 then
+			return
+		end
+		elapsed = 0
+		button.Visible = p:GetAttribute("InTraining") == true
+		if not button.Visible then
+			panel.Visible = false
+		end
+		if not panel.Visible then
+			return
+		end
+		local step = steps[index]
+		if not step then
+			text.Text =
+				"Practice complete. In team elimination, hold E/touch by a downed ally for 3 seconds to revive at 40 HP. Once per round. K requests help; J captures/releases. No rewards or gameplay unlocks are tied to this guide."
+			skip.Visible = false
+			return
+		end
+		skip.Visible = true
+		text.Text = string.format("%d / %d • %s\n\n%s", index, #steps, step[1], step[2])
+		if step[3](base) then
+			nextStep()
+		end
+	end)
+end
+]====]
+moduleTrainingGuide.Parent = root
 local moduleTransferJournal = Instance.new("ModuleScript")
 moduleTransferJournal.Name = "TransferJournal"
 moduleTransferJournal.Source = [====[

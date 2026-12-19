@@ -1,6 +1,6 @@
 # DEADSHIFT • Studio playtest candidate
 
-This visual development build continues PR #6 at d37c06e. See [Blender assets and Studio import](art/README.md) for the model pack, renders and editable animation workflow. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
+This current-main beta development build preserves the complete previous implementation. See [audit](AUDIT.md) and [release status](RELEASE.md) for remaining work. See [Blender assets and Studio import](art/README.md) for the model pack, renders and editable animation workflow. Start with solo Training to compare an Atlas and a Wasp using the same avatar. The physical lobby is the default. Walk to a pillar and press E or tap its prompt. Set Config.Mode to a named mode for direct Studio testing.
 
 ## Studio installation
 
@@ -25,7 +25,7 @@ Elimination rounds allow 20 seconds of preparation for equipment changes. Ties r
 - Start with paired knives. Use 1 for the primary, 2 for knives, R for reload, G to inspect. Aim with the mouse. Left click fires, right click aims. Hold primary for automatic classes. Keep the trigger held through sprint recovery.
 - Vector uses Z to launch, X to pull, C to toggle manual stance and V to repel. Aim each action. Hold F and choose A, D, W or S for left, right, high or low. H feints during the first 55% of melee startup. Change FeintKey in Config to rebind.
 - B toggles [Gunsmith](GUNSMITH.md) during preparation or Training. T cycles stationary, moving and guard drills in Training. Approach within eight studs for the guard drill. The accuracy display counts shots with at least one hit.
-- Touch uses the movement stick, camera drag, jump, action grid, four directional guards and explicit directional attacks. Kick/ADS follows the equipped item. Use landscape mode. Wall jump and inspection currently use keyboard inputs.
+- Touch uses the movement stick, camera drag, jump, action grid, four directional guards and explicit directional attacks. Kick/ADS follows the equipped item. Use landscape mode. Wall jump and inspection have explicit touch actions.
 
 | Stance input | Primary | Secondary |
 |---|---|---|
@@ -67,7 +67,7 @@ All eight styles have prototype Z/X/V implementations and manual stance modifier
 
 Preset slots use DataStore UpdateAsync with a versioned schema and bounded retries. The menu reports storage status. Enable Studio API services only in a separate published test experience to verify persistence. A failed load prevents saving. Session builds still work while storage is unavailable. Preset display names use the restricted ASCII alphabet.
 
-Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. The lobby runs one local match or Training session at a time. Reserved-server matchmaking, cross-server parties, reconnection, leaderboards and seasons remain outstanding.
+Ranked remains disabled in development. See RANKED.md. No live RP, matchmaking or rewards are enabled. The lobby runs one local match or Training session at a time. Reserved-server and season/leaderboard adapters exist behind disabled flags; cross-server parties, durable match recovery and mid-match reconnection remain incomplete.
 
 The new power runtime compiles, but its world physics and collision paths require Studio testing. CLI simulations exercise the server input gates with a substituted power dispatcher. They do not validate every ability in a Roblox world. Distinct stance timing and force modifiers reuse the manual moves and procedural poses. Full per-style animation sets, professional assets, a selection avatar preview and ranked UI remain pending.
 
@@ -85,7 +85,7 @@ Studio checklist for this update
 - Verify lobby safe-zone behavior, queue toggles, player return, respawn and objective interactions with multiple clients. Ranked continues in development mode.
 
 
-See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV and reduced motion are session settings. The Locker opens cosmetic equipment and Gunsmith. The Shop previews the catalog with purchases disabled. See [Cosmetics](COSMETICS.md), [Studio tests](STUDIO_TESTS.md) and [asset manifest](ASSETS.md).
+See [Game modes](MODES.md) for current rules and [Release checklist](RELEASE.md) for verification status and required assets. FOV, reduced motion and accessibility preferences use the existing profile settings save path. The Locker opens cosmetic equipment and Gunsmith. The Shop previews the catalog with purchases disabled. See [Cosmetics](COSMETICS.md), [Studio tests](STUDIO_TESTS.md) and [asset manifest](ASSETS.md).
 
 ### Published beta services
 
@@ -93,4 +93,12 @@ The default build uses local queues. For a private published test deployment, fo
 
 ## Downing, revival, capture and aerial controls
 
-See [COMBAT_MECHANICS.md](COMBAT_MECHANICS.md). Hold E/touch on a downed ally to revive. B/touch captures a nearby downed enemy while holding a gun, releases a captive, or attempts escape when captured. Airborne S/touch requests the manual trick-shot pose. New poses are procedural and need Studio alignment checks. Casual Second Chance is separately labeled; actual payments are unavailable. Its opt-in Studio preview is free and never runs on published servers.
+See [COMBAT_MECHANICS.md](COMBAT_MECHANICS.md). Hold E/touch on a downed ally to revive. J/touch captures a nearby downed enemy while holding a gun, releases a captive, or attempts escape when captured. Airborne S/touch requests the manual trick-shot pose. New poses are procedural and need Studio alignment checks. Casual Second Chance is separately labeled; actual payments are unavailable. Its opt-in Studio preview is free and never runs on published servers.
+
+## Beta polish controls and accessibility
+
+B remains Gunsmith. Capture/Release/Escape defaults to J (Config.CaptureKey); K/touch requests teammate help when downed (five-second rate limit). Open ACCESSIBILITY for mouse/ADS sensitivity, reduced flashes, quality, touch-button size and Music/Weapons/Combat/UI/Announcements volume. Changes are debounced before the existing server-validated settings save. Saving requires a successfully loaded profile; failure does not replace ownership data. Per-button saved positions and full key remapping are not implemented.
+
+In Training, TRAINING GUIDE opens optional sequential practice steps. It observes gameplay state; skip/close never awards currency, equipment, ranks or achievements. Native E/touch revival is practiced with a teammate in elimination, not against the solo training dummy.
+
+Gun tracers/impacts use server results; amber feedback identifies a confirmed head hit. AERIAL SHIFT recognizes only an eligible final elimination. This has no damage or cooldown bonus. AudioConfig is an empty owner-configured sound manifest, not a set of working uploaded sounds.

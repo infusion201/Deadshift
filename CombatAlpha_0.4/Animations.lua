@@ -111,6 +111,15 @@ return function(players, run, reducedMotion)
 			elseif (p:GetAttribute("TrickUntil") or 0) > now then
 				id, hit = "Trick", 1
 			end
+			local hum = c:FindFirstChildOfClass("Humanoid")
+			local air = hum and hum.FloorMaterial == Enum.Material.Air
+			if rig.wasAir and not air then
+				rig.landed = now
+			end
+			rig.wasAir = air
+			if id == "" and rig.landed and now - rig.landed < 0.18 then
+				id, hit = "Landing", 1 - (now - rig.landed) / 0.18
+			end
 			local override = clips[rig.r15 and "R15" or "R6"][id]
 			if id ~= rig.id then
 				rig.id = id
@@ -124,6 +133,7 @@ return function(players, run, reducedMotion)
 					clip.AnimationId = "rbxassetid://" .. override
 					local track = animator:LoadAnimation(clip)
 					track.Priority = Enum.AnimationPriority.Action
+					track.Looped = id == "Downed" or id == "Revive" or id == "Capture" or id == "Captive"
 					track:Play(0.05)
 					rig.track = track
 					clip:Destroy()

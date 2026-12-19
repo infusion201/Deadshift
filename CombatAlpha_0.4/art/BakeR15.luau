@@ -61,6 +61,12 @@ end
 for id, duration in
 	{
 		Dash = 0.6,
+		Downed = 1,
+		Revive = 3,
+		Capture = 1,
+		Captive = 1,
+		Trick = 0.85,
+		Landing = 0.18,
 		Wall = 0.5,
 		Slide = 0.6,
 		WallJump = 0.32,
@@ -71,7 +77,15 @@ for id, duration in
 		Equip = 0.35,
 	}
 do
-	bake(id, id, "", "", duration * 0.47, duration, id == "Reload" and "Gun" or "Knife")
+	bake(
+		id,
+		id,
+		"",
+		"",
+		duration * 0.47,
+		duration,
+		(id == "Reload" or id == "Trick" or id == "Capture") and "Gun" or "Knife"
+	)
 end
 assert(
 	not game.ServerStorage:FindFirstChild(bank.Name),

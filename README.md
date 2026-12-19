@@ -1,53 +1,35 @@
 # DEADSHIFT
 
-The current playable development build is in [CombatAlpha_0.4](CombatAlpha_0.4/README.md). That directory includes all successive beta and visual updates. CombatAlpha_0.1 through CombatAlpha_0.3 are archived prototypes.
+The current game is in [CombatAlpha_0.4](CombatAlpha_0.4/README.md). Main includes the successive combat, movement, cosmetic and visual milestones. Alpha 0.1–0.3 are archived prototypes.
 
-Run [CombatAlpha_Installer.lua](CombatAlpha_0.4/CombatAlpha_Installer.lua) in Roblox Studio's Edit-mode Command Bar. Follow the [installation and controls guide](CombatAlpha_0.4/README.md), then the [mesh import instructions](CombatAlpha_0.4/art/README.md).
+This is a **beta development/playtest build**, not production-ready. Studio multiplayer, mobile devices, asset permissions and published services remain unverified. [Current release checklist](CombatAlpha_0.4/RELEASE.md) · [Audit and blockers](CombatAlpha_0.4/AUDIT.md).
 
-[Studio tests](CombatAlpha_0.4/STUDIO_TESTS.md) · [Published tests](CombatAlpha_0.4/PUBLISHED_TESTS.md) · [Assets](CombatAlpha_0.4/ASSETS.md) · [Release status](CombatAlpha_0.4/RELEASE.md)
+## Launch in Roblox Studio
 
-Live ranked, purchases, trading and crates remain disabled. Studio multiplayer and published-server verification remain outstanding.
+1. Open a separate test place in Edit mode and back it up.
+2. Run the complete [Studio installer](CombatAlpha_0.4/CombatAlpha_Installer.lua) in the Command Bar. It installs the client/server/modules, lobby and procedural map/model fallbacks. Reinstall only in Edit mode; back up local Config/template edits first.
+3. Keep Config.Mode = "Lobby", or use "Training" for a one-player baseline. Press Play; approach a mode pillar and interact. Use Server & Clients for multiplayer.
+4. For detailed visual meshes, follow the [art import guide](CombatAlpha_0.4/art/README.md). GLBs are not automatically uploaded by the installer. Player avatars remain unchanged.
+5. Complete the [Studio tests](CombatAlpha_0.4/STUDIO_TESTS.md), then the [private published tests](CombatAlpha_0.4/PUBLISHED_TESTS.md).
 
-## Exchange development
+## Current movement and combat
 
-Exchange.lua contains isolated server rules for two-party review, revisions, locking, gifting and atomic ledger updates with transaction replay protection. Crates.lua contains free-only configurable reward distributions. These modules are not connected to live inventories or the Locker. They must not be enabled yet.
+Hold Q/touch Dash for an immediate movement burst; release to stop. Tap up to 8 studs, full hold up to 24, maximum hold 0.6 seconds. A **one-second cooldown starts when the dash ends**. Keep knives equipped and repeat; no weapon swapping is required. Sprint, slide-jump, wall-running, weapon weight, powers and manual directional combat remain in place.
 
-Remaining work includes inventory instance migration, scalable durable transaction storage, request privacy and blocking, trading UI, reconnect recovery workers, earned crate grants and atomic opening receipts. Existing cosmetic profiles use boolean entitlements and cannot safely represent transferable duplicate items. The isolated ledger prototype must not replace those profiles.
+[Controls and installation](CombatAlpha_0.4/README.md) · [Downing/revival/capture](CombatAlpha_0.4/COMBAT_MECHANICS.md) · [Gunsmith](CombatAlpha_0.4/GUNSMITH.md) · [Modes](CombatAlpha_0.4/MODES.md).
 
-Run npm ci, python3 build.py, npm run lint and npm test from CombatAlpha_0.4. Tests simulate gameplay and storage. They do not establish production readiness.
+## Latest beta integration work
 
-TransferJournal.lua now provides per-profile escrow and a durable commit decision. Thirty simulated response-loss/restart scenarios pass. Inventory.lua supplies deterministic legacy instance migration and earned-crate receipt rules. These remain integration modules. They are not connected to live Locker profiles, request menus, background recovery discovery or match rewards. Live feature flags remain false.
+- Capture moved to configurable J to resolve the B/Gunsmith conflict; K/touch asks teammates for revival. Capture uses a body-sized wall sweep.
+- Server-confirmed tracers, impacts, headshot markers and AERIAL SHIFT elimination feedback; bounded client effect pooling.
+- Optional Training guide; persistent accessibility settings for sensitivity, ADS sensitivity, effects, touch sizing and five audio channels.
+- Refined original knives, UV-mapped mesh exports, editable Blender/inspection files, new renders and six additional editable R15 animation studies.
+- Owner-reviewed Creator Store asset registry and geometry-only importer. No unapproved assets or fabricated IDs.
 
-The Locker now includes a connected Crates tab. With ReleaseConfig.Crates enabled in an isolated published test deployment, completed non-training matches award an Industrial crate. Players can inspect exact probabilities, confirm opening and receive a persisted cosmetic entitlement. Duplicate cosmetics preserve the existing entitlement without extra gameplay value. Other configured collections are previewable but currently have no automatic award source.
+The existing EXTINCTION cinematic, eight powers, six classes, 4v4/6v6 variants, twelve-player FFA, local parties, cosmetic inventory and crate adapters are preserved. Actual game feel and visual fit require Studio evaluation.
 
-CrateService reserves the selected reward durably before granting through CosmeticStore receipts. Loading the Crates tab retries unfinished delivery. Test response loss, receipt failures, rejoin, mobile layout and all previews before enabling publicly. Automatic background discovery and shutdown-safe match-award retries remain outstanding. Trading and gifting interfaces and live inventory migration remain unfinished.
+## Services remain gated
 
-## Twelve-player variants
+Live purchases, ranked, trading, cross-server transport and crates are disabled by default. The crate Locker flow is connected but requires published storage testing. Trading/gifting escrow and recovery helpers still lack a completed live inventory/UI migration bridge. Ranked/transport foundations still need whole-match recovery, cross-server party and mid-match reconnect work. Casual Second Chance remains a separate disabled payment experiment. No paid competitive advantages are added to standard modes.
 
-The lobby includes TeamElimination12, TeamDeathmatch12, KillConfirmed12, BombDefusal12, PayloadEscort12 and FreeForAll12. Existing four-player team variants remain available. Set Config.Mode to one of these identifiers for direct Studio tests. Team variants assign six unique powers from the eight-style roster. Party capacity is six; the queue still rejects parties larger than the selected mode permits. Maps have six spawn markers per side.
-
-Configure the Roblox place's maximum player count to at least 12 before published testing. Existing maps are reused and have not yet been balanced or performance-tested with twelve clients. Test all objective scoring, spectator targets, mobile scoreboard layout and replication under load.
-
-Downing, revival, capture and aerial shooting now have connected server handlers, controls, HUD and procedural poses. See [combat mechanics](CombatAlpha_0.4/COMBAT_MECHANICS.md) for controls, automated coverage and Studio requirements. Casual Second Chance is a separately labeled prototype; live purchase fulfillment remains unfinished and disabled.
-
-## EXTINCTION prototype
-
-Casual Deathmatch, Kill Confirmed and FFA variants expose a persistent streak indicator and N/touch activation at twenty consecutive confirmed eliminations. A five-second warning precedes opposing-player elimination and victory. The match permits one activation. The blast does not feed elimination streaks. Ranked and objective modes reject activation. Reduced motion suppresses the local sky effect. Audio remains unconfigured.
-
-FFA's score target is now 30 so the twentieth elimination does not immediately end the match before activation. Normal score victory can still end a match during the warning. Test activation, disconnects, scoring races, twelve clients, mobile layout and visual comfort in Studio. See the combat mechanics status below for the subsequent update.
-
-## EXTINCTION cinematic
-
-The five-second warning now drives a shared-origin 3D ascent, trail, charged sphere, implosion, expanding shells, three segmented rings, energy particles and a title reveal. Client geometry is synchronized with workspace server time and cleaned up after 7.5 seconds. Touch devices use fewer ring segments and particles. Reduced motion suppresses bright point lighting and contrast. The camera is never forced or shaken.
-
-An accepted activation takes precedence over score and roster checks until its single detonation decision. Studio must verify countdown replication, client joins, twelve-player frame times, visibility from every map position, cleanup and simultaneous score/disconnect outcomes.
-
-ExtinctionCinema.SoundId is intentionally empty until an authorized deep explosion sound is supplied.
-
-## Combat mechanics update
-
-Based on main `8280e35`. [Feature status and controls](CombatAlpha_0.4/COMBAT_MECHANICS.md) distinguish simulated runtime verification from outstanding Studio playtests. Existing EXTINCTION, weapons, assets and signature dash rules are preserved.
-
-## Current dash rules
-
-Hold Q (or the mobile Dash button) to dash immediately; release to stop. Tap up to 8 studs, full hold up to 24 studs, maximum hold 0.6 seconds. A one-second cooldown starts when the dash ends. **Weapon swapping is no longer required**: keep dual knives equipped and dash again when the HUD says DASH READY. Swapping, powers, revival and resetting cannot shorten the cooldown.
+Run `npm ci`, `python3 build.py`, `npm run lint`, and `npm test` from CombatAlpha_0.4. These are compilation, geometry, simulated gameplay and mocked persistence checks—not Studio or published-server tests.
