@@ -71,3 +71,7 @@ Refined knife geometry with thinner blades, contoured grips and finer bevels. Ad
 Added settings/provenance/help/announcement regressions and UV verification. Updated current-main documentation to distinguish connected features, helper-only foundations and release blockers. Live services remain disabled; no Studio or published-server test pass is claimed.
 
 Final movement review also flattened the dash's facing fallback, preventing a tilted avatar root from turning a vertical aim request into upward dash displacement. Added cardinal/diagonal and degenerate-facing regressions; the one-second end-based cooldown and vertical gravity preservation remain unchanged.
+
+# Locker beta polish
+
+Added owned-item filtering and literal name/rarity search to the existing Locker and Shop. Fixed empty-result preview and equip controls and refreshed filters from server profiles. Suppressed the unpublished Sovereign bundle price in the player-facing preview.

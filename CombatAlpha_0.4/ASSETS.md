@@ -32,3 +32,5 @@ BakeR15 now emits 57 editable sequences / 399 sampled keyframes, including Downe
 `AssetRegistry.lua` is empty/disabled by default. After owner review, `art/ApproveWeapon.luau` can install a Creator Store replacement matching the existing named-component/grip contract; it rejects every LuaSourceContainer and copies only required geometry. License metadata is a required owner record, not automated proof of permission. No asset downloads or asset-ID require calls occur during play.
 
 `AudioConfig.lua` is the only new audio cue manifest. Populate authorized IDs with a channel (Music, Weapons, Combat, UI or Announcements) and bounded volume. Supported calls include weapon IDs, power IDs, accepted Pose names, Dash, DashReady and Streak. Voice count is capped at 24 and transient sounds expire after eight seconds. Long-loop lobby ambience and positional mix refinement remain outstanding. EXTINCTION retains its separate empty SoundId configuration.
+
+Locker search uses the existing catalog and the existing rotating mesh previews. The current GLB and editable animation packs remain the import sources for this build.

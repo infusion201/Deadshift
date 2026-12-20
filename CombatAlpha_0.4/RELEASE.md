@@ -25,3 +25,5 @@ This is a beta development/playtest candidate, not a production release. [Audit 
 | Production release | Blocked by external configuration | Studio/device tests, private published experience, budgets/permissions, persistence/teleport failure verification. |
 
 Never enable live services solely because mocks pass. Use one, two, four, eight and twelve clients as specified in STUDIO_TESTS.md; capture actual results separately.
+
+Locker name and rarity search, ownership filtering and empty-selection handling are connected. Studio touch layout and published inventory refresh still require verification.

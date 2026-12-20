@@ -40,3 +40,5 @@ Test tap, medium hold, full hold, wall collision, downing and death during dash.
 - **Twelve clients:** test 6v6 and FFA, heavy fire with pooled effects (96 local-part cap), several captures/revives, low-quality/reduced-flash modes and mobile frame times. Verify no scene-wide opaque flashes.
 - On physical touch devices, test larger/smaller controls, hold cancellation, inspect/wall-jump buttons and accessibility menu input suppression. Button positions are not individually remappable yet; check overlap at each size.
 - Save each accessibility setting, reconnect, simulate failed profile loads/saves and confirm ownership is unchanged. Check audio category mute with real authorized test cues. No shipped sound IDs exist.
+
+Open Locker and Shop on desktop and phone. Check default ownership filters, literal search, empty results, rotating previews and successful equip after a profile refresh. Verify a storage failure leaves the equipment unchanged and reports the failure. Inspect Sovereign bundle previews for unpublished pricing.

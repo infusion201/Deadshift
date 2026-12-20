@@ -102,3 +102,5 @@ B remains Gunsmith. Capture/Release/Escape defaults to J (Config.CaptureKey); K/
 In Training, TRAINING GUIDE opens optional sequential practice steps. It observes gameplay state; skip/close never awards currency, equipment, ranks or achievements. Native E/touch revival is practiced with a teammate in elimination, not against the solo training dummy.
 
 Gun tracers/impacts use server results; amber feedback identifies a confirmed head hit. AERIAL SHIFT recognizes only an eligible final elimination. This has no damage or cooldown bonus. AudioConfig is an empty owner-configured sound manifest, not a set of working uploaded sounds.
+
+The Locker opens in Owned only mode. Search by item name or rarity and select an item for its rotating preview. Switch to All items to browse unowned cosmetics. The Shop opens in All items mode. Both use the same saved cosmetic profile.

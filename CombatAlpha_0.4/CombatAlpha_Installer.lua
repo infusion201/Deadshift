@@ -4390,6 +4390,7 @@ local Catalog = require(script.Parent.Cosmetics)
 local Models = require(script.Parent.Models)
 local A = require(script.Parent.Arsenal)
 local Effects = require(script.Parent.CosmeticEffects)
+local matches = require(script.Parent.LockerFilter)
 local Run = game:GetService("RunService")
 
 return function(gui, remote, root, player, gunsmith)
@@ -4406,7 +4407,7 @@ return function(gui, remote, root, player, gunsmith)
 		o.Size = UDim2.fromScale(w, h)
 		o.BackgroundColor3 = Color3.fromRGB(41, 49, 64)
 		o.BorderSizePixel = 0
-		if o:IsA("TextLabel") or o:IsA("TextButton") then
+		if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
 			o.Text = text
 			o.TextScaled = true
 			o.Font = Enum.Font.GothamMedium
@@ -4420,10 +4421,15 @@ return function(gui, remote, root, player, gunsmith)
 	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
 	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
 	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
-	local list = widget("ScrollingFrame", panel, "", 0.02, 0.21, 0.29, 0.68)
+	local list = widget("ScrollingFrame", panel, "", 0.02, 0.38, 0.29, 0.51)
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.CanvasSize = UDim2.new()
 	list.ScrollBarThickness = 6
+	local search = widget("TextBox", panel, "", 0.02, 0.21, 0.29, 0.075)
+	search.PlaceholderText = "Search name or rarity"
+	search.ClearTextOnFocus = false
+	local filter = widget("TextButton", panel, "All items", 0.02, 0.295, 0.29, 0.075)
+	local ownedOnly = false
 	local viewport = widget("ViewportFrame", panel, "", 0.33, 0.21, 0.65, 0.45)
 	viewport.Ambient = Color3.fromRGB(170, 180, 205)
 	local world = Instance.new("WorldModel", viewport)
@@ -4468,8 +4474,12 @@ return function(gui, remote, root, player, gunsmith)
 		showcase = nil
 		emblem.Visible = false
 		if not picked then
+			description.Text = "No matching items"
+			equip.Visible = false
+			preview.Visible = false
 			return
 		end
+		preview.Visible = true
 		local selected = picked
 		if selected.Category == "GunSkin" then
 			local gun = selected.Look.Weapon or A.Order[gunIndex]
@@ -4525,14 +4535,17 @@ return function(gui, remote, root, player, gunsmith)
 				.. "\n"
 				.. (bundle.Tagline or "Collection preview")
 				.. "\n"
-				.. (bundle.ProposedPrice and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
+				.. (bundle.ProposedPrice and bundle.ProposedPrice < 100000 and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
 				.. selected.Name
 		end
 		equip.Visible = owned and loaded and not bundle and not equipped
 		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
 	end
 	local function loadCategory(name)
+		local previous = name == category and picked or nil
+		local previousBundle = name == category and bundle or nil
 		category = name
+		picked, bundle = nil, nil
 		list:ClearAllChildren()
 		local layout = Instance.new("UIListLayout", list)
 		layout.Padding = UDim.new(0, 4)
@@ -4542,23 +4555,43 @@ return function(gui, remote, root, player, gunsmith)
 			button.Activated:Connect(choose)
 		end
 		if name == "Bundles" then
-			bundle = Catalog.Bundles[1]
 			for _, entry in Catalog.Bundles do
+				local complete = true
+				for _, id in entry.Items do
+					if not Catalog.owns(profile.owned, id) then
+						complete = false
+						break
+					end
+				end
+				if not matches(entry.Name, nil, search.Text, complete, ownedOnly) then
+					continue
+				end
+				if not bundle or entry == previousBundle then
+					bundle = entry
+				end
 				row(entry.Name, function()
 					bundle = entry
 					picked = Catalog.Items[entry.Items[1]]
 					draw()
 				end)
 			end
-			picked = Catalog.Items[bundle.Items[1]]
+			picked = bundle and Catalog.Items[bundle.Items[1]]
+			if bundle and bundle == previousBundle then
+				picked = previous or picked
+			end
 		else
 			picked = nil
 			bundle = nil
 			for _, item in Catalog.Order do
-				if item.Category ~= name then
+				if
+					item.Category ~= name
+					or not matches(item.Name, item.Rarity, search.Text, Catalog.owns(profile.owned, item.Id), ownedOnly)
+				then
 					continue
 				end
-				picked = picked or item
+				if not picked or item == previous then
+					picked = item
+				end
 				row(item.Name, function()
 					picked = item
 					draw()
@@ -4568,12 +4601,25 @@ return function(gui, remote, root, player, gunsmith)
 		list.CanvasPosition = Vector2.zero
 		draw()
 	end
+	search:GetPropertyChangedSignal("Text"):Connect(function()
+		if panel.Visible then
+			loadCategory(category)
+		end
+	end)
+	filter.Activated:Connect(function()
+		ownedOnly = not ownedOnly
+		filter.Text = ownedOnly and "Owned only" or "All items"
+		loadCategory(category)
+	end)
 	for i, name in ipairs(categories) do
 		widget("TextButton", panel, names[i], 0.02 + (i - 1) * 0.16, 0.115, 0.15, 0.075).Activated:Connect(function()
 			loadCategory(name)
 		end)
 	end
 	preview.Activated:Connect(function()
+		if not picked then
+			return
+		end
 		if bundle then
 			local index = table.find(bundle.Items, picked.Id) or 1
 			picked = Catalog.Items[bundle.Items[index % #bundle.Items + 1]]
@@ -4605,7 +4651,7 @@ return function(gui, remote, root, player, gunsmith)
 			profile = data
 			loaded = available
 			if panel.Visible then
-				draw()
+				loadCategory(category)
 				if not loaded then
 					description.Text ..= "\nInventory storage unavailable"
 				end
@@ -4615,6 +4661,9 @@ return function(gui, remote, root, player, gunsmith)
 		elseif event == "OpenCosmetics" then
 			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
 			builds.Visible = data ~= "Shop"
+			ownedOnly = data ~= "Shop"
+			filter.Text = ownedOnly and "Owned only" or "All items"
+			search.Text = ""
 			panel.Visible = true
 			loadCategory(category)
 			remote:FireServer("CosmeticProfile")
@@ -6524,6 +6573,18 @@ end
 return Lobby
 ]====]
 moduleLobby.Parent = root
+local moduleLockerFilter = Instance.new("ModuleScript")
+moduleLockerFilter.Name = "LockerFilter"
+moduleLockerFilter.Source = [====[
+return function(name, rarity, query, owned, ownedOnly)
+	if ownedOnly and not owned then
+		return false
+	end
+	query = string.lower(query):match("^%s*(.-)%s*$")
+	return string.find(string.lower(name .. " " .. (rarity or "")), query, 1, true) ~= nil
+end
+]====]
+moduleLockerFilter.Parent = root
 local moduleMatchRules = Instance.new("ModuleScript")
 moduleMatchRules.Name = "MatchRules"
 moduleMatchRules.Source = [====[

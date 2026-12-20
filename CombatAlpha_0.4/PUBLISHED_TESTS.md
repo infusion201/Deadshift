@@ -27,3 +27,5 @@ Second Chance remains unavailable. Before implementing/activating checkout, veri
 Use isolated test profiles to verify old two-field settings migrate to optional accessibility defaults and successful updates persist sensitivity, quality, touch scale and volumes. Rapid changes should coalesce into a debounced save; failed writes must report the existing storage error without clearing ownership. Test published audio/mesh/animation permissions under the actual experience owner, including unauthorized assets falling back safely. Registry review metadata does not replace license verification.
 
 The new guide and local feedback do not award inventory, XP or RP. Do not infer completion of cross-server parties, live trading/gifting or ranked whole-match reconciliation from their helper tests; AUDIT.md enumerates those remaining integration blockers. Keep ReleaseConfig flags and Ranked.Enabled off.
+
+In the private test experience, equip a cosmetic through a filtered Locker list, rejoin and confirm the equipped item persists. Verify the owned list refreshes after a crate grant and a delayed profile response.

@@ -40,3 +40,13 @@ const crateState = await LuauState.createAsync()
 const crateCode=readFileSync('CrateService.lua','utf8').replace('local Pools = require(script.Parent.Crates)','').replace('local Catalog = require(script.Parent.Cosmetics)','')
 await crateState.loadstring('local Pools=(function()\n'+readFileSync('Crates.lua','utf8')+'\nend)()\nlocal Catalog=(function()\n'+readFileSync('Cosmetics.lua','utf8')+'\nend)()\nlocal Service=(function()\n'+crateCode+'\nend)()\n'+readFileSync('crate.spec.luau','utf8'),'crateflow',true)()
 crateState.destroy()
+
+const locker = await LuauState.createAsync()
+await locker.loadstring('local matches=(function()\n'+files['LockerFilter.lua']+'\nend)()\n'+`
+assert(matches("Arctic Steel", "Rare", " RARE ", true, true))
+assert(not matches("Arctic Steel", "Rare", "", false, true))
+assert(matches("Arctic Steel", "Rare", "", false, false))
+assert(not matches("Arctic Steel", "Rare", "[", true, false))
+print("Passed Locker ownership, rarity and literal search filters")
+`,'locker',true)()
+locker.destroy()
