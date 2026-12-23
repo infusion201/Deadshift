@@ -70,96 +70,150 @@ local a=medium:Clone();a.Parent=preview;local b=duel:Clone();b.Parent=preview;b:
 local moduleAnimations = Instance.new("ModuleScript")
 moduleAnimations.Name = "Animations"
 moduleAnimations.Source = [====[
--- Optional experience-owned clip IDs keyed by Moves.List name, Equip or Reload.
-local clips = {}
-local moves = require(script.Parent.Moves)
-local kicks = { Kick = true, Roundhouse = true, Spin = true, Backflip = true }
-return function(players, run)
-	local function watch(player)
-		local track
-		local function refresh()
-			if track then
-				track:Stop(0.08)
-				track = nil
-			end
-			local id = clips[player:GetAttribute("Action")]
-			local character = player.Character
-			local animator = character and character:FindFirstChildWhichIsA("Animator", true)
-			if animator and id then
-				local clip = Instance.new("Animation")
-				clip.AnimationId = "rbxassetid://" .. id
-				track = animator:LoadAnimation(clip)
-				track.Priority = Enum.AnimationPriority.Action
-				track:Play(0.05)
-			end
+-- Optional published overrides keyed by rig, then motion ID. No asset IDs shipped.
+local clips = { R15 = {}, R6 = {} }
+local Moves = require(script.Parent.Moves)
+local Body = require(script.Parent.BodyMotion)
+local Motion = require(script.Parent.Motion)
+local function bind(c)
+	local joints = {}
+	local r15 = c:FindFirstChild("UpperTorso") ~= nil
+	for _, joint in c:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			joints[(joint.Name:gsub(" ", ""))] = joint
 		end
-		player:GetAttributeChangedSignal("Action"):Connect(refresh)
 	end
-	for _, player in players:GetPlayers() do
-		watch(player)
+	return { character = c, joints = joints, r15 = r15, previous = {} }
+end
+local function apply(rig, pose)
+	-- Restore channels released by the previous pose, including hips after kicks.
+	-- Avoid erasing a fresh transform written by the avatar's Animator.
+	for joint, last in rig.previous do
+		if joint.Transform == last then
+			joint.Transform = CFrame.identity
+		end
 	end
-	players.PlayerAdded:Connect(watch)
+	table.clear(rig.previous)
+	for key, angles in pose do
+		local joint = rig.joints[key]
+		if not joint then
+			continue
+		end
+		local target = CFrame.Angles(Body.radians(angles))
+		if not rig.r15 then
+			local axis = joint.C0.Rotation
+			target = axis:Inverse() * target * axis
+		end
+		joint.Transform = target
+		rig.previous[joint] = joint.Transform
+	end
+end
+local function rotate(point, angle)
+	return CFrame.new(point) * CFrame.Angles(angle, 0, 0) * CFrame.new(-point)
+end
+local function gearPose(rig, id, u, reduced)
+	if id ~= "Inspect" and id ~= "Reload" and not rig.articulated then
+		return
+	end
+	local gear = rig.character:FindFirstChild("DeadshiftGear")
+	if not gear then
+		return
+	end
+	rig.articulated = id == "Inspect" or id == "Reload"
+	local mag = gear:FindFirstChild("RightMagazine")
+	if mag then
+		local _, lower = Motion.reload(id == "Reload" and u or 0)
+		mag.Transform = CFrame.new(-0.176 * lower, -0.49 * lower, 0.18 * lower)
+	end
+	local shape = gear:GetAttribute("Shape")
+	if not shape then
+		return
+	end
+	for sign = -1, 1, 2 do
+		local prefix = sign == 1 and "Right" or "Left"
+		local main = gear:FindFirstChild(prefix .. "Main")
+		local hinge = gear:FindFirstChild(prefix .. "Hinge")
+		local pivot = gear:GetAttribute("Pivot") or Vector3.zero
+		local flick, flip, spin = Motion.inspect(shape, sign, id == "Inspect" and u or 0, reduced)
+		if main then
+			main.Transform = rotate(pivot, flick) * rotate(Vector3.new(0, 0, 0.448), spin)
+		end
+		if hinge then
+			hinge.Transform = rotate(pivot, flip)
+		end
+	end
+end
+return function(players, run, reducedMotion)
+	local rigs = {}
+	players.PlayerRemoving:Connect(function(p)
+		rigs[p] = nil
+	end)
 	run.PreSimulation:Connect(function()
-		for _, player in players:GetPlayers() do
-			local c = player.Character
-			local torso = c and (c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso"))
-			if not torso then
+		local now = workspace:GetServerTimeNow()
+		for _, p in players:GetPlayers() do
+			local c = p.Character
+			if not c or not c.Parent then
+				rigs[p] = nil
 				continue
 			end
-			local action = player:GetAttribute("Action") or ""
-			if clips[action] then
+			local rig = rigs[p]
+			if not rig or rig.character ~= c or not rig.joints.RightShoulder or not rig.joints.RightShoulder.Parent then
+				rig = bind(c)
+				rigs[p] = rig
+			end
+			local id, u, wind, hit = Motion.sample(p, now)
+			gearPose(rig, id, u, reducedMotion())
+			local wall = p:GetAttribute("WallSide") or 0
+			local dash = Motion.dash(p, now)
+			if dash > 0 and id == "" then
+				id, hit = "Dash", dash
+			elseif id == "" and p:GetAttribute("Sliding") then
+				id, hit = "Slide", 1
+			elseif id == "" and wall ~= 0 then
+				id, hit, u = "Wall", 1, (now * 2) % 1
+			end
+			local override = clips[rig.r15 and "R15" or "R6"][id]
+			if id ~= rig.id then
+				rig.id = id
+				if rig.track then
+					rig.track:Stop(0.06)
+					rig.track = nil
+				end
+				local animator = c:FindFirstChildWhichIsA("Animator", true)
+				if override and animator then
+					local clip = Instance.new("Animation")
+					clip.AnimationId = "rbxassetid://" .. override
+					local track = animator:LoadAnimation(clip)
+					track.Priority = Enum.AnimationPriority.Action
+					track:Play(0.05)
+					rig.track = track
+					clip:Destroy()
+				end
+			end
+			if rig.track and rig.track.IsPlaying then
+				apply(rig, {})
 				continue
 			end
-			local move = moves.List[action]
-			local age = workspace:GetServerTimeNow() - (player:GetAttribute("MotionStart") or 0)
-			local swing = move and math.sin(math.clamp(age / move.Startup, 0, 1) * math.pi * 0.75) or 0
-			if kicks[action] then
-				local thigh = c:FindFirstChild("RightUpperLeg")
-				local hip = thigh and thigh:FindFirstChild("RightHip") or torso:FindFirstChild("Right Hip")
-				if hip then
-					local arc = action == "Roundhouse" and 0.85 or action == "Spin" and 1.25 or 0
-					hip.Transform = thigh and CFrame.Angles(1.6 * swing, arc * swing, 0)
-						or CFrame.Angles(0, 0, 1.6 * swing)
+			local guard = p:GetAttribute("Guard") or ""
+			local weapon = p:GetAttribute("Stance") and "Hands" or p:GetAttribute("Weapon")
+			if not weapon or p:GetAttribute("InLobby") then
+				apply(rig, {})
+				continue
+			end
+			local move = Moves.List[id]
+			local pose = Body.pose(id, u, wind, hit, move and move.Side or "", guard, weapon, wall)
+			if id == "" and guard == "" then
+				for _, arm in { "Left", "Right" } do
+					local angles = pose[arm .. "Shoulder"]
+					if p:GetAttribute("Aiming") then
+						angles[1] += 9
+					end
+					if p:GetAttribute("Sprint") then
+						angles[1] -= 23
+					end
 				end
 			end
-			local guard = player:GetAttribute("Guard") or ""
-			local side = player:GetAttribute("AttackDirection") or ""
-			for _, arm in { "Right", "Left" } do
-				local limb = c:FindFirstChild(arm .. "UpperArm")
-				local joint = limb and limb:FindFirstChild(arm .. "Shoulder")
-					or torso:FindFirstChild(arm .. " Shoulder")
-				if not joint then
-					continue
-				end
-				local angle = player:GetAttribute("Weapon") == "Gun" and 68 or 20
-				if player:GetAttribute("Aiming") then
-					angle = 86
-				end
-				if player:GetAttribute("Sprint") then
-					angle = 10
-				end
-				if action == "Inspect" then
-					angle = 90 + math.sin(os.clock() * 6) * 20
-				end
-				if action == "Reload" or action == "Equip" then
-					angle = 38
-				end
-				if guard ~= "" then
-					angle = guard == "High" and 125 or guard == "Low" and 45 or arm == guard and 105 or 63
-				end
-				if side ~= "" then
-					angle = side == arm and 115 or side == "High" and 140 or 52
-				end
-				if move and not kicks[action] and (side == arm or side == "High" or side == "Low") then
-					angle = angle - 35 + 50 * swing
-				end
-				if player:GetAttribute("DashStatus") == "DASHING" then
-					angle = -38
-				end
-				local sign = arm == "Left" and -1 or 1
-				joint.Transform = limb and CFrame.Angles(math.rad(angle), 0, sign * 0.12)
-					or CFrame.Angles(0, 0, sign * math.rad(angle))
-			end
+			apply(rig, pose)
 		end
 	end)
 end
@@ -404,6 +458,136 @@ end
 return Audio
 ]====]
 moduleAudioCues.Parent = root
+local moduleBodyMotion = Instance.new("ModuleScript")
+moduleBodyMotion.Name = "BodyMotion"
+moduleBodyMotion.Source = [====[
+-- Joint targets in local degrees. Wind-up, contact and follow-through use the
+-- same sample function in live play and when baking editable R15 sequences.
+local Body = {}
+local kicks = { Kick = true, Roundhouse = true, Spin = true, Backflip = true, InfernoZ = true }
+-- Leading arm, pitch, spread, torso twist, crouch. Each cast uses a separate silhouette.
+local casts = {
+	VectorZ = { 1, 138, 12, 29, 18 },
+	VectorX = { -1, 46, 28, -37, 12 },
+	VectorV = { 1, 86, 0, 43, 12 },
+	VoltageZ = { 0, -47, 24, 9, 25 },
+	VoltageX = { -1, 108, 4, -34, 20 },
+	VoltageV = { 1, 102, -12, 45, 8 },
+	RuptureZ = { 1, 152, 8, 32, 34 },
+	RuptureX = { -1, 38, 36, -21, 29 },
+	RuptureV = { 0, 37, 4, 0, 57 },
+	SingularityZ = { 0, 79, 48, -13, 21 },
+	SingularityX = { 0, 156, 31, 12, 4 },
+	SingularityV = { 0, 17, 32, 0, 46 },
+	SeverZ = { -1, 81, -37, -47, 26 },
+	SeverX = { 0, 99, -26, 0, 15 },
+	SeverV = { 0, 74, 64, 26, 22 },
+	InfernoZ = { -1, 128, 38, 26, 12 },
+	InfernoX = { 0, -56, 37, 0, 21 },
+	InfernoV = { 0, 94, -9, 9, 32 },
+	GlitchZ = { 1, -24, 52, -38, 29 },
+	GlitchX = { -1, 94, 58, 42, 23 },
+	GlitchV = { 0, 122, 46, 0, 15 },
+	ResonanceZ = { -1, 87, 8, -28, 15 },
+	ResonanceX = { 1, 57, 40, 36, 19 },
+	ResonanceV = { 0, 86, 13, 0, 31 },
+}
+Body.Casts = casts
+function Body.pose(id, u, wind, hit, side, guard, weapon, wall)
+	local out = {}
+	local cast = casts[id]
+	local kick = kicks[id]
+	local active = cast or side ~= "" or kick
+	local direction = side == "Left" and -1 or 1
+	local turn = (cast and cast[4] or (kick and 35 or 23) * direction) * (hit - 0.65 * wind)
+	local crouch = (cast and cast[5] or 16) * (wind + 0.42 * hit)
+	local bend = (id == "Retreat" and 18 or kick and 14 or -9) * hit - 6 * wind
+	local roll = 0
+	if id == "Roundhouse" or id == "Spin" then
+		turn += 51 * hit
+		roll = -24 * hit
+	elseif id == "Backflip" then
+		bend = 61 * hit
+	elseif id == "Dash" then
+		bend = -32 * hit
+		crouch = 27 * hit
+	elseif id == "Slide" then
+		bend = 31 * hit
+		crouch = 69 * hit
+	elseif id == "Wall" or id == "WallJump" then
+		roll = wall * 27 * hit
+		bend = -13 * hit
+	elseif id == "SlideJump" then
+		crouch = 38 * hit
+	elseif id == "Feint" then
+		turn = -19 * hit
+	end
+	if id ~= "" or guard ~= "" then
+		out.Waist = { bend, turn, roll }
+		out.Neck = { -0.55 * bend, -0.65 * turn, -0.5 * roll }
+	end
+	for sign = -1, 1, 2 do
+		local arm = sign == 1 and "Right" or "Left"
+		local gun = weapon == "Gun"
+		local pitch = gun and (sign == 1 and 72 or 81) or weapon == "Hands" and 48 or 29
+		local spread = gun and (sign == 1 and 1 or -32) or 11
+		local elbow = gun and (sign == 1 and 15 or 6) or weapon == "Hands" and 48 or 12
+		local yaw = 0
+		if guard ~= "" then
+			pitch = guard == "High" and 99 or guard == "Low" and 28 or guard == arm and 78 or 51
+			spread = guard == arm and 25 or -13
+			elbow = guard == "Low" and 19 or 52
+		elseif id == "Dash" then
+			pitch -= hit * 69
+			spread += 17 * hit
+		elseif id == "Slide" or id == "Wall" then
+			spread += hit * (id == "Wall" and wall == sign and 59 or 22)
+		elseif id == "Reload" or id == "Equip" then
+			pitch -= hit * (sign == 1 and 22 or 37)
+			yaw = sign * hit * 23
+			elbow += hit * 28
+		elseif id == "Inspect" then
+			pitch += hit * (gun and 23 or 57)
+			yaw = sign * math.sin(u * 2 * math.pi) * 32
+			out[arm .. "Wrist"] = { hit * 13, yaw, sign * hit * 38 }
+		elseif id == "Feint" then
+			pitch -= 34 * hit
+		elseif active then
+			local both = id == "Cross" or id == "Sweep"
+			local lead = cast and cast[1] or direction
+			if (lead == 0 or lead == sign or both) and not kick then
+				local target = cast and cast[2]
+					or (id == "Uppercut" and 142 or id == "Sweep" and 33 or id == "Heavy" and 109 or 89)
+				local hook = id == "LeftHook" or id == "RightHook"
+				pitch += (target - pitch) * hit + wind * (side == "High" and 54 or -32)
+				elbow += wind * 23 - hit * (elbow - (hook and 49 or 3))
+				spread += (cast and cast[3] or both and -37 or hook and 34 or 3) * hit + wind * 31
+				yaw = sign * hit * (hook and 54 or both and 19 or 9)
+			else
+				pitch += (kick and -39 or 17) * hit
+				spread += hit * (kick and 49 or 12)
+			end
+		end
+		out[arm .. "Shoulder"] = { pitch, yaw, spread * sign }
+		out[arm .. "Elbow"] = { elbow, 0, 0 }
+		if active or id == "Dash" or id == "Slide" or id == "Wall" or id == "WallJump" or id == "SlideJump" then
+			local raised = kick and sign == 1 or id == "Slide" and sign == -1
+			local step = sign * (id == "Dash" and 30 or id == "Wall" and math.sin(2 * math.pi * u) * 39 or 9) * hit
+			local thigh = raised and (kick and 102 or 74) * hit + 42 * wind or crouch * 0.62 + step
+			out[arm .. "Hip"] = { thigh, raised and turn * 0.63 or 0, raised and roll or sign * 5 * hit }
+			out[arm .. "Knee"] = { raised and -63 * wind - 7 * hit or -crouch - math.max(0, step), 0, 0 }
+			out[arm .. "Ankle"] = { raised and -21 * hit or crouch * 0.35, 0, 0 }
+		end
+	end
+	return out
+end
+
+function Body.radians(angles)
+	return math.rad(angles[1]), math.rad(angles[2]), math.rad(angles[3])
+end
+return Body
+]====]
+moduleBodyMotion.Parent = root
 local client = Instance.new("LocalScript")
 client.Name = "CombatAlphaClient"
 client.Source = [====[
@@ -485,8 +669,7 @@ local originalMinZoom = p.CameraMinZoomDistance
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
-local models = require(root:WaitForChild("Models"))
-local viewmodel, viewKey
+local updateView = require(root:WaitForChild("ViewRig"))(gui, p)
 local function transportButton(text, attribute, action, y)
 	local button = Instance.new("TextButton")
 	button.Text = text
@@ -557,54 +740,6 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashRecharge")
 	end
 end)
-local function updateView(cam, visible)
-	local parts = {}
-	local gun = p:GetAttribute("Gun")
-	local weapon = p:GetAttribute("Weapon")
-	local skin = p:GetAttribute("Cosmetic_GunSkin")
-	local bladeSkin = p:GetAttribute("Cosmetic_KnifeSkin")
-	local bladeStyle = p:GetAttribute("Cosmetic_KnifeStyle")
-	local key = table.concat({ weapon or "", gun or "", skin or "", bladeSkin or "", bladeStyle or "" }, "|")
-	for _, slot in A.Slots do
-		parts[slot] = p:GetAttribute("Part_" .. slot)
-		key ..= "|" .. (parts[slot] or "")
-	end
-	if not visible or not cam or not gun or not weapon or p:GetAttribute("Stance") then
-		if viewmodel then
-			viewmodel:Destroy()
-			viewmodel = nil
-		end
-		return
-	end
-	if not viewmodel or viewmodel.Parent ~= cam or viewKey ~= key then
-		if viewmodel then
-			viewmodel:Destroy()
-		end
-		local stats = A.calculate(gun, parts)
-		if not stats then
-			return
-		end
-		viewmodel = Instance.new("Model")
-		viewmodel.Name = "DeadshiftView"
-		if weapon == "Knife" then
-			models.knife(viewmodel, nil, CFrame.new(-0.46, 0, 0), bladeSkin, bladeStyle)
-			models.knife(viewmodel, nil, CFrame.new(0.46, 0, 0), bladeSkin, bladeStyle)
-		else
-			models.gun(viewmodel, nil, stats, parts, skin)
-		end
-		viewmodel.WorldPivot = CFrame.identity
-		viewmodel.Parent = cam
-		viewKey = key
-	end
-	local aiming = p:GetAttribute("Aiming")
-	local lowered = p:GetAttribute("Sprint") or p:GetAttribute("Action") == "Reload"
-	local position = aiming and Vector3.new(0, -0.67, -1.55) or Vector3.new(0.68, lowered and -1.25 or -0.77, -1.65)
-	if weapon == "Knife" then
-		position = Vector3.new(0, -0.83, -1.3)
-	end
-	local frame = cam.CFrame * CFrame.new(position) * CFrame.Angles(lowered and -0.28 or 0, 0, 0)
-	viewmodel:PivotTo(frame)
-end
 local hitUntil = 0
 local cameraToggle = Instance.new("TextButton")
 cameraToggle.Size = UDim2.fromOffset(125, 30)
@@ -1125,7 +1260,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	if cam and not reducedMotion then
 		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
 	end
-	updateView(cam, firstPerson)
+	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion)
 	local decay = math.exp(-dt * 19)
 	recoilPitch *= decay
 	recoilYaw *= decay
@@ -1260,7 +1395,9 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		fx(a + b * 3, Color3.fromRGB(255, 212, 100), 0.65)
 	end
 end)
-require(root:WaitForChild("Animations"))(Players, Run)
+require(root:WaitForChild("Animations"))(Players, Run, function()
+	return reducedMotion
+end)
 ]====]
 local server = Instance.new("Script")
 server.Name = "CombatAlphaServer"
@@ -1595,6 +1732,13 @@ local function stop(p, s, now)
 	p:SetAttribute("Aiming", false)
 	p:SetAttribute("Sprint", false)
 end
+-- Cosmetic telemetry only. Gameplay timers and validated state stay independent.
+local function pose(p, id, startup, duration)
+	p:SetAttribute("PoseStartup", startup)
+	p:SetAttribute("PoseDuration", duration)
+	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
+	p:SetAttribute("Pose", id)
+end
 local function reset(p)
 	local s = state(p)
 	s.eliminated = false
@@ -1611,6 +1755,9 @@ local function reset(p)
 	s.anchor = nil
 	s.pending = nil
 	s.wallStart = nil
+	s.visualWall = 0
+	p:SetAttribute("WallSide", 0)
+	p:SetAttribute("Pose", "")
 	s.wallNormal = nil
 	s.jumped = false
 	s.lastBlock = 0
@@ -2603,6 +2750,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.strike and now < s.strike.feintUntil and cooldown(s, "Feint", 1.2) then
 			s.strike = nil
 			s.recoveryUntil = now + 0.22
+			pose(p, "Feint", 0.075, 0.22)
 			p:SetAttribute("Action", "")
 			p:SetAttribute("AttackDirection", "")
 		end
@@ -2617,6 +2765,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			r.AssemblyLinearVelocity = s.slide.direction * speed + Vector3.yAxis * math.min(h.JumpPower, 50)
 			h:ChangeState(Enum.HumanoidStateType.Jumping)
 			s.carryUntil = now + Movement.CarryTime
+			pose(p, "SlideJump", 0.09, 0.34)
 			s.carrySpeed = speed
 			s.slide = nil
 			p:SetAttribute("Sliding", false)
@@ -2656,6 +2805,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		stop(p, s, now)
 		local token = {}
 		s.pending = token
+		pose(p, kind, duration * 0.47, duration)
 		p:SetAttribute("Action", kind)
 		task.delay(duration, function()
 			if s.pending ~= token or p.Character ~= c then
@@ -2722,6 +2872,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if r:CanSetNetworkOwnership() then
 			r:SetNetworkOwner(nil)
 		end
+		p:SetAttribute("DashStart", workspace:GetServerTimeNow())
 		p:SetAttribute("DashStatus", "DASHING")
 		local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
 		remote:FireAllClients("CosmeticFX", r.Position, selected.Dash)
@@ -2731,6 +2882,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "WallJump" and s.wallNormal and now - s.lastWall < 0.16 and not s.jumped then
 		s.jumped = true
 		s.wallUntil = 0
+		pose(p, "WallJump", 0.08, 0.32)
 		r.AssemblyLinearVelocity = s.wallNormal * 26 + Vector3.yAxis * 32
 		return
 	end
@@ -2783,8 +2935,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			return
 		end
 		stop(p, s, now)
+		pose(p, id, m.Startup, m.Startup + m.Window + m.Recovery)
 		p:SetAttribute("Action", id)
-		p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 		s.lastMove = id
 		s.moveAt = now
 		beginStrike(p, s, c, m.Side, m.Startup, true, function()
@@ -2830,6 +2982,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		end
 		stop(p, s, now)
 		p:SetAttribute(b .. "Until", workspace:GetServerTimeNow() + math.max(0, (s.cd[s.power .. b] or 0) - now))
+		pose(p, s.power .. b, ability.Startup, ability.Startup + 0.22)
 		beginStrike(p, s, c, ability.Guard, ability.Startup, false, function()
 			s.recoveryUntil = os.clock() + 0.22
 			powerRuntime.cast(p, b, dir, ability)
@@ -2933,6 +3086,7 @@ Run.Heartbeat:Connect(function(dt)
 				end
 			end
 		end
+		local wallSide = 0
 		if
 			active
 			and h
@@ -2952,11 +3106,16 @@ Run.Heartbeat:Connect(function(dt)
 				local tangent = forward - hit.Normal * forward:Dot(hit.Normal)
 				s.wallStart = s.wallStart or now
 				if not s.jumped and now - s.wallStart < 1.25 and tangent.Magnitude > 0.1 then
+					wallSide = hit.Normal:Dot(r.CFrame.RightVector) < 0 and 1 or -1
 					s.wallNormal = hit.Normal
 					s.lastWall = now
 					r.AssemblyLinearVelocity = tangent.Unit * (30 - gear.Weight * 0.7) + Vector3.new(0, 2, 0)
 				end
 			end
+		end
+		if s.visualWall ~= wallSide then
+			s.visualWall = wallSide
+			p:SetAttribute("WallSide", wallSide)
 		end
 	end
 end)
@@ -4195,6 +4354,43 @@ end
 return Catalog
 ]====]
 moduleCosmetics.Parent = root
+local moduleCrates = Instance.new("ModuleScript")
+moduleCrates.Name = "Crates"
+moduleCrates.Source = [====[
+-- Earned-only definitions. No purchase, key or odds modifier path.
+local Crates = {}
+Crates.Definitions = {
+	Industrial = { { "gun1", 25 }, { "gun5", 25 }, { "gun3", 25 }, { "ko2", 25 } },
+	Voltage = { { "gun7", 25 }, { "gun12", 25 }, { "blade6", 25 }, { "shift2", 25 } },
+	Void = { { "blade5", 25 }, { "gun14", 25 }, { "shift4", 25 }, { "blade9", 25 } },
+	Celestial = { { "gun11", 50 }, { "blade10", 50 } },
+}
+function Crates.reward(name, roll, catalog)
+	local rows = Crates.Definitions[name]
+	if not rows or type(roll) ~= "number" or roll < 0 or roll >= 1 or roll ~= roll then
+		return
+	end
+	local total = 0
+	for _, row in rows do
+		if not catalog[row[1]] then
+			return
+		end
+		total += row[2]
+	end
+	if total ~= 100 then
+		return
+	end
+	local cumulative = 0
+	for _, row in rows do
+		cumulative += row[2]
+		if roll * 100 < cumulative then
+			return row[1]
+		end
+	end
+end
+return Crates
+]====]
+moduleCrates.Parent = root
 local moduleCrossServer = Instance.new("ModuleScript")
 moduleCrossServer.Name = "CrossServer"
 moduleCrossServer.Source = [====[
@@ -4550,6 +4746,126 @@ end
 return Service
 ]====]
 moduleEliminationEffects.Parent = root
+local moduleExchange = Instance.new("ModuleScript")
+moduleExchange.Name = "Exchange"
+moduleExchange.Source = [====[
+-- Disabled integration foundation. One durable ledger is the atomic ownership domain.
+-- Production partitioning and migration from cosmetic entitlements remain required.
+local Exchange = {}
+local categories = {
+	GunSkin = true,
+	KnifeSkin = true,
+	KnifeStyle = true,
+	Elimination = true,
+	Dash = true,
+	Charm = true,
+	GunInspect = true,
+	KnifeInspect = true,
+}
+function Exchange.allowed(item)
+	return item and categories[item.Category] == true and item.Tradable == true and not item.Free
+end
+function Exchange.offer(state, user, items)
+	if state.phase ~= "Review" or not state.members[user] or #items > 8 then
+		return false
+	end
+	local seen = {}
+	for _, id in items do
+		if type(id) ~= "string" or seen[id] then
+			return false
+		end
+		seen[id] = true
+	end
+	state.offers[user] = table.clone(items)
+	state.confirmed = {}
+	state.revision += 1
+	return true
+end
+function Exchange.confirm(state, user, revision)
+	if state.phase ~= "Review" or not state.members[user] or revision ~= state.revision then
+		return false
+	end
+	state.confirmed[user] = true
+	for member in state.members do
+		if not state.confirmed[member] then
+			return false
+		end
+	end
+	state.phase = "Locked"
+	return true
+end
+function Exchange.new(id, a, b)
+	assert(a ~= b and type(id) == "string")
+	return { id = id, members = { [a] = true, [b] = true }, offers = { [a] = {}, [b] = {} }, confirmed = {}, revision = 0, phase = "Review" }
+end
+function Exchange.cancel(state)
+	if state.phase ~= "Review" then
+		return false
+	end
+	state.phase = "Cancelled"
+	return true
+end
+-- Called only inside UpdateAsync. Entries are unique inventory instances.
+-- An empty receiving offer is a gift. Both participants still review and confirm.
+function Exchange.apply(ledger, trade, catalog)
+	if ledger.transactions[trade.id] then
+		return ledger, "Replay"
+	end
+	if trade.phase ~= "Locked" then
+		return nil, "Unconfirmed"
+	end
+	local members = {}
+	for user in trade.members do
+		table.insert(members, user)
+	end
+	if #members ~= 2 then
+		return nil, "Participants"
+	end
+	local transferred = {}
+	for _, user in members do
+		for _, serial in trade.offers[user] do
+			local item = ledger.items[serial]
+			if
+				transferred[serial]
+				or not item
+				or item.owner ~= user
+				or not Exchange.allowed(catalog[item.cosmetic])
+			then
+				return nil, "Ownership"
+			end
+			transferred[serial] = true
+		end
+	end
+	local copy = table.clone(ledger)
+	copy.items = table.clone(ledger.items)
+	copy.transactions = table.clone(ledger.transactions)
+	for i, user in members do
+		for _, serial in trade.offers[user] do
+			local item = table.clone(ledger.items[serial])
+			item.owner = members[3 - i]
+			copy.items[serial] = item
+		end
+	end
+	copy.transactions[trade.id] = { members = members, offers = trade.offers }
+	return copy, "Committed"
+end
+function Exchange.commit(storage, key, trade, catalog)
+	local result
+	local ok = pcall(function()
+		storage:UpdateAsync(key, function(old)
+			if not old or old.version ~= 1 then
+				return nil
+			end
+			result = Exchange.apply(old, trade, catalog)
+			return result
+		end)
+	end)
+	-- An ambiguous failure must retry the same transaction ID.
+	return ok and result ~= nil
+end
+return Exchange
+]====]
+moduleExchange.Parent = root
 local moduleGunsmith = Instance.new("ModuleScript")
 moduleGunsmith.Name = "Gunsmith"
 moduleGunsmith.Source = [====[
@@ -4952,10 +5268,681 @@ end
 return Rules
 ]====]
 moduleMatchRules.Parent = root
+local moduleMeshIndex = Instance.new("ModuleScript")
+moduleMeshIndex.Name = "MeshIndex"
+moduleMeshIndex.Source = [====[
+-- Generated by art/build.py. Offsets relative to each grip, in studs.
+return {
+Colors={
+Ink="141c2e",
+Graphite="344361",
+Alloy="8295b2",
+Shell="dae5f3",
+Ice="b8e6ff",
+Pulse="16e2f5",
+Brass="ffc359",
+Flame="ff5533",
+Viridian="47ffbe",
+Orchid="bd73ff",
+Rose="ff5790",
+Black="161127",
+White="fff8e4",
+Cloth="232337",
+},
+Wasp={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-0.78000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.26000,-0.45000},BarrelStart={0.00000,0.35000,-0.98000},Tip={0.00000,0.35000,-1.33000},Meshes={
+{"Body","Ink",{0.00000,0.36375,-0.32500},{0.37800,0.41750,1.31000}},
+{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
+{"Shroud","Shell",{0.00000,0.36000,-0.79500},{0.33000,0.32000,0.37000}},
+{"Body","Brass",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
+{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.38600,0.28565,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-0.83250},{0.35000,0.15400,0.13800}},
+{"Shroud","Brass",{0.00000,0.39800,-0.89000},{0.35200,0.17700,0.03600}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.49000},{0.22320,0.40700,0.52000}},
+{"Stock","Ink",{0.00000,0.22700,0.42425},{0.26660,0.50500,0.70850}},
+{"Stock","Shell",{0.00000,0.43500,0.48750},{0.26660,0.11000,0.38420}},
+{"Stock","Brass",{0.00000,0.25200,0.51850},{0.27590,0.26800,0.29500}},
+{"Magazine","Graphite",{0.00000,-0.08000,-0.38900},{0.21900,0.52000,0.44200}},
+{"Magazine","Ink",{0.00000,-0.33000,-0.45000},{0.25800,0.08700,0.34700}},
+{"Magazine","Alloy",{0.00000,-0.15700,-0.36723},{0.23100,0.29640,0.23454}},
+{"Magazine","Brass",{0.00000,-0.25500,-0.45000},{0.23800,0.02800,0.26560}},
+{"Barrel","Alloy",{0.00000,0.35000,-1.15500},{0.18159,0.18159,0.43000}},
+{"Underbarrel","Graphite",{0.00000,0.14200,-0.79300},{0.27900,0.14500,0.32300}},
+{"Muzzle","Ink",{0.00000,0.35000,-1.33000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Brass",{0.00000,0.35000,-1.39600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.62100,-0.12300},{0.21200,0.06600,0.25000}},
+{"Optic","Graphite",{0.00000,0.79700,-0.12300},{0.35292,0.35292,0.16700}},
+{"Optic","Brass",{0.00000,0.79700,-0.12300},{0.36216,0.36216,0.19066}},
+{"Module","Ink",{0.22000,0.38500,-0.77000},{0.11500,0.11000,0.34000}},
+{"Module","Brass",{0.22000,0.38500,-0.93500},{0.12000,0.09400,0.03400}},
+}},
+Raptor={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,-0.04800,-0.98700},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.41000,-0.45000},BarrelStart={0.00000,0.35000,-1.40000},Tip={0.00000,0.35000,-1.94000},Meshes={
+{"Body","Ink",{0.00000,0.36375,-0.53500},{0.37800,0.41750,1.73000}},
+{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
+{"Shroud","Shell",{0.00000,0.36000,-1.00500},{0.33000,0.32000,0.79000}},
+{"Body","Pulse",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
+{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.38600,0.28565,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-1.00500},{0.35000,0.15400,0.48300}},
+{"Shroud","Pulse",{0.00000,0.39800,-1.31000},{0.35200,0.17700,0.03600}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.64500},{0.22320,0.40700,0.83000}},
+{"Stock","Ink",{0.00000,0.22700,1.04000},{0.26660,0.50500,0.09700}},
+{"Stock","Shell",{0.00000,0.43500,0.64250},{0.26660,0.11000,0.61980}},
+{"Stock","Pulse",{0.00000,0.25600,0.95500},{0.27590,0.26000,0.04200}},
+{"Magazine","Graphite",{0.00000,-0.15500,-0.38900},{0.21900,0.67000,0.44200}},
+{"Magazine","Ink",{0.00000,-0.48000,-0.45000},{0.25800,0.08700,0.34700}},
+{"Magazine","Alloy",{0.00000,-0.23200,-0.36723},{0.23100,0.38190,0.23454}},
+{"Magazine","Pulse",{0.00000,-0.40500,-0.45000},{0.23800,0.02800,0.26560}},
+{"Barrel","Alloy",{0.00000,0.35000,-1.67000},{0.18159,0.18159,0.62000}},
+{"Underbarrel","Graphite",{0.00000,-0.01625,-1.10175},{0.27900,0.46150,0.54550}},
+{"Underbarrel","Pulse",{0.00000,-0.14100,-0.94700},{0.19300,0.04500,0.15900}},
+{"Stock","Alloy",{0.00000,0.09300,0.63300},{0.20500,0.25000,0.47300}},
+{"Muzzle","Ink",{0.00000,0.35000,-1.94000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Pulse",{0.00000,0.35000,-2.00600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.62100,-0.12300},{0.21200,0.06600,0.25000}},
+{"Optic","Graphite",{0.00000,0.79700,-0.12300},{0.35292,0.35292,0.16700}},
+{"Optic","Pulse",{0.00000,0.79700,-0.12300},{0.36216,0.36216,0.19066}},
+{"Module","Ink",{0.22000,0.38500,-1.19000},{0.11500,0.11000,0.34000}},
+{"Module","Pulse",{0.22000,0.38500,-1.35500},{0.12000,0.09400,0.03400}},
+}},
+Breach={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.32000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.25000,-0.45000},BarrelStart={0.00000,0.35000,-1.52000},Tip={0.00000,0.35000,-1.90000},Meshes={
+{"Body","Ink",{0.00000,0.36375,-0.59500},{0.42800,0.41750,1.85000}},
+{"Body","Graphite",{0.00000,0.33000,-0.16250},{0.44000,0.48000,0.96500}},
+{"Body","Shell",{0.00000,0.38000,-0.28500},{0.40500,0.32000,1.19000}},
+{"Shroud","Shell",{0.00000,0.36000,-1.06500},{0.38000,0.32000,0.91000}},
+{"Body","Flame",{0.00000,0.30850,-0.07400},{0.44800,0.18900,0.46200}},
+{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.43600,0.28565,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-1.06250},{0.40000,0.15400,0.59800}},
+{"Shroud","Flame",{0.00000,0.39800,-1.43000},{0.40200,0.17700,0.03600}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.67000},{0.25920,0.40700,0.88000}},
+{"Stock","Ink",{0.00000,0.22700,1.09000},{0.30960,0.50500,0.09700}},
+{"Stock","Shell",{0.00000,0.43500,0.66750},{0.30960,0.11000,0.65780}},
+{"Stock","Flame",{0.00000,0.25600,1.00500},{0.32040,0.26000,0.04200}},
+{"Magazine","Graphite",{0.00000,-0.07500,-0.46250},{0.21900,0.51000,0.34500}},
+{"Magazine","Ink",{0.00000,-0.32000,-0.45000},{0.25800,0.08700,0.34700}},
+{"Magazine","Alloy",{0.00000,-0.15200,-0.40913},{0.23100,0.29070,0.17925}},
+{"Magazine","Flame",{0.00000,-0.24500,-0.45000},{0.23800,0.02800,0.26560}},
+{"Barrel","Alloy",{0.00000,0.35000,-1.71000},{0.18159,0.18159,0.46000}},
+{"Barrel","Graphite",{0.00000,0.16800,-1.67200},{0.16807,0.16807,0.34200}},
+{"Underbarrel","Ink",{0.00000,0.12800,-1.12400},{0.36500,0.20000,0.63000}},
+{"Underbarrel","Graphite",{0.00000,0.13300,-1.11750},{0.38900,0.20900,0.52100}},
+{"Muzzle","Ink",{0.00000,0.35000,-1.90000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Flame",{0.00000,0.35000,-1.96600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.62100,-0.12300},{0.21200,0.06600,0.25000}},
+{"Optic","Graphite",{0.00000,0.79700,-0.12300},{0.35292,0.35292,0.16700}},
+{"Optic","Flame",{0.00000,0.79700,-0.12300},{0.36216,0.36216,0.19066}},
+{"Module","Ink",{0.24500,0.38500,-1.31000},{0.11500,0.11000,0.34000}},
+{"Module","Flame",{0.24500,0.38500,-1.47500},{0.12000,0.09400,0.03400}},
+}},
+Atlas={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.46000},Sight={0.00000,0.79700,0.12200},MagazineGrip={0.00000,-0.63000,-0.45000},BarrelStart={0.00000,0.35000,-1.66000},Tip={0.00000,0.35000,-2.22000},Meshes={
+{"Body","Ink",{0.00000,0.48450,-0.66500},{0.54000,0.65900,1.99000}},
+{"Body","Graphite",{0.00000,0.40150,-0.39975},{0.57700,0.62300,1.28950}},
+{"Body","Shell",{0.00000,0.50150,-0.48500},{0.56400,0.56300,1.59000}},
+{"Shroud","Shell",{0.00000,0.36000,-1.13500},{0.48000,0.32000,1.05000}},
+{"Body","Viridian",{0.00000,0.53425,-0.42400},{0.59100,0.32250,0.89800}},
+{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.53600,0.28565,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-1.12000},{0.50000,0.15400,0.71300}},
+{"Shroud","Viridian",{0.00000,0.39800,-1.57000},{0.50200,0.17700,0.03600}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.69500},{0.33120,0.40700,0.93000}},
+{"Stock","Ink",{0.00000,0.22700,1.14000},{0.39560,0.50500,0.09700}},
+{"Stock","Shell",{0.00000,0.43500,0.69250},{0.39560,0.11000,0.69580}},
+{"Stock","Viridian",{0.00000,0.25600,1.05500},{0.40940,0.26000,0.04200}},
+{"Magazine","Graphite",{0.00000,-0.26500,-0.46250},{0.53500,0.89000,0.57500}},
+{"Magazine","Ink",{0.00000,-0.38750,-0.45000},{0.57500,0.71200,0.57700}},
+{"Magazine","Alloy",{0.00000,-0.34200,-0.40913},{0.54700,0.50730,0.17925}},
+{"Magazine","Viridian",{0.00000,-0.37200,-0.45000},{0.58100,0.53400,0.45650}},
+{"Barrel","Alloy",{0.00000,0.35000,-1.94000},{0.18159,0.18159,0.64000}},
+{"Underbarrel","Graphite",{0.00000,0.14200,-1.47300},{0.41400,0.14500,0.32300}},
+{"Barrel","Ink",{0.00000,0.35000,-1.81600},{0.26080,0.26080,0.35200}},
+{"Muzzle","Ink",{0.00000,0.35000,-2.22000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Viridian",{0.00000,0.35000,-2.28600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.62100,0.12200},{0.21200,0.06600,0.25000}},
+{"Optic","Graphite",{0.00000,0.79700,0.12200},{0.35292,0.35292,0.16700}},
+{"Optic","Viridian",{0.00000,0.79700,0.12200},{0.36216,0.36216,0.19066}},
+{"Module","Ink",{0.29500,0.38500,-1.45000},{0.11500,0.11000,0.34000}},
+{"Module","Viridian",{0.29500,0.38500,-1.61500},{0.12000,0.09400,0.03400}},
+}},
+Longshot={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.35000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.25000,-0.45000},BarrelStart={0.00000,0.35000,-1.55000},Tip={0.00000,0.35000,-2.72000},Meshes={
+{"Body","Ink",{0.00000,0.36375,-0.61000},{0.37800,0.41750,1.88000}},
+{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
+{"Shroud","Shell",{0.00000,0.29125,-1.09550},{0.38000,0.45750,0.97100}},
+{"Body","Orchid",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
+{"Body","Alloy",{0.00000,0.42550,-0.20650},{0.39000,0.34900,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-1.12000},{0.35000,0.15400,0.71300}},
+{"Shroud","Orchid",{0.00000,0.27400,-1.26800},{0.39000,0.42500,0.42000}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.77000},{0.22320,0.40700,1.08000}},
+{"Stock","Ink",{0.00000,0.22700,1.29000},{0.26660,0.50500,0.09700}},
+{"Stock","Shell",{0.00000,0.43500,0.76750},{0.26660,0.11000,0.80980}},
+{"Stock","Orchid",{0.00000,0.25600,1.20500},{0.27590,0.26000,0.04200}},
+{"Stock","Black",{0.00000,0.51600,0.75600},{0.22000,0.08000,0.53800}},
+{"Magazine","Graphite",{0.00000,-0.07500,-0.46250},{0.21900,0.51000,0.34500}},
+{"Magazine","Ink",{0.00000,-0.32000,-0.45000},{0.25800,0.08700,0.34700}},
+{"Magazine","Alloy",{0.00000,-0.15200,-0.40913},{0.23100,0.29070,0.17925}},
+{"Magazine","Orchid",{0.00000,-0.24500,-0.45000},{0.23800,0.02800,0.26560}},
+{"Barrel","Alloy",{0.00000,0.35000,-2.13500},{0.18159,0.18159,1.25000}},
+{"Underbarrel","Graphite",{0.00000,0.14200,-1.36300},{0.27900,0.14500,0.32300}},
+{"Shroud","Graphite",{0.00000,0.29100,-1.03950},{0.36900,0.47000,1.61900}},
+{"Barrel","Ink",{0.00000,0.35000,-2.05800},{0.22989,0.22989,0.36900}},
+{"Muzzle","Ink",{0.00000,0.35000,-2.72000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Orchid",{0.00000,0.35000,-2.78600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.79700,-0.12300},{0.42958,0.42958,1.32320}},
+{"Optic","Graphite",{0.00000,0.79700,-0.12300},{0.37466,0.37466,1.02000}},
+{"Optic","Orchid",{0.00000,0.79700,-0.12300},{0.38447,0.38447,1.02660}},
+{"Optic","Alloy",{0.00000,0.95000,-0.12300},{0.42600,0.13909,0.13909}},
+{"Module","Ink",{0.22000,0.38500,-1.34000},{0.11500,0.11000,0.34000}},
+{"Module","Orchid",{0.22000,0.38500,-1.50500},{0.12000,0.09400,0.03400}},
+}},
+Falcon={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.22000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.35000,-0.45000},BarrelStart={0.00000,0.35000,-1.42000},Tip={0.00000,0.35000,-2.29000},Meshes={
+{"Body","Ink",{0.00000,0.36375,-0.54500},{0.37800,0.41750,1.75000}},
+{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
+{"Shroud","Shell",{0.00000,0.36000,-1.01500},{0.33000,0.32000,0.81000}},
+{"Body","Rose",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
+{"Body","Alloy",{0.00000,0.42025,-0.20650},{0.39000,0.35950,0.91500}},
+{"Shroud","Ink",{0.00000,0.32500,-1.00500},{0.35000,0.15400,0.48300}},
+{"Shroud","Rose",{0.00000,0.39800,-1.33000},{0.35200,0.17700,0.03600}},
+{"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
+{"Grip","Graphite",{0.00000,-0.10000,0.04450},{0.20400,0.31000,0.24200}},
+{"Stock","Graphite",{0.00000,0.22650,0.72000},{0.22320,0.40700,0.98000}},
+{"Stock","Ink",{0.00000,0.09175,0.70325},{0.26660,0.77550,1.07050}},
+{"Stock","Shell",{0.00000,0.43500,0.71750},{0.26660,0.11000,0.73380}},
+{"Stock","Rose",{0.00000,0.21800,0.94150},{0.27590,0.33600,0.36900}},
+{"Stock","Black",{0.00000,0.51600,0.70600},{0.22000,0.08000,0.48800}},
+{"Magazine","Graphite",{0.00000,-0.12500,-0.46250},{0.21900,0.61000,0.34500}},
+{"Magazine","Ink",{0.00000,-0.42000,-0.45000},{0.25800,0.08700,0.34700}},
+{"Magazine","Alloy",{0.00000,-0.20200,-0.40913},{0.23100,0.34770,0.17925}},
+{"Magazine","Rose",{0.00000,-0.34500,-0.45000},{0.23800,0.02800,0.26560}},
+{"Barrel","Alloy",{0.00000,0.35000,-1.85500},{0.18159,0.18159,0.95000}},
+{"Underbarrel","Graphite",{0.00000,0.14200,-1.23300},{0.27900,0.14500,0.32300}},
+{"Muzzle","Ink",{0.00000,0.35000,-2.29000},{0.25307,0.25307,0.21000}},
+{"Muzzle","Rose",{0.00000,0.35000,-2.35600},{0.25887,0.25887,0.02500}},
+{"Optic","Ink",{0.00000,0.79700,-0.12300},{0.42958,0.42958,0.94504}},
+{"Optic","Graphite",{0.00000,0.79700,-0.12300},{0.37466,0.37466,0.69400}},
+{"Optic","Rose",{0.00000,0.79700,-0.12300},{0.38447,0.38447,0.70712}},
+{"Optic","Alloy",{0.00000,0.95000,-0.12300},{0.42600,0.13909,0.13909}},
+{"Module","Ink",{0.22000,0.38500,-1.21000},{0.11500,0.11000,0.34000}},
+{"Module","Rose",{0.22000,0.38500,-1.37500},{0.12000,0.09400,0.03400}},
+}},
+DaggerL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.11600,0.30600,1.12000}},
+{"Edge","Ice",{0.00000,-0.07832,-0.94000},{0.01700,0.14935,1.12000}},
+{"Rune","Pulse",{0.00000,0.04697,-0.94000},{0.07500,0.08965,1.12000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Pulse",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+DaggerR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.00000,-0.94000},{0.11600,0.30600,1.12000}},
+{"Edge","Ice",{0.00000,-0.07832,-0.94000},{0.01700,0.14935,1.12000}},
+{"Rune","Pulse",{0.00000,0.04697,-0.94000},{0.07500,0.08965,1.12000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Pulse",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+ButterflyL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.11600,0.21700,0.98500}},
+{"Edge","Ice",{0.00000,0.00818,-0.87250},{0.01700,0.20235,0.98500}},
+{"Rune","Rose",{0.00000,0.07799,-0.87250},{0.07500,0.07601,0.98500}},
+{"Grip","Graphite",{0.00000,-0.07900,-0.00000},{0.14200,0.11100,0.73200}},
+{"Grip","Ink",{0.00000,-0.07900,0.09200},{0.15000,0.06837,0.41037}},
+{"Grip","Rose",{0.00000,0.00000,0.06241},{0.25694,0.25694,0.57918}},
+{"Hinge","Graphite",{0.00000,0.07900,-0.00000},{0.14200,0.11100,0.73200}},
+{"Hinge","Ink",{0.00000,0.07900,0.09200},{0.15000,0.06837,0.41037}},
+{"Hinge","Rose",{0.00000,0.07900,-0.19300},{0.15000,0.06837,0.06837}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+{"Guard","Ice",{-0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
+}},
+ButterflyR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.01550,-0.87250},{0.11600,0.21700,0.98500}},
+{"Edge","Ice",{0.00000,0.00818,-0.87250},{0.01700,0.20235,0.98500}},
+{"Rune","Rose",{0.00000,0.07799,-0.87250},{0.07500,0.07601,0.98500}},
+{"Grip","Graphite",{0.00000,-0.07900,-0.00000},{0.14200,0.11100,0.73200}},
+{"Grip","Ink",{0.00000,-0.07900,0.09200},{0.15000,0.06837,0.41037}},
+{"Grip","Rose",{0.00000,0.00000,0.06241},{0.25694,0.25694,0.57918}},
+{"Hinge","Graphite",{0.00000,0.07900,-0.00000},{0.14200,0.11100,0.73200}},
+{"Hinge","Ink",{0.00000,0.07900,0.09200},{0.15000,0.06837,0.41037}},
+{"Hinge","Rose",{0.00000,0.07900,-0.19300},{0.15000,0.06837,0.06837}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+{"Guard","Ice",{0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
+}},
+KarambitL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.11600,0.67700,0.62400}},
+{"Edge","Ice",{0.00000,0.19831,-0.69200},{0.01700,0.66662,0.62400}},
+{"Rune","Flame",{0.00000,0.29883,-0.69200},{0.07500,0.48155,0.62400}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+{"Guard","Ice",{-0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
+}},
+KarambitR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.20350,-0.69200},{0.11600,0.67700,0.62400}},
+{"Edge","Ice",{0.00000,0.19831,-0.69200},{0.01700,0.66662,0.62400}},
+{"Rune","Flame",{0.00000,0.29883,-0.69200},{0.07500,0.48155,0.62400}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+{"Guard","Ice",{0.11300,0.00000,-0.34700},{0.03200,0.05374,0.05374}},
+}},
+TantoL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.11600,0.30600,1.12700}},
+{"Edge","Ice",{0.00000,-0.00342,-0.94350},{0.01700,0.27516,1.12700}},
+{"Rune","Viridian",{0.00000,0.10272,-0.94350},{0.07500,0.08417,1.12700}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Viridian",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Viridian",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+TantoR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.01200,-0.94350},{0.11600,0.30600,1.12700}},
+{"Edge","Ice",{0.00000,-0.00342,-0.94350},{0.01700,0.27516,1.12700}},
+{"Rune","Viridian",{0.00000,0.10272,-0.94350},{0.07500,0.08417,1.12700}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Viridian",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Viridian",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+ReaperL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.11600,0.62800,0.80600}},
+{"Edge","Ice",{0.00000,0.14681,-0.78300},{0.01700,0.61762,0.80600}},
+{"Rune","Rose",{0.00000,0.26233,-0.78300},{0.07500,0.40254,0.80600}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Rose",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.65000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+ReaperR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Alloy",{0.00000,0.15200,-0.78300},{0.11600,0.62800,0.80600}},
+{"Edge","Ice",{0.00000,0.14681,-0.78300},{0.01700,0.61762,0.80600}},
+{"Rune","Rose",{0.00000,0.26233,-0.78300},{0.07500,0.40254,0.80600}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Alloy",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Rose",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.65000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Rose",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+PhantomL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.11600,0.29300,1.27000}},
+{"Edge","Ice",{0.00000,0.02054,-1.01500},{0.01700,0.27908,1.27000}},
+{"Rune","Orchid",{0.00000,0.07754,-1.01500},{0.07500,0.17572,1.27000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Orchid",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+PhantomR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.02750,-1.01500},{0.11600,0.29300,1.27000}},
+{"Edge","Ice",{0.00000,0.02054,-1.01500},{0.01700,0.27908,1.27000}},
+{"Rune","Orchid",{0.00000,0.07754,-1.01500},{0.07500,0.17572,1.27000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Orchid",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+CrystalL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.11600,0.48200,1.06200}},
+{"Edge","Ice",{0.00000,-0.12232,-0.91100},{0.01700,0.23735,1.06200}},
+{"Rune","Pulse",{0.00000,0.07338,-0.91100},{0.07500,0.14245,1.06200}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Pulse",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+CrystalR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.00000,-0.91100},{0.11600,0.48200,1.06200}},
+{"Edge","Ice",{0.00000,-0.12232,-0.91100},{0.01700,0.23735,1.06200}},
+{"Rune","Pulse",{0.00000,0.07338,-0.91100},{0.07500,0.14245,1.06200}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Pulse",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Pulse",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+KunaiL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.11600,0.44200,0.77000}},
+{"Edge","Ice",{0.00000,-0.11306,-0.76500},{0.01700,0.21589,0.77000}},
+{"Rune","Flame",{0.00000,0.06780,-0.76500},{0.07500,0.12959,0.77000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+KunaiR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.00000,-0.76500},{0.11600,0.44200,0.77000}},
+{"Edge","Ice",{0.00000,-0.11306,-0.76500},{0.01700,0.21589,0.77000}},
+{"Rune","Flame",{0.00000,0.06780,-0.76500},{0.07500,0.12959,0.77000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Ice",{0.00000,0.00000,0.44800},{0.10200,0.33151,0.33151}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+{"Guard","Flame",{0.00000,0.00000,-0.34700},{0.22800,0.12162,0.12162}},
+}},
+CelestialL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.11600,0.43300,1.22000}},
+{"Edge","Brass",{0.00000,0.02290,-0.99000},{0.01700,0.36981,1.22000}},
+{"Rune","Brass",{0.00000,0.12071,-0.99000},{0.07500,0.18218,1.22000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Brass",{-0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+CelestialR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Graphite",{0.00000,0.05450,-0.99000},{0.11600,0.43300,1.22000}},
+{"Edge","Brass",{0.00000,0.02290,-0.99000},{0.01700,0.36981,1.22000}},
+{"Rune","Brass",{0.00000,0.12071,-0.99000},{0.07500,0.18218,1.22000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Brass",{0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+ObsidianL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Black",{0.00000,0.03700,-0.90000},{0.11600,0.43800,1.04000}},
+{"Edge","Ice",{0.00000,-0.04046,-0.90000},{0.01700,0.28308,1.04000}},
+{"Rune","Orchid",{0.00000,0.10543,-0.90000},{0.07500,0.12594,1.04000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{-0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Orchid",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+ObsidianR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Black",{0.00000,0.03700,-0.90000},{0.11600,0.43800,1.04000}},
+{"Edge","Ice",{0.00000,-0.04046,-0.90000},{0.01700,0.28308,1.04000}},
+{"Rune","Orchid",{0.00000,0.10543,-0.90000},{0.07500,0.12594,1.04000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Orchid",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Ice",{0.02525,0.00000,-0.40500},{0.20750,0.43000,0.25000}},
+{"Guard","Orchid",{0.00000,0.00000,-0.53309},{0.22800,0.60600,0.49381}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+SovereignL={LeftGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Black",{0.00000,0.00000,-1.01000},{0.11600,0.44600,1.26000}},
+{"Edge","Brass",{0.00000,-0.11296,-1.01000},{0.01700,0.22008,1.26000}},
+{"Rune","Brass",{0.00000,0.06776,-1.01000},{0.07500,0.13208,1.26000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Brass",{-0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+SovereignR={RightGrip={0.00000,0.00000,0.00000},Pivot={0.00000,0.00000,-0.34700},Meshes={
+{"Blade","Black",{0.00000,0.00000,-1.01000},{0.11600,0.44600,1.26000}},
+{"Edge","Brass",{0.00000,-0.11296,-1.01000},{0.01700,0.22008,1.26000}},
+{"Rune","Brass",{0.00000,0.06776,-1.01000},{0.07500,0.13208,1.26000}},
+{"Grip","Ink",{0.00000,0.00000,-0.00000},{0.19586,0.19586,0.71900}},
+{"Grip","Black",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.56400}},
+{"Grip","Graphite",{0.00000,0.00000,0.01100},{0.21064,0.21064,0.39200}},
+{"Grip","Brass",{0.00000,0.00000,0.32600},{0.25694,0.25694,0.05200}},
+{"Guard","Brass",{0.00750,0.00000,-0.53000},{0.24300,0.65000,0.50000}},
+{"Guard","Ink",{0.00000,0.00000,-0.34700},{0.21000,0.21988,0.21988}},
+}},
+GauntletL={Wrist={-0.09200,-0.01500,0.15100},Meshes={
+{"Palm","Cloth",{-0.02650,0.00900,-0.00000},{0.38800,0.35700,0.36600}},
+{"Palm","Graphite",{-0.16625,-0.03550,-0.00000},{0.17150,0.30100,0.36600}},
+{"Palm","Pulse",{-0.25300,0.00000,0.00250},{0.01100,0.03400,0.14900}},
+{"Palm","Ink",{0.00475,-0.03100,-0.00575},{0.36650,0.35900,0.37350}},
+{"Sleeve","Cloth",{0.00000,0.00000,0.50000},{0.37281,0.39200,1.00000}},
+{"Sleeve","Ink",{0.00000,0.00000,0.20600},{0.40895,0.43000,0.20200}},
+{"Sleeve","Pulse",{0.00000,0.00000,0.26300},{0.41276,0.43400,0.02000}},
+{"Sleeve","Graphite",{0.00000,0.00000,0.60000},{0.40135,0.42200,0.43200}},
+}},
+GauntletR={Wrist={0.09200,-0.01500,0.15100},Meshes={
+{"Palm","Cloth",{0.02650,0.00900,-0.00000},{0.38800,0.35700,0.36600}},
+{"Palm","Graphite",{0.16625,-0.03550,-0.00000},{0.17150,0.30100,0.36600}},
+{"Palm","Pulse",{0.25300,0.00000,0.00250},{0.01100,0.03400,0.14900}},
+{"Palm","Ink",{-0.00475,-0.03100,-0.00575},{0.36650,0.35900,0.37350}},
+{"Sleeve","Cloth",{0.00000,0.00000,0.50000},{0.37281,0.39200,1.00000}},
+{"Sleeve","Ink",{0.00000,0.00000,0.20600},{0.40895,0.43000,0.20200}},
+{"Sleeve","Pulse",{0.00000,0.00000,0.26300},{0.41276,0.43400,0.02000}},
+{"Sleeve","Graphite",{0.00000,0.00000,0.60000},{0.40135,0.42200,0.43200}},
+}},
+}
+]====]
+moduleMeshIndex.Parent = root
+local moduleMeshLibrary = Instance.new("ModuleScript")
+moduleMeshLibrary.Name = "MeshLibrary"
+moduleMeshLibrary.Source = [====[
+-- Geometry is imported in Edit mode. Never accept asset references from remotes.
+local index = require(script.Parent.MeshIndex)
+local library = {}
+local storage = game:GetService("ReplicatedStorage")
+local classes = { SMG = "Wasp", AR = "Raptor", Shotgun = "Breach", LMG = "Atlas", Sniper = "Longshot", DMR = "Falcon" }
+function library.id(class)
+	return classes[class]
+end
+local styles =
+	{ "Dagger", "Butterfly", "Karambit", "Tanto", "Reaper", "Phantom", "Crystal", "Kunai", "Celestial", "Obsidian" }
+local function vector(row)
+	return Vector3.new(table.unpack(row))
+end
+
+local function templates(label)
+	local folder = storage:FindFirstChild("DeadshiftArt")
+	local data = index[label]
+	if not folder or not data then
+		return
+	end
+	local kit = folder:FindFirstChild((data.Pivot or data.Wrist) and label:sub(1, -2) or label)
+	if not kit then
+		return
+	end
+	local found = {}
+	for i, row in data.Meshes do
+		local name = label .. "_" .. row[1] .. "_" .. row[2]
+		local part = kit:FindFirstChild(name)
+		if not part or not part:IsA("MeshPart") or not part.Archivable then
+			return
+		end
+		found[i] = part
+	end
+	return found
+end
+
+-- Scale whole component groups about their common mount, never individual centres.
+local function fit(role, data, parts, g)
+	local x, y, z, dy, dz = 1, 1, 1, 0, 0
+	local tube = ({ Short = 0.61, Long = 1.42, Heavy = 1.08, Light = 0.87 })[parts.Barrel] or 1
+	if role == "Body" and g and g.Class == "LMG" then
+		-- Leave the centre of the sight clear of the raised Atlas fairing.
+		y = 0.81
+	elseif role == "Grip" then
+		x = ({ Sprint = 0.89, Quickdraw = 0.95, Precision = 1.08, Stability = 1.15 })[parts.Grip] or 1
+	elseif role == "Barrel" then
+		z = tube
+		dz = data.BarrelStart[3] * (1 - z)
+		if parts.Barrel == "Heavy" then
+			x = 1.19
+		end
+	elseif role == "Muzzle" then
+		z = ({ Brake = 1.3, Compensator = 1.6, ["Light tip"] = 0.71 })[parts.Muzzle] or 1
+		dz = data.Tip[3] * (1 - z) + (data.Tip[3] - data.BarrelStart[3]) * (tube - 1)
+	elseif role == "Magazine" then
+		y = ({ Extended = 1.26, Fast = 0.85, Slim = 0.9 })[parts.Magazine] or 1
+		dy = 0.18 * (1 - y)
+	elseif role == "Stock" then
+		z = ({ Collapsed = 0.43, Mobile = 0.84, ["Heavy stock"] = 1.1, ["Light stock"] = 0.91 })[parts.Stock] or 1
+		dz = 0.23 * (1 - z)
+	elseif role == "Underbarrel" then
+		y = ({ Vertical = 2.4, Angled = 1.8, Handguard = 1.1, Tactical = 1.45 })[parts.Underbarrel] or 1
+		dy = 0.21 * (1 - y)
+	elseif role == "Optic" then
+		if not parts.Optic then
+			return
+		end
+		local base = ({ Sniper = 1.02, DMR = 0.694 })[g.Class] or 0.167
+		z = (0.12 + 0.119 * g.Zoom) / base
+		dz = data.Sight[3] * (1 - z)
+	elseif role == "Module" then
+		if not parts.Module then
+			return
+		end
+		if parts.Module == "Align" then
+			y = 1.22
+			dy = -0.085
+		end
+	end
+	return Vector3.new(x, y, z), Vector3.new(0, dy, dz)
+end
+
+local function draw(label, parent, hand, frame, tint, accent, parts, g)
+	local source = templates(label)
+	if not source then
+		return
+	end
+	local data = index[label]
+	local groups = {}
+	for i, template in source do
+		local row = data.Meshes[i]
+		local role, material = row[1], row[2]
+		local scale, offset = fit(role, data, parts, g)
+		if not scale then
+			continue
+		end
+		local part = template:Clone()
+		part:ClearAllChildren()
+		part.TextureID = ""
+		part.Name = role
+		part.Anchored = not hand
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Massless = true
+		part.Transparency = 0
+		part.Size = vector(row[4]) * scale
+		local color = Color3.fromHex(index.Colors[material])
+		if material == "Shell" or role == "Blade" then
+			color = tint or color
+		end
+		if
+			accent
+			and (
+				material == "Pulse"
+				or material == "Viridian"
+				or material == "Rose"
+				or material == "Flame"
+				or material == "Orchid"
+				or material == "Brass"
+				or role == "Edge"
+			)
+		then
+			color = accent
+		end
+		part.Material = material == "Cloth" and Enum.Material.Fabric or Enum.Material.Metal
+		part.Color = color
+		part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(vector(row[3]) * scale + offset)
+		if hand then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hand
+			weld.Part1 = part
+			weld.Parent = part
+		end
+		part.Parent = parent
+		groups[role] = groups[role] or {}
+		table.insert(groups[role], part)
+	end
+	return data, groups
+end
+
+function library.gun(parent, hand, frame, g, parts, color, accent)
+	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g)
+	if not data then
+		return
+	end
+	local magScale, magOffset = fit("Magazine", data, parts, g)
+	local gripScale, gripOffset = fit("Underbarrel", data, parts, g)
+	return {
+		Left = vector(data.LeftGrip) * gripScale + gripOffset,
+		Right = vector(data.RightGrip),
+		Sight = parts.Optic and data.Sight[2] or 0.70,
+		Magazine = vector(data.MagazineGrip) * magScale + magOffset,
+	}
+end
+function library.knife(parent, hand, frame, look, side, color, accent)
+	local style = look.Crown and "Sovereign" or styles[look.Shape]
+	local data = draw(style .. side, parent, hand, frame, color, accent, {})
+	if data then
+		return vector(data.Pivot)
+	end
+	return nil
+end
+function library.arm(parent, side)
+	local data, groups = draw("Gauntlet" .. side, parent, nil, CFrame.identity, nil, nil, {})
+	if data then
+		return vector(data.Wrist), groups.Sleeve
+	end
+	return nil, nil
+end
+return library
+]====]
+moduleMeshLibrary.Parent = root
 local moduleModels = Instance.new("ModuleScript")
 moduleModels.Name = "Models"
 moduleModels.Source = [====[
 local Models = {}
+local MeshLibrary = require(script.Parent.MeshLibrary)
+
+local function grip(hand)
+	if not hand then
+		return CFrame.identity
+	end
+	local r6 = string.find(hand.Name, " Arm")
+	return CFrame.new(0, r6 and -hand.Size.Y * 0.39 or 0, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+end
 local Catalog = require(script.Parent.Cosmetics)
 local cyan = Color3.fromRGB(54, 216, 243)
 local dark = Color3.fromRGB(46, 54, 70)
@@ -4981,17 +5968,28 @@ local function piece(parent, hand, name, size, offset, color)
 	part.Parent = parent
 end
 function Models.gun(parent, hand, g, parts, skin)
+	local frame = grip(hand)
 	local length = 1.2 + g.Weight * 0.16
 	local function box(name, w, h, l, y, z, color)
-		piece(parent, hand, name, Vector3.new(w, h, l), CFrame.new(0, y, z), color)
+		piece(parent, hand, name, Vector3.new(w, h, l), frame * CFrame.new(0, y, z), color)
 	end
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.GunSkin]
-	local classes =
-		{ Wasp = "SMG", Raptor = "AR", Breach = "Shotgun", Atlas = "LMG", Longshot = "Sniper", Falcon = "DMR" }
-	if finish.Look.Weapon and classes[finish.Look.Weapon] ~= g.Class then
+	if finish.Look.Weapon and MeshLibrary.id(g.Class) ~= finish.Look.Weapon then
 		finish = Catalog.Items[Catalog.Defaults.GunSkin]
 	end
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	local anchors = MeshLibrary.gun(
+		parent,
+		hand,
+		frame,
+		g,
+		parts,
+		color,
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+	)
+	if anchors then
+		return anchors
+	end
 	box(g.Class, 0.34, 0.43, length, 0.35, -0.38, color)
 	if finish.Look.Stripe then
 		for i = 1, 3 do
@@ -5011,16 +6009,47 @@ function Models.gun(parent, hand, g, parts, skin)
 	if parts.Underbarrel then
 		box(parts.Underbarrel, 0.2, 0.4, 0.2, 0, nose + 0.2, dark)
 	end
-	box("Cell", g.Class == "LMG" and 0.52 or 0.26, 0.32 + math.sqrt(g.Magazine) * 0.065, 0.32, -0.08, -0.48, steel)
+	box("Magazine", g.Class == "LMG" and 0.52 or 0.26, 0.32 + math.sqrt(g.Magazine) * 0.065, 0.32, -0.08, -0.48, steel)
 	if parts.Optic then
-		box(parts.Optic, 0.24, 0.24, 0.24 + g.Zoom * 0.09, 0.68, -0.25, steel)
-		box("Lens", 0.19, 0.18, 0.03, 0.68, -0.12 + g.Zoom * 0.045, cyan)
+		box(parts.Optic, 0.24, 0.085, 0.24 + g.Zoom * 0.09, 0.61, -0.25, steel)
+		for _, sign in { -1, 1 } do
+			piece(
+				parent,
+				hand,
+				"Rim",
+				Vector3.new(0.034, 0.252, 0.15),
+				frame * CFrame.new(sign * 0.118, 0.728, -0.25),
+				steel
+			)
+		end
+		box("Lens", 0.19, 0.025, 0.03, 0.85, -0.25, cyan)
 	end
+	return {
+		Left = Vector3.new(0, parts.Underbarrel and 0.04 or 0.17, nose + 0.2),
+		Right = Vector3.zero,
+		Sight = parts.Optic and 0.75 or 0.62,
+		Magazine = Vector3.new(0, -0.18, -0.48),
+	}
 end
-function Models.knife(parent, hand, frame, skin, style)
+function Models.knife(parent, hand, frame, skin, style, side)
+	side = side or ((hand and hand.Name:find("Left") or frame.X < 0) and "L" or "R")
+	frame = grip(hand) * frame
 	local finish = Catalog.Items[skin] or Catalog.Items[Catalog.Defaults.KnifeSkin]
-	local shape = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look.Shape
+	local look = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look
+	local shape = look.Shape
 	local color = Color3.fromRGB(table.unpack(finish.Look.Color))
+	local pivot = MeshLibrary.knife(
+		parent,
+		hand,
+		frame,
+		look,
+		side,
+		color,
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+	)
+	if pivot then
+		return pivot
+	end
 	piece(parent, hand, "Grip", Vector3.new(0.2, 0.2, 0.8), frame, dark)
 	local widths = { 0.25, 0.17, 0.32, 0.26, 0.31, 0.13, 0.35, 0.26, 0.28, 0.33 }
 	local lengths = { 1.12, 0.98, 0.61, 1.12, 0.77, 1.25, 1.07, 0.77, 1.24, 1.03 }
@@ -5048,7 +6077,7 @@ function Models.knife(parent, hand, frame, skin, style)
 			piece(
 				parent,
 				hand,
-				"Split grip",
+				side == 1 and "Hinge" or "Split grip",
 				Vector3.new(0.11, 0.15, 0.68),
 				frame * CFrame.new(side * 0.13, 0, 0.03),
 				steel
@@ -5077,6 +6106,42 @@ function Models.knife(parent, hand, frame, skin, style)
 			gold
 		)
 	end
+	return Vector3.new(0, 0, -0.34)
+end
+-- Articulate each rigid cluster with a single cosmetic motor. All decorative
+-- pieces stay massless and outside collision and combat queries.
+local function articulate(model, hand, prefix, shape)
+	local roots = {}
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		local weld = part:FindFirstChildOfClass("WeldConstraint")
+		if not weld or weld.Part0 ~= hand then
+			continue
+		end
+		local key = (part.Name == "Hinge" or part.Name == "Magazine") and part.Name or "Main"
+		if roots[key] then
+			weld.Part0 = roots[key]
+		else
+			weld:Destroy()
+			roots[key] = part
+		end
+	end
+	local origin = hand.CFrame * grip(hand)
+	for key, part in roots do
+		local motor = Instance.new("Motor6D")
+		motor.Name = prefix .. key
+		local base = key == "Main" and hand or roots.Main
+		motor.C0 = base.CFrame:ToObjectSpace(origin)
+		motor.C1 = part.CFrame:ToObjectSpace(origin)
+		motor.Part0 = base
+		motor.Part1 = part
+		motor.Parent = model
+	end
+	if shape then
+		model:SetAttribute("Shape", shape)
+	end
 end
 function Models.equip(character, weapon, g, parts, cosmetics)
 	cosmetics = cosmetics or Catalog.Defaults
@@ -5095,9 +6160,13 @@ function Models.equip(character, weapon, g, parts, cosmetics)
 			continue
 		end
 		if weapon == "Knife" then
-			Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
+			local pivot = Models.knife(model, hand, CFrame.identity, cosmetics.KnifeSkin, cosmetics.KnifeStyle)
+			model:SetAttribute("Pivot", pivot)
+			local style = Catalog.Items[cosmetics.KnifeStyle] or Catalog.Items[Catalog.Defaults.KnifeStyle]
+			articulate(model, hand, side, style.Look.Shape)
 		elseif weapon == "Gun" and side == "Right" then
 			Models.gun(model, hand, g, parts, cosmetics.GunSkin)
+			articulate(model, hand, side, nil)
 		end
 	end
 	model.Parent = character
@@ -5105,6 +6174,60 @@ end
 return Models
 ]====]
 moduleModels.Parent = root
+local moduleMotion = Instance.new("ModuleScript")
+moduleMotion.Name = "Motion"
+moduleMotion.Source = [====[
+-- Client-only pose clock. Startup ends at contact, then ease back through recovery.
+local Motion = {}
+function Motion.ease(x)
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+function Motion.sample(p, now)
+	local id = p:GetAttribute("Pose") or ""
+	local start = p:GetAttribute("PoseStartup") or 0.1
+	local duration = p:GetAttribute("PoseDuration") or 0.2
+	local age = now - (p:GetAttribute("MotionStart") or 0)
+	if age < 0 or age >= duration or id == "" then
+		return "", 0, 0, 0
+	end
+	local progress = age / duration
+	local wind = Motion.ease(age / (start * 0.55)) * (1 - Motion.ease((age / start - 0.55) / 0.45))
+	local strike = Motion.ease((age / start - 0.47) / 0.53) * (1 - Motion.ease((age - start) / (duration - start)))
+	return id, progress, wind, strike
+end
+function Motion.reload(progress)
+	-- Take the magazine, lower and seat it, then release.
+	local reach = Motion.ease(progress / 0.22) * (1 - Motion.ease((progress - 0.78) / 0.22))
+	local lower = Motion.ease((progress - 0.23) / 0.24) * (1 - Motion.ease((progress - 0.56) / 0.2))
+	return reach, lower
+end
+function Motion.dash(p, now)
+	local age = now - (p:GetAttribute("DashStart") or -1)
+	if age < 0 then
+		return 0
+	end
+	-- Keep a short follow-through even if press and release replicate together.
+	if p:GetAttribute("DashStatus") == "DASHING" then
+		return 0.72 + 0.28 * Motion.ease(age / 0.35)
+	end
+	return 0.72 * (1 - Motion.ease(age / 0.17))
+end
+function Motion.inspect(shape, sign, u, reduced)
+	local amount = reduced and 0.2 or 1
+	local phase = Motion.ease(u)
+	if shape == 2 then
+		return sign * 0.67 * math.sin(4 * math.pi * phase) * amount,
+			sign * 2.79 * math.sin(2 * math.pi * phase) * amount,
+			0
+	elseif shape == 3 and not reduced then
+		return 0, 0, sign * math.pi * 2 * phase
+	end
+	return 0, 0, 0
+end
+return Motion
+]====]
+moduleMotion.Parent = root
 local moduleMovement = Instance.new("ModuleScript")
 moduleMovement.Name = "Movement"
 moduleMovement.Source = [====[
@@ -6242,6 +7365,8 @@ local moduleReleaseConfig = Instance.new("ModuleScript")
 moduleReleaseConfig.Name = "ReleaseConfig"
 moduleReleaseConfig.Source = [====[
 return {
+	Trading = false,
+	Crates = false,
 	CrossServer = false,
 	LobbyPlaceId = 0,
 	MatchPlaceId = 0,
@@ -6282,6 +7407,281 @@ end
 return Settings
 ]====]
 moduleSettings.Parent = root
+local moduleViewRig = Instance.new("ModuleScript")
+moduleViewRig.Name = "ViewRig"
+moduleViewRig.Source = [====[
+-- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
+local Models = require(script.Parent.Models)
+local Library = require(script.Parent.MeshLibrary)
+local Motion = require(script.Parent.Motion)
+local Arsenal = require(script.Parent.Arsenal)
+local Catalog = require(script.Parent.Cosmetics)
+local Moves = require(script.Parent.Moves)
+
+local function group(parent, name)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	return model
+end
+local function block(parent, size, center, color)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Color = color
+	part.Size = size
+	part.CFrame = CFrame.new(center)
+	part.Parent = parent
+	return part
+end
+local function arm(parent, side, sign)
+	local glove = group(parent, side .. "Glove")
+	local wrist, sleeves = Library.arm(glove, side)
+	if not wrist then
+		local ink = Color3.fromRGB(26, 32, 49)
+		local plate = Color3.fromRGB(56, 69, 96)
+		block(glove, Vector3.new(0.155, 0.315, 0.36), Vector3.new(sign * 0.16, 0, 0), plate)
+		for i = 0, 3 do
+			block(glove, Vector3.new(0.335, 0.108, 0.078), Vector3.new(0, -0.143, 0.138 - 0.092 * i), ink)
+		end
+		block(glove, Vector3.new(0.23, 0.099, 0.14), Vector3.new(0, 0.135, -0.099), ink)
+		wrist = Vector3.new(0.088 * sign, 0, 0.136)
+		sleeves = {
+			block(glove, Vector3.new(0.376, 0.38, 1), Vector3.new(0, 0, 0.5), ink),
+			block(glove, Vector3.new(0.396, 0.403, 0.09), Vector3.new(0, 0, 0.16), plate),
+		}
+	end
+	local bars = {}
+	for _, part in sleeves do
+		part.Parent = parent
+		table.insert(bars, { part, part.Size, part.Position.Z })
+	end
+	glove.WorldPivot = CFrame.identity
+	return function(grip)
+		glove:PivotTo(grip)
+		local a = grip:PointToWorldSpace(wrist)
+		local b = Vector3.new(sign * 1.01, -1.02, 0.18)
+		local length = (b - a).Magnitude
+		local frame = CFrame.lookAt(a, a + (a - b))
+		for _, bar in bars do
+			local part, size, z = table.unpack(bar)
+			part.Size = Vector3.new(size.X, size.Y, size.Z * length)
+			part.CFrame = frame * CFrame.new(0, 0, z * length)
+		end
+	end
+end
+local function subgroup(parent, name)
+	local moving = group(parent, name .. "Motion")
+	for _, part in parent:GetChildren() do
+		if part.Name == name then
+			part.Parent = moving
+		end
+	end
+	moving.WorldPivot = CFrame.identity
+	return moving
+end
+local function build(world, p, gun, kind, parts)
+	local stats = Arsenal.calculate(gun, parts)
+	if not stats then
+		return
+	end
+	local rig = { kind = kind, weight = stats.Weight, arms = {}, knives = {} }
+	for sign = -1, 1, 2 do
+		local side = sign == 1 and "R" or "L"
+		rig.arms[sign] = arm(world, side, sign)
+		if kind == "Knife" then
+			local model = group(world, side .. "Knife")
+			local style = p:GetAttribute("Cosmetic_KnifeStyle")
+			local pivot = Models.knife(model, nil, CFrame.identity, p:GetAttribute("Cosmetic_KnifeSkin"), style, side)
+			local hinge = subgroup(model, "Hinge")
+			model.WorldPivot = CFrame.identity
+			rig.knives[sign] = { model = model, pivot = pivot, hinge = hinge }
+			rig.shape = (Catalog.Items[style] or Catalog.Items[Catalog.Defaults.KnifeStyle]).Look.Shape
+		end
+	end
+	if kind == "Gun" then
+		rig.gun = group(world, "Primary")
+		rig.mounts = Models.gun(rig.gun, nil, stats, parts, p:GetAttribute("Cosmetic_GunSkin"))
+		rig.mag = subgroup(rig.gun, "Magazine")
+		rig.gun.WorldPivot = CFrame.identity
+	end
+	return rig
+end
+
+local function around(point, angle)
+	return CFrame.new(point) * CFrame.Angles(angle, 0, 0) * CFrame.new(-point)
+end
+
+local function draw(rig, p, now, zoom, kick, reduced, dt)
+	local id, u, wind, strike = Motion.sample(p, now)
+	local amount = reduced and 0.2 or 1
+	local blend = 1 - math.exp(-dt * 22)
+	local function smooth(key, value)
+		rig[key] = (rig[key] or 0) + (value - (rig[key] or 0)) * blend
+		return rig[key]
+	end
+	local sprint = smooth("sprint", p:GetAttribute("Sprint") and 1 or 0)
+	local slide = smooth("slide", p:GetAttribute("Sliding") and 1 or 0)
+	local wall = smooth("wall", p:GetAttribute("WallSide") or 0)
+	local dash = smooth("dash", Motion.dash(p, now))
+	local swap = id == "Equip" and Motion.ease(u) or 1 - Motion.ease((now - rig.created) / 0.14)
+	local inspect = id == "Inspect" and math.sin(math.pi * u) or 0
+	local bounce = amount * sprint * math.sin(now * 14)
+	local lean = amount * (wall * 0.29 - slide * 0.17)
+	local base = CFrame.new(bounce * 0.046, -0.68 * swap - 0.19 * slide + 0.033 * bounce, 0.09 * slide)
+		* CFrame.Angles(-swap * 0.36, 0, lean)
+	if rig.gun then
+		local mounts = rig.mounts
+		local reload = id == "Reload" and math.sin(math.pi * u) or 0
+		local reach, drop = 0, 0
+		if id == "Reload" then
+			reach, drop = Motion.reload(u)
+		end
+		local pose = CFrame.new(0.52 - 0.26 * inspect, -0.64 - sprint * 0.157 + 0.12 * reload, -1.56)
+			* CFrame.Angles(
+				-sprint * (0.17 + 0.018 * rig.weight) + 0.12 * inspect,
+				0.66 * inspect - 0.21 * sprint,
+				-0.49 * reload + 0.32 * inspect
+			)
+		local aim = CFrame.new(0, -mounts.Sight, -1.65)
+		local frame = (base * pose):Lerp(aim, Motion.ease(zoom))
+			* CFrame.new(0, 0, kick * 0.047 * amount)
+			* CFrame.Angles(kick * 0.008 * amount, 0, 0)
+		local lower = CFrame.new(-drop * 0.176, -drop * 0.49, drop * 0.18)
+		rig.gun:PivotTo(frame)
+		rig.mag:PivotTo(frame * lower)
+		rig.arms[1](frame * CFrame.new(mounts.Right) * CFrame.Angles(math.pi / 2, 0, 0))
+		local left = CFrame.new(mounts.Left)
+			:Lerp(lower * CFrame.new(mounts.Magazine) * CFrame.Angles(math.pi / 2, 0, 0), reach)
+		rig.arms[-1](frame * left)
+		return
+	end
+	local guard = p:GetAttribute("Guard") or ""
+	local move = Moves.List[id]
+	for sign = -1, 1, 2 do
+		local side = sign == 1 and "Right" or "Left"
+		local knife = rig.knives[sign]
+		local active = move
+			and (
+				move.Side == side
+				or id == "Cross"
+				or id == "Sweep"
+				or (sign == 1 and (id == "Heavy" or id == "Uppercut"))
+			)
+		local hook = id == "LeftHook" or id == "RightHook"
+		local rising = id == "Uppercut" and strike or 0
+		local thrust = active and strike or 0
+		local brace = guard ~= "" and (guard == side and 1 or 0.54) or 0
+		local lift = guard == "High" and 0.26 or guard == "Low" and -0.16 or 0
+		local frame = base
+			* CFrame.new(
+				sign * (0.61 + (hook and wind * 0.15 or 0) - 0.45 * thrust - 0.23 * brace + 0.084 * dash),
+				-0.566
+					+ rising * 0.49
+					+ 0.11 * inspect
+					+ 0.243 * brace
+					+ lift
+					+ 0.116 * dash
+					- 0.08 * sprint
+					+ sign * bounce * 0.05,
+				-1.114 - 0.567 * thrust - 0.19 * dash + 0.11 * wind
+			)
+			* CFrame.Angles(
+				0.24 + 0.33 * inspect - 0.26 * dash + wind * 0.55,
+				sign * (0.24 + (hook and 0.87 or 0.54) * thrust - 0.28 * dash),
+				sign * (0.18 + 0.54 * brace + 0.45 * dash)
+			)
+		local hand = frame
+		if knife then
+			local hinge = 0
+			if inspect > 0 then
+				local flick, flip, spin = Motion.inspect(rig.shape, sign, u, reduced)
+				if rig.shape == 2 then
+					hinge = flip
+					frame *= around(knife.pivot, flick)
+				elseif rig.shape == 3 and not reduced then
+					frame *= around(Vector3.new(0, 0, 0.448), spin)
+				else
+					frame *= CFrame.Angles(0.17 * inspect, 0, sign * 1.06 * inspect * amount)
+				end
+			end
+			knife.model:PivotTo(frame)
+			knife.hinge:PivotTo(frame * around(knife.pivot, hinge))
+			hand = frame
+			if rig.shape == 3 and inspect > 0 and not reduced then
+				-- Keep the index finger on the ring while the blade rotates.
+				hand = frame
+					* around(Vector3.new(0, 0, 0.448), -sign * math.pi * 2 * Motion.ease(u))
+					* CFrame.new(0, 0, 0.36 * inspect)
+			end
+		end
+		rig.arms[sign](hand)
+	end
+end
+
+return function(gui, p)
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "DeadshiftArms"
+	screen.IgnoreGuiInset = true
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = gui.DisplayOrder - 1
+	screen.Parent = gui.Parent
+	local viewport = Instance.new("ViewportFrame", screen)
+	viewport.Size = UDim2.fromScale(1, 1)
+	viewport.BackgroundTransparency = 1
+	viewport.Ambient = Color3.fromRGB(149, 158, 188)
+	viewport.LightColor = Color3.fromRGB(251, 242, 228)
+	viewport.LightDirection = Vector3.new(0.3, -1, -0.45)
+	local camera = Instance.new("Camera", viewport)
+	camera.CFrame = CFrame.identity
+	camera.FieldOfView = 69
+	viewport.CurrentCamera = camera
+	local world = Instance.new("WorldModel", viewport)
+	local rig
+	local dirty = true
+	local function rebuild()
+		dirty = true
+	end
+	for _, key in { "Weapon", "Gun", "Stance", "Cosmetic_GunSkin", "Cosmetic_KnifeSkin", "Cosmetic_KnifeStyle" } do
+		p:GetAttributeChangedSignal(key):Connect(rebuild)
+	end
+	for _, slot in Arsenal.Slots do
+		p:GetAttributeChangedSignal("Part_" .. slot):Connect(rebuild)
+	end
+	gui.Destroying:Connect(function()
+		screen:Destroy()
+	end)
+	return function(visible, dt, zoom, kick, reduced)
+		screen.Enabled = visible
+		if not visible then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		if dirty then
+			local gun = p:GetAttribute("Gun")
+			local kind = p:GetAttribute("Stance") and "Hands" or p:GetAttribute("Weapon")
+			if not gun or not kind then
+				return
+			end
+			local parts = {}
+			for _, slot in Arsenal.Slots do
+				parts[slot] = p:GetAttribute("Part_" .. slot)
+			end
+			world:ClearAllChildren()
+			rig = build(world, p, gun, kind, parts)
+			if not rig then
+				return
+			end
+			rig.created = now
+			dirty = false
+		end
+		draw(rig, p, now, zoom, kick, reduced, dt)
+	end
+end
+]====]
+moduleViewRig.Parent = root
 local objects = {root, maps, server, client, preview}
 for i, object in ipairs(objects) do
     object:SetAttribute("DeadshiftManaged", true)

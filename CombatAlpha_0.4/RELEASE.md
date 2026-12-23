@@ -45,3 +45,13 @@ This draft targets the release-candidate branch at b961a98, the head of PR #4. W
 | Sovereign | Procedural collection previews for every listed category | Studio materials, animation polish, live profile rendering and real product setup |
 | Purchases and settings | Receipt replay and settings validation tests | Published receipt retries, profile conflicts and reconnect tests. Default disabled |
 | Presentation and modes | Existing regression suite and teammate spectating integration | Studio camera, all nine multiplayer modes, actual combat movement, device profiling, final animation and licensed audio |
+
+## Visual overhaul on PR #6
+
+| Area | Status | Required evidence |
+|---|---|---|
+| Blender generation and export | Implemented and automatically tested | 18 GLBs, 401 meshes, 34,640 triangles, anchors, bounds, editable Blender files and 96 inspection frames |
+| Motion sampling and R15 sequence generator | Implemented and automatically tested | 51 sequences in a simulated hierarchy. Verify the actual bake in Studio |
+| Mesh import, first-person rig and avatar motors | Implemented but requires Studio testing | Complete the visual checks in STUDIO_TESTS.md |
+| Published assets | Blocked by external configuration | Owner-authorized uploads, correct mesh permissions and asset availability on other accounts |
+| Final avatar and hand animation | Partially implemented | R15 sequence studies, R6 joint fallback and rigid gauntlets. Hand polish, avatar-specific fit and final tracks remain |
