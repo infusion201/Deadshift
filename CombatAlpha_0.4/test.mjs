@@ -22,7 +22,7 @@ const cosmeticsStore = files['CosmeticStore.lua'].replace('local Catalog = requi
     .replace('local Settings = require(script.Parent.Settings)','')
     .replace('local Receipts = require(script.Parent.Receipts)','')
 const cosmeticSpec = readFileSync('cosmetics.spec.luau','utf8').replace('-- STORE','local Store=(function()\n'+cosmeticsStore+'\nend)()')
-await state.loadstring(modules+'\n'+receiptModule+'\n'+cosmeticSpec,'cosmetics',true)()
+await state.loadstring(modules+'\n'+receiptModule+'\n'+cosmeticSpec.replace('-- JOURNAL','local Journal=(function()\n'+files['TransferJournal.lua']+'\nend)()'),'cosmetics',true)()
 await state.loadstring(modules+'\n'+readFileSync('visual.spec.luau','utf8'),'visual',true)()
 const bake = readFileSync('art/bake.spec.luau','utf8').replace('-- BAKE', readFileSync('art/BakeR15.luau','utf8'))
 await state.loadstring('local CFrame={Angles=vector.create}\n'+modules+'\n'+bake,'bake',true)()
@@ -89,3 +89,9 @@ assert(restarted.retry("rank:match"))
 print("Passed pending delivery restart, immutable payload and cleanup retry")
 `,'delivery',true)()
 delivery.destroy()
+
+const trades = await LuauState.createAsync()
+const tradeModules = ['Cosmetics','Settings','Receipts','CosmeticStore','Exchange','TransferJournal','PendingDelivery','TradeRuntime']
+const tradeSources = tradeModules.map(name => "script.Parent."+name+"='"+name+"'\nmodules."+name+"=(function()\n"+files[name+'.lua']+"\nend)()").join('\n')
+await trades.loadstring(readFileSync('tradeflow.spec.luau','utf8').replace('-- MODULES',tradeSources),'tradeflow',true)()
+trades.destroy()

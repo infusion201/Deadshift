@@ -133,3 +133,27 @@ assert(x == 0 and z == -1)
 x, z = Dash.horizontal(0, 0, 0, 0.2)
 assert(x == 0 and z == 1)
 print("Passed cardinal/diagonal dash direction and vertically tilted root fallback")
+local state = { tickets = {}, matches = {} }
+for i, rating in { 900, 900, 900, 900, 1100, 1100, 1100, 1100 } do
+	assert(
+		QueueState.join(
+			state,
+			tostring(i),
+			{ users = { i }, mode = "Ranked", rating = rating, joined = i, expires = 1000 }
+		)
+	)
+end
+local selected = assert(QueueState.pick(state, "Ranked", 4, 120, function()
+	return 300
+end))
+for _, side in selected do
+	local sum = 0
+	for _, id in side do
+		sum += state.tickets[id].rating
+	end
+	assert(sum == 4000)
+end
+assert(QueueState.commit(state, selected, "reservation", { mode = "Ranked", privateId = "game" }, 120))
+QueueState.prune(state, 245)
+assert(not QueueState.join(state, "again", { users = { 1 }, mode = "Ranked" }))
+print("Passed balanced ranked ticket assignment and active roster exclusion after ticket expiry")

@@ -28,8 +28,9 @@ return function(gui, remote, root, player, gunsmith)
 		o.Parent = parent
 		return o
 	end
-	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
-	require(script.Parent.CrateMenu)(panel, remote)
+	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.36, 0.075)
+	local showCrates = require(script.Parent.CrateMenu)(panel, remote)
+
 	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
 	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
 	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
@@ -153,6 +154,10 @@ return function(gui, remote, root, player, gunsmith)
 		equip.Visible = owned and loaded and not bundle and not equipped
 		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
 	end
+	local showTrade = require(script.Parent.TradeMenu)(panel, remote, widget, function(id)
+		picked, bundle = Catalog.Items[id], nil
+		draw()
+	end)
 	local function loadCategory(name)
 		local previous = name == category and picked or nil
 		local previousBundle = name == category and bundle or nil
@@ -273,6 +278,8 @@ return function(gui, remote, root, player, gunsmith)
 		elseif event == "OpenCosmetics" then
 			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
 			builds.Visible = data ~= "Shop"
+			showCrates(builds.Visible)
+			showTrade(builds.Visible)
 			ownedOnly = data ~= "Shop"
 			filter.Text = ownedOnly and "Owned only" or "All items"
 			search.Text = ""

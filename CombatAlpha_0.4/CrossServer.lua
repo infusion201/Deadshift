@@ -67,13 +67,16 @@ function Cross.new(notify)
 		end
 	end)
 	local api = {}
-	function api.join(players, mode, rating)
+	function api.join(players, mode, rating, eligible)
 		local id = Http:GenerateGUID(false)
 		local users = {}
 		for _, player in players do
 			table.insert(users, player.UserId)
 		end
 		local result = mutate(function(state, now)
+			if eligible and not eligible() then
+				return false
+			end
 			return Queue.join(state, id, {
 				users = users,
 				mode = mode,

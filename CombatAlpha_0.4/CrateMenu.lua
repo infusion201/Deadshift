@@ -5,8 +5,8 @@ local Effects = require(script.Parent.CosmeticEffects)
 return function(parent, remote)
 	local button = Instance.new("TextButton", parent)
 	button.Text = "CRATES"
-	button.Position = UDim2.fromScale(0.62, 0.12)
-	button.Size = UDim2.fromScale(0.17, 0.07)
+	button.Position = UDim2.fromScale(0.39, 0.025)
+	button.Size = UDim2.fromScale(0.16, 0.075)
 	local panel = Instance.new("Frame", parent)
 	panel.Size = UDim2.fromScale(0.96, 0.86)
 	panel.Position = UDim2.fromScale(0.02, 0.12)
@@ -27,6 +27,7 @@ return function(parent, remote)
 	viewport.CurrentCamera = camera
 	camera.CFrame = CFrame.lookAt(Vector3.new(0, 2, 7), Vector3.zero)
 	local world = Instance.new("WorldModel", viewport)
+	local reduced = false
 	local function preview(id)
 		world:ClearAllChildren()
 		local item = Catalog.Items[id]
@@ -67,6 +68,9 @@ return function(parent, remote)
 		Instance.new("UIListLayout", list).Padding = UDim.new(0, 8)
 	end
 	remote.OnClientEvent:Connect(function(kind, data, pools, enabled)
+		if kind == "CosmeticProfile" and data and data.settings then
+			reduced = data.settings.reduced == true
+		end
 		if kind == "CrateInventory" then
 			reset()
 			row(
@@ -91,6 +95,8 @@ return function(parent, remote)
 					reset()
 					row("Confirm opening " .. name .. " • consumes one earned crate")
 					row("Confirm", function()
+						reset()
+						row("Opening " .. name .. "…")
 						remote:FireServer("CrateOpen", id)
 					end)
 					row("Cancel", function()
@@ -106,7 +112,20 @@ return function(parent, remote)
 			row("Duplicates retain your existing cosmetic entitlement.")
 			world:ClearAllChildren()
 			preview(data)
+			if not reduced then
+				camera.FieldOfView = 48
+				game:GetService("TweenService")
+					:Create(camera, TweenInfo.new(0.45, Enum.EasingStyle.Cubic), { FieldOfView = 70 })
+					:Play()
+			end
+			row("Back to crates", function()
+				remote:FireServer("CrateList")
+			end)
 			remote:FireServer("CosmeticProfile")
 		end
 	end)
+	return function(visible)
+		button.Visible = visible
+		panel.Visible = false
+	end
 end

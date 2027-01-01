@@ -9,6 +9,7 @@ local function add(category, id, name, rarity, price, look, description)
 		Look = look,
 		Description = description,
 		Free = price == 0,
+		Tradable = type(price) == "number" and price > 0 and rarity ~= "Collector" and rarity ~= "Ranked Exclusive",
 	}
 	Catalog.Items[id] = item
 	table.insert(Catalog.Order, item)

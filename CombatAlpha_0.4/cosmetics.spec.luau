@@ -103,3 +103,61 @@ assert(
 		== 0
 )
 print("Passed backward-compatible accessibility defaults and invalid settings rejection")
+-- JOURNAL
+local records = {}
+local function deep(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local t = {}
+	for k, x in v do
+		t[k] = deep(x)
+	end
+	return t
+end
+local storage = {}
+function storage:GetAsync(k)
+	return deep(records[k])
+end
+function storage:UpdateAsync(k, fn)
+	local changed = fn(deep(records[k]))
+	if changed then
+		records[k] = deep(changed)
+	end
+	return deep(changed)
+end
+local live = Store.new(storage, function()
+	return true
+end)
+assert(live.receipt(1, "one", { "gun5" }))
+assert(live.receipt(2, "two", { "blade2" }))
+assert(live.equip(1, live.load(1), "GunSkin", "gun5"))
+local adapter = {}
+function adapter:UpdateAsync(k, fn)
+	local uid = k:match("^inventory/(.+)$")
+	if uid then
+		return live.inventoryUpdate(uid, fn)
+	end
+	return storage:UpdateAsync(k, fn)
+end
+local journal = Journal.new(adapter, function()
+	return 10
+end)
+local function transfer(id, a, b, phase)
+	assert(journal.begin(id, 1, 2, { a, b }))
+	assert(journal.recover(id))
+	assert(journal.recover(id))
+	assert(records["transaction/" .. id].phase == phase)
+end
+transfer("swap", { "gun5" }, { "blade2" }, "Done")
+assert(live.load(1).owned.blade2 and not live.load(1).owned.gun5)
+assert(live.load(1).equipped.GunSkin == Cosmetics.Defaults.GunSkin)
+assert(live.load(2).owned.gun5 and live.load(2).transfer.history.swap.peer == 1)
+transfer("forged", { "gun5" }, {}, "Aborted")
+transfer("gift", { "blade2" }, {}, "Done")
+assert(live.load(2).owned.blade2 and not live.load(1).owned.blade2)
+assert(live.receipt(1, "later", { "blade2" }))
+transfer("alreadyowned", { "blade2" }, {}, "Aborted")
+assert(live.load(1).owned.blade2 and live.load(2).owned.blade2)
+assert(live.receipt(1, "one", { "gun5" }) and not live.load(1).owned.gun5)
+print("Passed profile-backed exchange, unequip, history, gift, replay and conflicting ownership checks")

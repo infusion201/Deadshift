@@ -1,5 +1,14 @@
 # Combat Alpha 0.3
 
+## Beta multiplayer and inventory integration
+
+- Connected Locker exchanges, gifts, confirmation revisions, history and recovery to cosmetic profiles. Equipped items transferred away revert to the category default.
+- Added cross-lobby friend rendezvous, intact ranked party matchmaking, rating-gap validation, balanced assignment, inactivity notices and reserved reconnect slots.
+- Connected all four earned crate pools to completed matches, added reward reveal feedback, and separated crate and trade controls from the catalog category row.
+- Added timed server checks for planting and defusing. Reserved rosters retain disconnected players’ power reservations during their grace period.
+- Live services remain gated. Source, installer and test instructions are delivered together.
+
+
 Based on draft #1 at 590f00a. Added shared move and equipment rules, server-timed actions, six classes, Gunsmith, procedural gear, Training drills, rematch opt-in, a deterministic installer build and headless regression checks.
 
 Fixed feints shortening cooldowns, reloads completing across swaps, guard release overriding movement speed, client attack labels revealing the guard solution, unrestricted automatic fire input on semi-automatic classes and combat cooldown loss on character reset. Duos uses Warehouse. Team Elimination rounds last 60 seconds.

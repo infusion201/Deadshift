@@ -153,6 +153,11 @@ remote.OnClientEvent:Connect(function(kind, data)
 	if data.played < 5 then
 		row(string.format("Placements %d / 5", data.played))
 	end
+	row("Season peak • " .. data.peak .. " RP")
+	for _, match in ipairs(data.history or {}) do
+		row(string.format("Match • %+d RP • %d RP", match.delta, match.rp))
+	end
+	row("Season leaderboard")
 	for i, entry in ipairs(data.top) do
 		row(string.format("%d. Player %s • %d RP", i, entry.key, entry.value))
 	end

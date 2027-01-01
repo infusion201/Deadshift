@@ -42,3 +42,11 @@ Test tap, medium hold, full hold, wall collision, downing and death during dash.
 - Save each accessibility setting, reconnect, simulate failed profile loads/saves and confirm ownership is unchanged. Check audio category mute with real authorized test cues. No shipped sound IDs exist.
 
 Open Locker and Shop on desktop and phone. Check default ownership filters, literal search, empty results, rotating previews and successful equip after a profile refresh. Verify a storage failure leaves the equipment unchanged and reports the failure. Inspect Sovereign bundle previews for unpublished pricing.
+
+## Connected mode and interface checks
+
+- One client: install twice in Edit mode, launch Training, test every input and the one-second knife dash cooldown. Open Locker and Shop at small phone and desktop resolutions. Check that all six cosmetic category buttons remain accessible alongside the Locker exchange and crate tabs.
+- Two clients: run Duel to completion and rematch. With isolated testing profiles exercise the trade/gift checklist. Verify disabled service messages with default flags. Desktop clicks and touch taps must show the same final give/receive review.
+- Four clients: play Duos through a bleed-out, revive, team wipe and between-round loadout change. Test local party cancellation.
+- Eight and twelve clients: run each team mode at its configured roster size. In Kill Confirmed verify denied and collected tags. In Bomb Defusal interrupt holds by leaving range or breaking sight, then complete a valid plant and defuse on alternate sides. In Payload compare equal distance and full completions, contested escort and overtime. In FFA verify individual scoring. Disconnect during the EXTINCTION countdown and check that only one result is announced.
+- Repeat with simulated latency and the device emulator. Record frame time, peak memory, inbound/outbound network rates and delayed prompt behavior. Recheck on a physical mobile device. Studio alone cannot verify cross-server or policy behavior.

@@ -999,6 +999,11 @@ remote.OnClientEvent:Connect(function(kind, data)
 	if data.played < 5 then
 		row(string.format("Placements %d / 5", data.played))
 	end
+	row("Season peak • " .. data.peak .. " RP")
+	for _, match in ipairs(data.history or {}) do
+		row(string.format("Match • %+d RP • %d RP", match.delta, match.rp))
+	end
+	row("Season leaderboard")
 	for i, entry in ipairs(data.top) do
 		row(string.format("%d. Player %s • %d RP", i, entry.key, entry.value))
 	end
@@ -2057,6 +2062,16 @@ local function publish(p, s)
 	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
+require(root.TradeRuntime)(remote, cosmetics, function(p)
+	local profile = cosmetics.load(p.UserId)
+	if profile and states[p] then
+		states[p].cosmetics = profile
+		if p.Character and states[p].weapon then
+			publish(p, states[p])
+		end
+		remote:FireClient(p, "CosmeticProfile", profile, true)
+	end
+end)
 local function stop(p, s, now)
 	if s.sprint then
 		s.readyAt = now + s.stats.Ready
@@ -2221,10 +2236,17 @@ local function rosterPresent(required)
 	return count == required
 end
 
+local reconnectSlots = {}
+local reservedRoster
 local function selectionRoster()
 	local list = {}
 	for p in participants do
 		table.insert(list, { Player = p, Team = p.Team, Power = state(p).power })
+	end
+	for _, slot in reconnectSlots do
+		if slot.expires > os.clock() then
+			table.insert(list, { Team = slot.team, Power = slot.state.power })
+		end
 	end
 	return list
 end
@@ -2239,7 +2261,7 @@ local function selectPower(p, id)
 	if not record then
 		return false
 	end
-	if not mode.Solo and not Powers.choose(list, record, id, true) then
+	if not Powers.Definitions[id] or (not mode.Solo and not Powers.choose(list, record, id, true)) then
 		return false
 	end
 	state(p).power = id
@@ -2355,9 +2377,54 @@ local function objectivePart(name, position, size, color)
 	return marker
 end
 
+local function waitForRoundRoster(required)
+	if rosterPresent(required) then
+		return true
+	end
+	if not reservedRoster then
+		return false
+	end
+	local deadline = os.clock() + 120
+	while not rosterPresent(required) and os.clock() < deadline do
+		for _, slot in reconnectSlots do
+			if os.clock() >= slot.expires then
+				return false
+			end
+		end
+		status("Waiting for reserved players • " .. math.ceil(deadline - os.clock()) .. "s")
+		task.wait(1)
+	end
+	return rosterPresent(required)
+end
+-- Respawn modes keep their clock running while a roster member reconnects.
+local function rosterAvailable(required)
+	if rosterPresent(required) then
+		return true
+	end
+	if not reservedRoster then
+		return false
+	end
+	local accounted = 0
+	for p in participants do
+		if p.Parent == Players then
+			accounted += 1
+		end
+	end
+	if accounted == 0 then
+		return false
+	end
+	for _, slot in reconnectSlots do
+		if os.clock() < slot.expires then
+			accounted += 1
+		end
+	end
+	return accounted == required
+end
+
 local function bombRound(attack, defense, required)
 	local planted, detonation, defused
 	local sites = {}
+	local holds = {}
 	local deadline = os.clock() + mode.RoundSeconds
 	for index, x in { -58, 58 } do
 		local site = objectivePart(
@@ -2373,8 +2440,38 @@ local function bombRound(attack, defense, required)
 		prompt.HoldDuration = 2
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = site
+		local function eligible(p)
+			if
+				not ready(p)
+				or not prompt.Enabled
+				or (planted and (planted ~= site or p.Team ~= defense))
+				or (not planted and p.Team ~= attack)
+			then
+				return false
+			end
+			local _, r, c = body(p)
+			local delta = site.Position - r.Position
+			return delta.Magnitude <= 8 and not workspace:Raycast(r.Position, delta * 0.85, params(c))
+		end
+		prompt.PromptButtonHoldBegan:Connect(function(p)
+			if eligible(p) then
+				holds[p] = { site = site, start = os.clock(), duration = prompt.HoldDuration, valid = eligible }
+			end
+		end)
+		prompt.PromptButtonHoldEnded:Connect(function(p)
+			local hold = holds[p]
+			if hold and hold.site == site then
+				if os.clock() - hold.start + 0.1 < hold.duration then
+					holds[p] = nil
+				else
+					hold.ended = os.clock()
+				end
+			end
+		end)
 		prompt.Triggered:Connect(function(p)
-			if not ready(p) then
+			local hold = holds[p]
+			holds[p] = nil
+			if not hold or hold.site ~= site or os.clock() - hold.start + 0.1 < hold.duration or not eligible(p) then
 				return
 			end
 			local _, r, c = body(p)
@@ -2400,8 +2497,17 @@ local function bombRound(attack, defense, required)
 		end)
 	end
 	local winner
-	while rosterPresent(required) or (extinction.used and not extinction.resolved) do
+	while rosterAvailable(required) do
 		local now = os.clock()
+		for player, hold in holds do
+			if
+				not hold.valid(player)
+				or (hold.ended and now - hold.ended > 0.3)
+				or now - hold.start > hold.duration + 2
+			then
+				holds[player] = nil
+			end
+		end
 		if defused then
 			winner = defense
 			break
@@ -2447,7 +2553,7 @@ local function payloadLeg(players, attack, required)
 	local progress = 0
 	local last = start
 	local deadAt = {}
-	while rosterPresent(required) do
+	while rosterAvailable(required) do
 		local now = os.clock()
 		local push, contest = false, false
 		for i, p in ipairs(players) do
@@ -2502,7 +2608,7 @@ end
 local function payloadMatch(players, required)
 	local results = {}
 	for _, side in { blue, red } do
-		if not rosterPresent(required) then
+		if not rosterAvailable(required) then
 			return "Match cancelled"
 		end
 		active = false
@@ -2512,7 +2618,7 @@ local function payloadMatch(players, required)
 			end
 		end
 		for t = 20, 1, -1 do
-			if not rosterPresent(required) then
+			if not rosterAvailable(required) then
 				return "Match cancelled"
 			end
 			status(side.Name .. " escorts • Prepare " .. t)
@@ -2522,7 +2628,7 @@ local function payloadMatch(players, required)
 		local distance, time = payloadLeg(players, side, required)
 		results[side.Name] = { distance = distance, time = time }
 	end
-	if not rosterPresent(required) then
+	if not rosterAvailable(required) then
 		return "Match cancelled"
 	end
 	local winner = Rules.escort(results.Blue, results.Red)
@@ -2533,7 +2639,7 @@ local function respawnMatch(players, required)
 	extinction = {}
 	root:SetAttribute("ExtinctionEnabled", Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked"))
 	root:SetAttribute("ExtinctionUntil", nil)
-	local locations = {}
+
 	local deadAt = {}
 	freeScores = {}
 	for i, p in ipairs(players) do
@@ -2542,13 +2648,13 @@ local function respawnMatch(players, required)
 		end
 		local side = p.Team
 		local index = (i - 1) % mode.PerTeam + 1
-		locations[p] = { side, index }
+
 		spawn(p, side, index)
 		p:SetAttribute("Eliminations", 0)
 		freeScores[tostring(p.UserId)] = 0
 	end
 	for i = 20, 1, -1 do
-		if not rosterPresent(required) then
+		if not rosterAvailable(required) then
 			return "Match cancelled"
 		end
 		status("Prepare • " .. i)
@@ -2557,7 +2663,7 @@ local function respawnMatch(players, required)
 	local deadline = os.clock() + mode.RoundSeconds
 	local winner
 	active = true
-	while rosterPresent(required) do
+	while rosterAvailable(required) or (extinction.used and not extinction.resolved) do
 		local now = os.clock()
 		if Extinction.resolve(extinction, now) then
 			winner = extinction.winner
@@ -2580,15 +2686,15 @@ local function respawnMatch(players, required)
 		if winner then
 			break
 		end
-		for p, slot in pairs(locations) do
-			if not p.Parent or body(p) then
+		for i, p in ipairs(players) do
+			if not participants[p] or not p.Parent or body(p) then
 				deadAt[p] = nil
 				continue
 			end
 			deadAt[p] = deadAt[p] or now
 			if now - deadAt[p] >= 3 then
 				deadAt[p] = nil
-				spawn(p, slot[1], slot[2])
+				spawn(p, p.Team, (i - 1) % mode.PerTeam + 1)
 			end
 		end
 		status(
@@ -2629,6 +2735,7 @@ local function runMatch(selected)
 	participants = {}
 	local a = selected or roster()
 	local n = mode.PerTeam
+	reservedRoster = reservedMatch and a or nil
 	for i = 1, n * 2 do
 		local p = a[i]
 		if p then
@@ -2663,7 +2770,7 @@ local function runMatch(selected)
 		and not mode.Payload
 		and (ranked and not rankedResult or not ranked and scores.Blue < mode.Wins and scores.Red < mode.Wins)
 	do
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		active = false
@@ -2688,7 +2795,7 @@ local function runMatch(selected)
 			status("Round starts in " .. i)
 			task.wait(1)
 		end
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		for p in participants do
@@ -2706,7 +2813,12 @@ local function runMatch(selected)
 			redLeft = winner == red and 1 or 0
 		else
 			local deadline = os.clock() + mode.RoundSeconds
-			while alive(blue) > 0 and alive(red) > 0 and os.clock() < deadline and rosterPresent(n * 2) do
+			while
+				alive(blue) > 0
+				and alive(red) > 0
+				and os.clock() < deadline
+				and (reservedRoster or rosterPresent(n * 2))
+			do
 				status("FIGHT  |  " .. math.max(0, math.ceil(deadline - os.clock())) .. "s")
 				task.wait(0.25)
 			end
@@ -2716,7 +2828,7 @@ local function runMatch(selected)
 			revival.finalize()
 		end
 		active = false
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		if blueLeft > redLeft then
@@ -2733,6 +2845,8 @@ local function runMatch(selected)
 		end
 		task.wait(3)
 	end
+	reservedRoster = nil
+	table.clear(reconnectSlots)
 	if ranked and not rankedResult and round >= 2 then
 		local counts = { Blue = 0, Red = 0 }
 		for p in participants do
@@ -2759,7 +2873,10 @@ local function runMatch(selected)
 			)
 	)
 	active = false
-	if not mode.Training then
+	if
+		not mode.Training
+		and ((result and result ~= "Match cancelled") or (mode.Wins and math.max(scores.Blue, scores.Red) >= mode.Wins))
+	then
 		awardCrates(participants)
 	end
 	if reservedMatch then
@@ -2916,19 +3033,42 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		and Competitive.active()
 		and cooldown(s, "RankedQueue", 5)
 	then
-		if not p:GetAttribute("InLobby") or queue[p] or #Parties.members(partyState, p) > 1 then
+		local members = table.clone((Parties.members(partyState, p)))
+		local season = Competitive.season()
+		local function eligible()
+			local current = Parties.members(partyState, p)
+			if current[1] ~= p or #members > 4 or #members ~= #current then
+				return false
+			end
+			for i, member in members do
+				if current[i] ~= member or not partyEligible(member) then
+					return false
+				end
+			end
+			return true
+		end
+		if not eligible() then
 			return
 		end
-		local profile = Competitive.load(p.UserId, Competitive.season())
-		if
-			profile
-			and p.Parent == Players
-			and not queue[p]
-			and #Parties.members(partyState, p) == 1
-			and transport.join({ p }, "Ranked", profile.mmr)
-		then
-			queue[p] = "Ranked"
-			p:SetAttribute("QueuedMode", "Ranked")
+		local total, lo, hi = 0, math.huge, -math.huge
+		for _, member in members do
+			local profile = Competitive.load(member.UserId, season)
+			if not profile then
+				remote:FireClient(p, "Notice", "Rating storage unavailable")
+				return
+			end
+			total += profile.mmr
+			lo, hi = math.min(lo, profile.mmr), math.max(hi, profile.mmr)
+		end
+		if hi - lo > RankedRules.PartyGap then
+			remote:FireClient(p, "Notice", "Party ratings exceed the ranked queue limit")
+			return
+		end
+		if eligible() and transport.join(members, "Ranked", total / #members, eligible) then
+			for _, member in members do
+				queue[member] = "Ranked"
+				member:SetAttribute("QueuedMode", "Ranked")
+			end
 		end
 		return
 	end
@@ -2947,6 +3087,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				rp = profile.rp,
 				played = profile.played,
 				wins = profile.wins,
+				peak = profile.peak,
+				history = profile.history,
 				season = season,
 				top = top,
 			})
@@ -3505,6 +3647,29 @@ Run.Heartbeat:Connect(function(dt)
 		local s = state(p)
 		local h, r, c = body(p)
 		local now = os.clock()
+		if reservedMatch and reservedMatch.mode == "Ranked" and now >= (s.nextIdleSample or 0) then
+			s.nextIdleSample = now + 1
+			if
+				not active
+				or not h
+				or p:GetAttribute("DownedUntil")
+				or not s.idlePosition
+				or (r.Position - s.idlePosition).Magnitude > 1
+				or (s.lastShot or 0) > now - 2
+				or s.guard ~= s.idleGuard
+				or s.strike
+			then
+				s.idleSince = now
+				if p:GetAttribute("RankedIdle") then
+					p:SetAttribute("RankedIdle", false)
+				end
+			elseif now - (s.idleSince or now) >= 40 and not p:GetAttribute("RankedIdle") then
+				p:SetAttribute("RankedIdle", true)
+				remote:FireClient(p, "Notice", "Ranked inactivity detected")
+			end
+			s.idlePosition = r and r.Position
+			s.idleGuard = s.guard
+		end
 		if h then
 			s.history = s.history or {}
 			table.insert(s.history, { time = now, pos = r.Position })
@@ -3640,6 +3805,14 @@ Run.Heartbeat:Connect(function(dt)
 	end
 end)
 Players.PlayerRemoving:Connect(function(p)
+	if reservedRoster and participants[p] then
+		reconnectSlots[p.UserId] = {
+			index = table.find(reservedRoster, p),
+			team = p.Team,
+			state = states[p],
+			expires = os.clock() + (states[p].reconnectBudget or 120),
+		}
+	end
 	cancelQueue(p)
 	local members = table.clone((Parties.members(partyState, p)))
 	Parties.leave(partyState, p)
@@ -3771,6 +3944,31 @@ if transportRole == "Match" then
 		end
 		reservedId, reservedMatch = id, match
 		arrivals[player.UserId] = player
+		if matchRunning then
+			local slot = reconnectSlots[player.UserId]
+			if not reservedRoster or not slot or os.clock() > slot.expires then
+				transport.returnLobby({ player })
+				return
+			end
+			reconnectSlots[player.UserId] = nil
+			reservedRoster[slot.index] = player
+			states[player] = slot.state
+			slot.state.reconnectBudget = math.max(0, slot.expires - os.clock())
+			player:SetAttribute("Power", slot.state.power)
+			player:SetAttribute("Locked", slot.state.locked == true)
+			participants[player] = true
+			player.Team = slot.team
+			player.Neutral = false
+			player:SetAttribute("InLobby", false)
+			player:SetAttribute("SpectateAllowed", true)
+			player:SetAttribute("Eliminations", freeScores[tostring(player.UserId)] or 0)
+			remote:FireClient(
+				player,
+				"Notice",
+				(mode.Target or mode.Payload) and "Reconnected • waiting to respawn"
+					or "Reconnected • deploying at the next round"
+			)
+		end
 	end
 	Players.PlayerAdded:Connect(admit)
 	for _, p in Players:GetPlayers() do
@@ -3854,6 +4052,17 @@ if lobbyEnabled then
 			end
 		end
 	end)
+	local arriveParty = transportRole == "Lobby"
+		and require(root.RemoteParty)(remote, partyEligible, function(leader, p)
+			if
+				Parties.invite(partyState, leader, p, os.clock())
+				and Parties.accept(partyState, p, os.clock(), partyEligible)
+			then
+				partyStatus(p)
+				return true
+			end
+			return false
+		end, releaseConfig.QueueNamespace)
 	local function join(p)
 		p.CharacterAdded:Connect(function()
 			if not participants[p] then
@@ -3868,6 +4077,9 @@ if lobbyEnabled then
 				p:LoadCharacterAsync()
 			end)
 			p:SetAttribute("LobbyRespawning", false)
+		end
+		if arriveParty then
+			arriveParty(p)
 		end
 	end
 	Players.PlayerAdded:Connect(join)
@@ -4148,7 +4360,31 @@ function Competitive.load(user, season)
 	then
 		return nil
 	end
-	return value or Ranked.profile(season)
+	if value then
+		return value
+	end
+	local fresh = Ranked.profile(season)
+	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
+	if previous and season == Competitive.season() then
+		local loaded, prior = pcall(profiles.GetAsync, profiles, key(user, previous))
+		if not loaded then
+			return nil
+		end
+		if prior then
+			if type(prior) ~= "table" or prior.season ~= previous or type(prior.mmr) ~= "number" then
+				return nil
+			end
+			fresh.mmr = math.round((fresh.mmr + prior.mmr) / 2)
+			fresh.rp = fresh.mmr
+			fresh.peak = fresh.rp
+		end
+	end
+	local saved, profile = pcall(function()
+		return profiles:UpdateAsync(key(user, season), function(old)
+			return old or fresh
+		end)
+	end)
+	return saved and profile or nil
 end
 function Competitive.reward(user)
 	if not Competitive.active() then
@@ -4221,7 +4457,10 @@ end
 function Competitive.record(id, assignment, winner)
 	if
 		not Competitive.active()
-		or assignment.season ~= Competitive.season()
+		or (assignment.season ~= Competitive.season() and assignment.season ~= Season.id(
+			Config.SeasonStart,
+			os.time() - Season.Duration
+		))
 		or (winner ~= "Blue" and winner ~= "Red")
 	then
 		return
@@ -4443,8 +4682,9 @@ return function(gui, remote, root, player, gunsmith)
 		o.Parent = parent
 		return o
 	end
-	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.74, 0.075)
-	require(script.Parent.CrateMenu)(panel, remote)
+	local title = widget("TextLabel", panel, "", 0.02, 0.025, 0.36, 0.075)
+	local showCrates = require(script.Parent.CrateMenu)(panel, remote)
+
 	local close = widget("TextButton", panel, "Close", 0.79, 0.025, 0.19, 0.075)
 	local categories = { "GunSkin", "KnifeSkin", "KnifeStyle", "Elimination", "Dash", "Bundles" }
 	local names = { "Gun skins", "Knife skins", "Knife styles", "Eliminations", "Dash", "Bundles" }
@@ -4568,6 +4808,10 @@ return function(gui, remote, root, player, gunsmith)
 		equip.Visible = owned and loaded and not bundle and not equipped
 		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
 	end
+	local showTrade = require(script.Parent.TradeMenu)(panel, remote, widget, function(id)
+		picked, bundle = Catalog.Items[id], nil
+		draw()
+	end)
 	local function loadCategory(name)
 		local previous = name == category and picked or nil
 		local previousBundle = name == category and bundle or nil
@@ -4688,6 +4932,8 @@ return function(gui, remote, root, player, gunsmith)
 		elseif event == "OpenCosmetics" then
 			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
 			builds.Visible = data ~= "Shop"
+			showCrates(builds.Visible)
+			showTrade(builds.Visible)
 			ownedOnly = data ~= "Shop"
 			filter.Text = ownedOnly and "Owned only" or "All items"
 			search.Text = ""
@@ -4736,6 +4982,7 @@ function Store.clean(raw)
 		owned = {},
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
+		transfer = raw.transfer,
 		settings = Settings.clean(raw.settings),
 	}
 	for id, owned in pairs(raw.owned) do
@@ -4789,6 +5036,37 @@ function Store.new(dataStore, hasBudget, wait)
 		return false
 	end
 	local service = {}
+	function service.inventoryUpdate(user, transform)
+		local result
+		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				result = nil
+				local profile = old == nil and Store.empty() or Store.clean(old)
+				if not profile then
+					return nil
+				end
+				local inventory = profile.transfer or { applied = {} }
+				inventory.version = 2
+				inventory.items = {}
+				for id in profile.owned do
+					local def = Catalog.Items[id]
+					inventory.items[id] = { cosmetic = id, tradable = def and def.Tradable == true }
+				end
+				result = transform(inventory)
+				if not result then
+					return nil
+				end
+				profile.owned = {}
+				for id in result.items do
+					profile.owned[id] = true
+				end
+				profile.transfer = table.clone(result)
+				profile.transfer.items = nil
+				return Store.clean(profile)
+			end)
+		end)
+		return ok and saved and result
+	end
 	function service.load(user)
 		local ok, raw = request(Enum.DataStoreRequestType.GetAsync, function()
 			return storage:GetAsync(tostring(user))
@@ -4839,7 +5117,11 @@ function Store.new(dataStore, hasBudget, wait)
 		local ok, value = request(Enum.DataStoreRequestType.UpdateAsync, function()
 			return storage:UpdateAsync(tostring(user), function(old)
 				local latest = old == nil and Store.empty() or Store.clean(old)
-				if not latest or not Receipts.grant(latest, receiptId, items) then
+				if
+					not latest
+					or (latest.transfer and latest.transfer.lock)
+					or not Receipts.grant(latest, receiptId, items)
+				then
 					return nil
 				end
 				return latest
@@ -4872,6 +5154,7 @@ local function add(category, id, name, rarity, price, look, description)
 		Look = look,
 		Description = description,
 		Free = price == 0,
+		Tradable = type(price) == "number" and price > 0 and rarity ~= "Collector" and rarity ~= "Ranked Exclusive",
 	}
 	Catalog.Items[id] = item
 	table.insert(Catalog.Order, item)
@@ -5124,8 +5407,8 @@ local Effects = require(script.Parent.CosmeticEffects)
 return function(parent, remote)
 	local button = Instance.new("TextButton", parent)
 	button.Text = "CRATES"
-	button.Position = UDim2.fromScale(0.62, 0.12)
-	button.Size = UDim2.fromScale(0.17, 0.07)
+	button.Position = UDim2.fromScale(0.39, 0.025)
+	button.Size = UDim2.fromScale(0.16, 0.075)
 	local panel = Instance.new("Frame", parent)
 	panel.Size = UDim2.fromScale(0.96, 0.86)
 	panel.Position = UDim2.fromScale(0.02, 0.12)
@@ -5146,6 +5429,7 @@ return function(parent, remote)
 	viewport.CurrentCamera = camera
 	camera.CFrame = CFrame.lookAt(Vector3.new(0, 2, 7), Vector3.zero)
 	local world = Instance.new("WorldModel", viewport)
+	local reduced = false
 	local function preview(id)
 		world:ClearAllChildren()
 		local item = Catalog.Items[id]
@@ -5186,6 +5470,9 @@ return function(parent, remote)
 		Instance.new("UIListLayout", list).Padding = UDim.new(0, 8)
 	end
 	remote.OnClientEvent:Connect(function(kind, data, pools, enabled)
+		if kind == "CosmeticProfile" and data and data.settings then
+			reduced = data.settings.reduced == true
+		end
 		if kind == "CrateInventory" then
 			reset()
 			row(
@@ -5210,6 +5497,8 @@ return function(parent, remote)
 					reset()
 					row("Confirm opening " .. name .. " • consumes one earned crate")
 					row("Confirm", function()
+						reset()
+						row("Opening " .. name .. "…")
 						remote:FireServer("CrateOpen", id)
 					end)
 					row("Cancel", function()
@@ -5225,9 +5514,22 @@ return function(parent, remote)
 			row("Duplicates retain your existing cosmetic entitlement.")
 			world:ClearAllChildren()
 			preview(data)
+			if not reduced then
+				camera.FieldOfView = 48
+				game:GetService("TweenService")
+					:Create(camera, TweenInfo.new(0.45, Enum.EasingStyle.Cubic), { FieldOfView = 70 })
+					:Play()
+			end
+			row("Back to crates", function()
+				remote:FireServer("CrateList")
+			end)
 			remote:FireServer("CosmeticProfile")
 		end
 	end)
+	return function(visible)
+		button.Visible = visible
+		panel.Visible = false
+	end
 end
 ]====]
 moduleCrateMenu.Parent = root
@@ -5268,14 +5570,20 @@ return function(remote, cosmetics)
 		end
 		busy[p] = true
 		local ok, data = pcall(function()
-			return action == "CrateOpen" and service.open(p.UserId, id) or service.load(p.UserId)
+			if action == "CrateOpen" then
+				return service.open(p.UserId, id)
+			end
+			return service.load(p.UserId)
 		end)
 		busy[p] = nil
 		if p.Parent == players then
 			send(p, ok and data or nil)
 			if ok and data and action == "CrateOpen" and data.opened[id] then
 				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
-				remote:FireClient(p, "CosmeticProfile", cosmetics.load(p.UserId), true)
+				local profile = cosmetics.load(p.UserId)
+				if profile and p.Parent == players then
+					remote:FireClient(p, "CosmeticProfile", profile, true)
+				end
 			end
 		end
 	end)
@@ -5288,10 +5596,12 @@ return function(remote, cosmetics)
 		awards = require(script.Parent.PendingDelivery)(
 			game:GetService("DataStoreService"):GetDataStore("DeadshiftCrateDelivery_v1"),
 			"crate:",
-			function(id, users)
+			function(id, payload)
+				local users = payload.users or payload
+				local kind = payload.kind or "Industrial"
 				local complete = true
 				for _, user in users do
-					if not service.award(user, id, "Industrial") then
+					if not service.award(user, id, kind) then
 						complete = false
 					end
 				end
@@ -5312,8 +5622,10 @@ return function(remote, cosmetics)
 		for player in participants do
 			table.insert(users, player.UserId)
 		end
+		local pools = { "Industrial", "Voltage", "Void", "Celestial" }
+		local payload = { users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
 		for attempt = 1, 3 do
-			if awards.submit(event, users) then
+			if awards.submit(event, payload) then
 				task.defer(awards.retry, "crate:" .. event)
 				return
 			end
@@ -5510,13 +5822,16 @@ function Cross.new(notify)
 		end
 	end)
 	local api = {}
-	function api.join(players, mode, rating)
+	function api.join(players, mode, rating, eligible)
 		local id = Http:GenerateGUID(false)
 		local users = {}
 		for _, player in players do
 			table.insert(users, player.UserId)
 		end
 		local result = mutate(function(state, now)
+			if eligible and not eligible() then
+				return false
+			end
 			return Queue.join(state, id, {
 				users = users,
 				mode = mode,
@@ -7850,7 +8165,7 @@ return function(gui, remote, player)
 	local open = control("TextButton", gui, "Party", 0.02, 0.32, 0.15, 0.05)
 	local panel = Instance.new("Frame")
 	panel.Position = UDim2.fromScale(0.23, 0.22)
-	panel.Size = UDim2.fromScale(0.54, 0.52)
+	panel.Size = UDim2.fromScale(0.62, 0.66)
 	panel.BackgroundColor3 = Color3.fromRGB(22, 29, 40)
 	panel.ZIndex = 22
 	panel.Visible = false
@@ -7879,36 +8194,50 @@ return function(gui, remote, player)
 			panel,
 			action,
 			0.03 + ((index - 1) % 3) * 0.32,
-			0.56 + math.floor((index - 1) / 3) * 0.18,
+			0.52 + math.floor((index - 1) / 3) * 0.14,
 			0.30,
-			0.15
+			0.12
 		).Activated:Connect(function()
 			if action == "Close" then
 				panel.Visible = false
 				return
 			end
+			if player:GetAttribute("RemotePartyInvite") and (action == "Accept" or action == "Decline") then
+				remote:FireServer("FriendRespond", action == "Accept")
+				return
+			end
 			remote:FireServer("Party", action, selected and selected.UserId)
 		end)
 	end
+	local friend = control("TextBox", panel, "", 0.03, 0.82, 0.59, 0.14)
+	friend.PlaceholderText = "Friend username"
+	local inviteFriend = control("TextButton", panel, "Invite across lobbies", 0.64, 0.82, 0.30, 0.14)
+	inviteFriend.Activated:Connect(function()
+		remote:FireServer("FriendInvite", friend.Text)
+	end)
 	local function refresh()
+		local root = game:GetService("ReplicatedStorage"):FindFirstChild("CombatAlpha")
+		friend.Visible = root and root:GetAttribute("DistributedQueue") == true or false
+		inviteFriend.Visible = friend.Visible
 		open.Visible = player:GetAttribute("InLobby") == true
 		if not open.Visible then
 			panel.Visible = false
 		end
 		local leader = Players:GetPlayerByUserId(player:GetAttribute("PartyLeader") or player.UserId)
 		status.Text = string.format(
-			"Party • %d / 4 • %s",
+			"Party • %d / 6 • %s",
 			player:GetAttribute("PartySize") or 1,
 			leader and leader.DisplayName or player.DisplayName
 		)
-		local from = player:GetAttribute("PartyInvite")
+		local from = player:GetAttribute("RemotePartyInvite") or player:GetAttribute("PartyInvite")
 		invite.Text = from and from ~= "" and ("Invitation from " .. from) or "Invite players in this lobby"
 		open.Text = from and from ~= "" and "Party invite" or "Party"
 	end
-	for _, attribute in { "InLobby", "PartyLeader", "PartySize", "PartyInvite" } do
+	for _, attribute in { "InLobby", "PartyLeader", "PartySize", "PartyInvite", "RemotePartyInvite" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end
 	open.Activated:Connect(function()
+		refresh()
 		panel.Visible = not panel.Visible
 	end)
 	refresh()
@@ -8490,6 +8819,13 @@ function Queue.join(state, id, ticket)
 		end
 		users[user] = true
 	end
+	for _, match in state.matches do
+		for _, member in match.roster do
+			if users[member.user] then
+				return false
+			end
+		end
+	end
 	local count = 0
 	for _, entry in pairs(state.tickets) do
 		count += 1
@@ -8551,7 +8887,40 @@ function Queue.pick(state, mode, size, now, ratingWindow)
 			end
 		end
 	end
-	return layouts[size .. ":" .. size]
+	local chosen = layouts[size .. ":" .. size]
+	if not chosen or not ratingWindow then
+		return chosen
+	end
+	-- Repartition only the selected tickets. Eight solo entrants have 256 partitions.
+	local ticketsInMatch = table.clone(chosen[1])
+	for _, id in chosen[2] do
+		table.insert(ticketsInMatch, id)
+	end
+	local best, delta = chosen, math.huge
+	local sides = { {}, {} }
+	local function assign(index, countA, countB, difference)
+		if index > #ticketsInMatch then
+			if countA == size and countB == size and math.abs(difference) < delta then
+				delta = math.abs(difference)
+				best = { table.clone(sides[1]), table.clone(sides[2]) }
+			end
+			return
+		end
+		local id = ticketsInMatch[index]
+		local ticket = state.tickets[id]
+		local n = #ticket.users
+		for side = 1, 2 do
+			local a = countA + (side == 1 and n or 0)
+			local b = countB + (side == 2 and n or 0)
+			if a <= size and b <= size then
+				table.insert(sides[side], id)
+				assign(index + 1, a, b, difference + (side == 1 and 1 or -1) * n * ticket.rating)
+				table.remove(sides[side])
+			end
+		end
+	end
+	assign(1, 0, 0, 0)
+	return best
 end
 
 function Queue.commit(state, teams, id, reservation, now)
@@ -8612,6 +8981,7 @@ local R = {
 	EndDate = nil,
 	Placements = 5,
 	LeaderboardMinimum = 20,
+	PartyGap = 600,
 	Queues = {
 		TeamElimination = { TeamSize = 4, Wins = 7, Enabled = true },
 		Duel = { TeamSize = 1, Wins = 7, Enabled = false },
@@ -8826,6 +9196,117 @@ return {
 }
 ]====]
 moduleReleaseConfig.Parent = root
+local moduleRemoteParty = Instance.new("ModuleScript")
+moduleRemoteParty.Name = "RemoteParty"
+moduleRemoteParty.Source = [====[
+-- Rendezvous in the leader's lobby before joining the ordinary server-owned party.
+return function(remote, eligible, accept, namespace)
+	local Players = game:GetService("Players")
+	local messages = game:GetService("MessagingService")
+	local teleport = game:GetService("TeleportService")
+	local topic = namespace .. ":party"
+	local sent, received, last = {}, {}, {}
+	local function notice(p, msg)
+		if p.Parent == Players then
+			remote:FireClient(p, "Notice", msg)
+		end
+	end
+	task.spawn(function()
+		while true do
+			local ok = pcall(function()
+				messages:SubscribeAsync(topic, function(msg)
+					local d = msg.Data
+					local p = Players:GetPlayerByUserId(d.to)
+					if p and eligible(p) and d.expires > os.time() and d.job ~= game.JobId then
+						received[p] = d
+						p:SetAttribute("RemotePartyInvite", d.name)
+						task.delay(60, function()
+							if received[p] == d then
+								received[p] = nil
+								p:SetAttribute("RemotePartyInvite", nil)
+							end
+						end)
+					end
+				end)
+			end)
+			if ok then
+				break
+			end
+			task.wait(15)
+		end
+	end)
+	remote.OnServerEvent:Connect(function(p, action, arg)
+		if action ~= "FriendInvite" and action ~= "FriendRespond" then
+			return
+		end
+		if not eligible(p) or os.clock() - (last[p] or -10) < 1 then
+			return
+		end
+		last[p] = os.clock()
+		if action == "FriendRespond" then
+			local d = received[p]
+			if not d then
+				return
+			end
+			if arg == true and d.expires > os.time() then
+				local opts = Instance.new("TeleportOptions")
+				opts.ServerInstanceId = d.job
+				opts:SetTeleportData({ partyTicket = d.id })
+				local ok = pcall(teleport.TeleportAsync, teleport, game.PlaceId, { p }, opts)
+				if not ok then
+					notice(p, "Lobby transfer failed. Retry while the invitation is active.")
+				end
+			else
+				received[p] = nil
+				p:SetAttribute("RemotePartyInvite", nil)
+			end
+		elseif type(arg) == "string" and #arg >= 3 and #arg <= 20 and arg:match("^[%w_]+$") then
+			if os.clock() - (p:GetAttribute("LastFriendInvite") or -15) < 10 then
+				return
+			end
+			p:SetAttribute("LastFriendInvite", os.clock())
+			local ok, user = pcall(Players.GetUserIdFromNameAsync, Players, arg)
+			local checked, friend = false, false
+			if ok then
+				checked, friend = pcall(p.IsFriendsWith, p, user)
+			end
+			if not checked or not friend or not eligible(p) then
+				notice(p, "A Roblox friend username is required")
+				return
+			end
+			local id = game:GetService("HttpService"):GenerateGUID(false)
+			local d = { id = id, from = p.UserId, name = p.Name, to = user, job = game.JobId, expires = os.time() + 60 }
+			sent[id] = d
+			task.delay(75, function()
+				sent[id] = nil
+			end)
+			local published = pcall(messages.PublishAsync, messages, topic, d)
+			notice(
+				p,
+				published and "Invitation sent to other lobbies for 60 seconds" or "Invitation service unavailable"
+			)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(p)
+		received[p] = nil
+		last[p] = nil
+	end)
+	return function(p)
+		local data = p:GetJoinData().TeleportData
+		local key = type(data) == "table" and data.partyTicket
+		local d = type(key) == "string" and sent[key]
+		if not d or d.to ~= p.UserId or d.expires <= os.time() then
+			return
+		end
+		sent[key] = nil
+		local leader = Players:GetPlayerByUserId(d.from)
+		if not leader or not eligible(leader) or not eligible(p) or not accept(leader, p) then
+			notice(p, "The party is no longer available")
+		end
+	end
+end
+]====]
+moduleRemoteParty.Parent = root
 local moduleRevival = Instance.new("ModuleScript")
 moduleRevival.Name = "Revival"
 moduleRevival.Source = [====[
@@ -9166,6 +9647,363 @@ end
 return Settings
 ]====]
 moduleSettings.Parent = root
+local moduleTradeMenu = Instance.new("ModuleScript")
+moduleTradeMenu.Name = "TradeMenu"
+moduleTradeMenu.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Exchange = require(script.Parent.Exchange)
+local Players = game:GetService("Players")
+return function(panel, remote, widget, preview)
+	local tab = widget("TextButton", panel, "Trade / Gift", 0.56, 0.025, 0.22, 0.075)
+	local box = widget("Frame", panel, "", 0.01, 0.11, 0.98, 0.88)
+	box.ZIndex = 45
+	box.Visible = false
+	local back = widget("TextButton", box, "Back to Locker", 0.64, 0.01, 0.34, 0.1)
+	local title = widget("TextLabel", box, "Exchange", 0.01, 0.01, 0.61, 0.1)
+	local list = widget("ScrollingFrame", box, "", 0.02, 0.13, 0.96, 0.85)
+	list.CanvasSize = UDim2.new()
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	local state, notice
+	local owned, history = {}, {}
+	local function names(ids)
+		local t = {}
+		for _, id in ids do
+			table.insert(t, Catalog.Items[id] and Catalog.Items[id].Name or id)
+		end
+		return #t > 0 and table.concat(t, ", ") or "Nothing"
+	end
+	local function draw()
+		list:ClearAllChildren()
+		local layout = Instance.new("UIListLayout", list)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		local n = 0
+		local function row(label, fn)
+			local r = widget(fn and "TextButton" or "TextLabel", list, label, 0, 0, 1, 0)
+			r.Size = UDim2.new(1, -12, 0, 48)
+			n += 1
+			r.LayoutOrder = n
+			if fn then
+				r.Activated:Connect(fn)
+			end
+		end
+		if notice then
+			row(notice)
+		end
+		local s = state
+		if s then
+			title.Text = "Exchange with @" .. s.peer
+			if s.phase == "Invitation" then
+				row(s.invited and "Incoming exchange request" or "Waiting for acceptance")
+				if s.invited then
+					row("Accept request", function()
+						remote:FireServer("TradeAccept", s.id)
+					end)
+				end
+			else
+				row("You give • " .. names(s.mine))
+				row("You receive • " .. names(s.theirs))
+				for _, offer in { s.mine, s.theirs } do
+					for _, id in offer do
+						row("Inspect " .. Catalog.Items[id].Name, function()
+							box.Visible = false
+							preview(id)
+						end)
+					end
+				end
+				row(s.peerConfirmed and "Partner confirmed" or "Partner reviewing")
+				for _, item in Catalog.Order do
+					if owned[item.Id] and Exchange.allowed(item) then
+						row(
+							(table.find(s.mine, item.Id) and "Remove " or "Offer ")
+								.. item.Name
+								.. " • "
+								.. item.Rarity,
+							function()
+								remote:FireServer("TradeOffer", s.id, item.Id)
+							end
+						)
+					end
+				end
+				if #s.mine + #s.theirs > 0 then
+					row(s.confirmed and "Confirmed" or "Review final transfer", function()
+						list:ClearAllChildren()
+						Instance.new("UIListLayout", list).SortOrder = Enum.SortOrder.LayoutOrder
+						row("Give " .. names(s.mine) .. " to @" .. s.peer .. " • Receive " .. names(s.theirs))
+						row("Confirm this exchange", function()
+							remote:FireServer("TradeConfirm", s.id, s.revision)
+						end)
+						row("Back", draw)
+					end)
+				end
+			end
+			row("Decline / cancel", function()
+				remote:FireServer("TradeCancel", s.id)
+			end)
+		else
+			title.Text = "Trading & gifts"
+			row("Choose a lobby player. Leave one offer empty to send a gift.")
+			for _, p in Players:GetPlayers() do
+				if p ~= Players.LocalPlayer and p:GetAttribute("InLobby") then
+					row("Request @" .. p.Name, function()
+						remote:FireServer("TradeRequest", p.UserId)
+					end)
+				end
+			end
+			row("Completed transfers")
+			local entries = {}
+			for _, entry in history do
+				table.insert(entries, entry)
+			end
+			table.sort(entries, function(a, b)
+				return a.time > b.time
+			end)
+			for _, entry in entries do
+				row(
+					"User "
+						.. entry.peer
+						.. " • Gave "
+						.. names(entry.gave)
+						.. " • Received "
+						.. names(entry.received)
+				)
+			end
+		end
+	end
+	back.Activated:Connect(function()
+		box.Visible = false
+	end)
+	tab.Activated:Connect(function()
+		box.Visible = true
+		draw()
+		remote:FireServer("CosmeticProfile")
+	end)
+	remote.OnClientEvent:Connect(function(kind, data, id)
+		if kind == "CosmeticProfile" and data then
+			owned = data.owned or {}
+			history = data.transfer and data.transfer.history or {}
+		elseif kind == "TradeState" then
+			state, notice = data, nil
+			tab.Text = data.phase == "Invitation" and data.invited and "Trade request!" or "Trade / Gift"
+		elseif kind == "TradeNotice" then
+			if state and id and state.id ~= id then
+				return
+			end
+			state, notice = nil, data
+			tab.Text = "Trade / Gift"
+		else
+			return
+		end
+		if box.Visible then
+			draw()
+		end
+	end)
+	return function(visible)
+		tab.Visible = visible
+		box.Visible = false
+	end
+end
+]====]
+moduleTradeMenu.Parent = root
+local moduleTradeRuntime = Instance.new("ModuleScript")
+moduleTradeRuntime.Name = "TradeRuntime"
+moduleTradeRuntime.Source = [====[
+local Exchange = require(script.Parent.Exchange)
+local Catalog = require(script.Parent.Cosmetics)
+local Players = game:GetService("Players")
+return function(remote, cosmetics, refresh)
+	local enabled = require(script.Parent.ReleaseConfig).Trading
+	local sessions, last, invited = {}, {}, {}
+	local queue
+	local function tell(p, text, id)
+		if p.Parent == Players then
+			remote:FireClient(p, "TradeNotice", text, id)
+		end
+	end
+	if enabled then
+		local storage = game:GetService("DataStoreService"):GetDataStore("DeadshiftTransfers_v1")
+		local adapter = {}
+		function adapter:UpdateAsync(key, fn)
+			local user = key:match("^inventory/(.+)$")
+			if user then
+				return cosmetics.inventoryUpdate(user, fn)
+			end
+			-- GUIDs and the short prefix fit the DataStore key length limit.
+			return storage:UpdateAsync(key, fn)
+		end
+		local journal = require(script.Parent.TransferJournal).new(adapter, os.time)
+		queue = require(script.Parent.PendingDelivery)(storage, "work:", function(id, payload)
+			local a, b = unpack(payload.users)
+			if not journal.begin(id, a, b, payload.offers) or not journal.recover(id) then
+				return false
+			end
+			local tx = journal.begin(id, a, b, payload.offers)
+			if not tx or (tx.phase ~= "Done" and tx.phase ~= "Aborted") then
+				return false
+			end
+			for _, user in payload.users do
+				local p = Players:GetPlayerByUserId(user)
+				if p then
+					refresh(p)
+					tell(
+						p,
+						tx.phase == "Done" and "Transfer complete" or "Transfer cancelled after ownership check",
+						id
+					)
+				end
+			end
+			return true
+		end)
+		queue.start()
+	end
+	local function close(s, message)
+		for _, p in s.players do
+			if sessions[p] == s then
+				sessions[p] = nil
+				tell(p, message, s.id)
+			end
+		end
+	end
+	local function send(s)
+		for i, p in s.players do
+			local other = s.players[3 - i]
+			remote:FireClient(p, "TradeState", {
+				id = s.id,
+				phase = s.phase,
+				invited = i == 2,
+				peer = other.Name,
+				revision = s.revision,
+				mine = s.offers[p.UserId],
+				theirs = s.offers[other.UserId],
+				confirmed = s.confirmed[p.UserId],
+				peerConfirmed = s.confirmed[other.UserId],
+			})
+		end
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		if sessions[p] then
+			close(sessions[p], "Partner disconnected")
+		end
+		last[p] = nil
+		invited[p] = nil
+	end)
+	remote.OnServerEvent:Connect(function(p, action, id, value)
+		if
+			action ~= "TradeRequest"
+			and action ~= "TradeAccept"
+			and action ~= "TradeCancel"
+			and action ~= "TradeOffer"
+			and action ~= "TradeConfirm"
+		then
+			return
+		end
+		if os.clock() - (last[p] or -10) < 0.2 then
+			return
+		end
+		last[p] = os.clock()
+		if not enabled then
+			tell(p, "Trading is disabled pending published testing")
+			return
+		end
+		local s = sessions[p]
+		if action == "TradeCancel" and s and id == s.id and s.phase ~= "Locked" then
+			close(s, "Exchange cancelled")
+			return
+		end
+		if not p:GetAttribute("InLobby") then
+			return
+		end
+		if action == "TradeRequest" then
+			if type(id) ~= "number" or id % 1 ~= 0 or math.abs(id) > 1e15 or s then
+				return
+			end
+			if os.clock() - (invited[p] or -10) < 5 then
+				tell(p, "Wait before inviting again")
+				return
+			end
+			invited[p] = os.clock()
+			local peer = Players:GetPlayerByUserId(id)
+			if not peer or peer == p or sessions[peer] or not peer:GetAttribute("InLobby") then
+				tell(p, "Partner unavailable")
+				return
+			end
+			s = Exchange.new(game:GetService("HttpService"):GenerateGUID(false), p.UserId, peer.UserId)
+			s.players = { p, peer }
+			s.phase = "Invitation"
+			sessions[p], sessions[peer] = s, s
+			task.delay(120, function()
+				if sessions[p] == s and s.phase ~= "Locked" then
+					close(s, "Exchange expired")
+				end
+			end)
+		elseif not s or id ~= s.id then
+			return
+		elseif not s.players[1]:GetAttribute("InLobby") or not s.players[2]:GetAttribute("InLobby") then
+			close(s, "Partner left the lobby")
+			return
+		elseif action == "TradeAccept" and s.phase == "Invitation" and s.players[2] == p then
+			s.phase = "Loading"
+			s.owned = {}
+			for _, member in s.players do
+				local ok, policy = pcall(function()
+					return game:GetService("PolicyService"):GetPolicyInfoForPlayerAsync(member)
+				end)
+				if sessions[p] ~= s then
+					return
+				end
+				if not ok or not policy.IsPaidItemTradingAllowed then
+					close(s, "Transfers unavailable for this exchange")
+					return
+				end
+				local profile = cosmetics.load(member.UserId)
+				if sessions[p] ~= s then
+					return
+				end
+				if not profile then
+					close(s, "Inventory unavailable. Try again.")
+					return
+				end
+				s.owned[member.UserId] = profile.owned
+			end
+			s.phase = "Review"
+		elseif action == "TradeOffer" and s.phase == "Review" then
+			if
+				type(value) ~= "string"
+				or not s.owned[p.UserId][value]
+				or not Exchange.allowed(Catalog.Items[value])
+			then
+				return
+			end
+			local offer = table.clone(s.offers[p.UserId])
+			local index = table.find(offer, value)
+			if index then
+				table.remove(offer, index)
+			else
+				table.insert(offer, value)
+			end
+			if not Exchange.offer(s, p.UserId, offer) then
+				return
+			end
+		elseif action == "TradeConfirm" and s.phase == "Review" and value == s.revision then
+			local a, b = s.players[1].UserId, s.players[2].UserId
+			if #s.offers[a] + #s.offers[b] == 0 then
+				return
+			end
+			if Exchange.confirm(s, p.UserId, value) then
+				local ok = queue.submit(s.id, { users = { a, b }, offers = { s.offers[a], s.offers[b] } })
+				close(s, ok and "Transfer submitted" or "Storage unavailable • check history before retrying")
+				if ok then
+					task.defer(queue.retry, "work:" .. s.id)
+				end
+				return
+			end
+		else
+			return
+		end
+		send(s)
+	end)
+end
+]====]
+moduleTradeRuntime.Parent = root
 local moduleTrainingGuide = Instance.new("ModuleScript")
 moduleTrainingGuide.Name = "TrainingGuide"
 moduleTrainingGuide.Source = [====[
@@ -9385,16 +10223,25 @@ function Journal.new(storage, clock)
 		if tx.phase == "Preparing" then
 			local valid = true
 			for i, user in tx.users do
+				local rejected = false
 				local profile = update("inventory/" .. user, function(p)
+					rejected = false
 					if not p or p.version ~= 2 then
 						return nil
 					end
-					if p.lock then
+					if p.lock or p.applied[id] then
 						return p
 					end
 					for _, serial in tx.offers[i] do
 						if not p.items[serial] or not p.items[serial].tradable then
-							return nil
+							rejected = true
+							return p
+						end
+					end
+					for _, incoming in tx.offers[3 - i] do
+						if p.items[incoming] then
+							rejected = true
+							return p
 						end
 					end
 					p.lock = id
@@ -9403,7 +10250,7 @@ function Journal.new(storage, clock)
 				if not profile then
 					return false
 				end
-				if profile.lock ~= id then
+				if rejected or profile.lock ~= id then
 					valid = false
 					break
 				end
@@ -9453,6 +10300,11 @@ function Journal.new(storage, clock)
 					end
 				end
 				p.applied[id] = true
+				if tx.phase == "Committed" then
+					p.history = p.history or {}
+					p.history[id] =
+						{ peer = tx.users[3 - i], gave = tx.offers[i], received = tx.offers[3 - i], time = tx.created }
+				end
 				return p
 			end)
 			if not profile or not profile.applied[id] then
@@ -9488,7 +10340,11 @@ function Journal.new(storage, clock)
 			end
 		end
 		return update("transaction/" .. id, function(old)
-			old.phase = old.phase == "Finalizing" and "Done" or "Aborted"
+			if old.phase == "Finalizing" then
+				old.phase = "Done"
+			elseif old.phase == "Releasing" then
+				old.phase = "Aborted"
+			end
 			return old
 		end) ~= nil
 	end

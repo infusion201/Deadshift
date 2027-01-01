@@ -24,6 +24,13 @@ function Queue.join(state, id, ticket)
 		end
 		users[user] = true
 	end
+	for _, match in state.matches do
+		for _, member in match.roster do
+			if users[member.user] then
+				return false
+			end
+		end
+	end
 	local count = 0
 	for _, entry in pairs(state.tickets) do
 		count += 1
@@ -85,7 +92,40 @@ function Queue.pick(state, mode, size, now, ratingWindow)
 			end
 		end
 	end
-	return layouts[size .. ":" .. size]
+	local chosen = layouts[size .. ":" .. size]
+	if not chosen or not ratingWindow then
+		return chosen
+	end
+	-- Repartition only the selected tickets. Eight solo entrants have 256 partitions.
+	local ticketsInMatch = table.clone(chosen[1])
+	for _, id in chosen[2] do
+		table.insert(ticketsInMatch, id)
+	end
+	local best, delta = chosen, math.huge
+	local sides = { {}, {} }
+	local function assign(index, countA, countB, difference)
+		if index > #ticketsInMatch then
+			if countA == size and countB == size and math.abs(difference) < delta then
+				delta = math.abs(difference)
+				best = { table.clone(sides[1]), table.clone(sides[2]) }
+			end
+			return
+		end
+		local id = ticketsInMatch[index]
+		local ticket = state.tickets[id]
+		local n = #ticket.users
+		for side = 1, 2 do
+			local a = countA + (side == 1 and n or 0)
+			local b = countB + (side == 2 and n or 0)
+			if a <= size and b <= size then
+				table.insert(sides[side], id)
+				assign(index + 1, a, b, difference + (side == 1 and 1 or -1) * n * ticket.rating)
+				table.remove(sides[side])
+			end
+		end
+	end
+	assign(1, 0, 0, 0)
+	return best
 end
 
 function Queue.commit(state, teams, id, reservation, now)

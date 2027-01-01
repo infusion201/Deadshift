@@ -5,6 +5,7 @@ local R = {
 	EndDate = nil,
 	Placements = 5,
 	LeaderboardMinimum = 20,
+	PartyGap = 600,
 	Queues = {
 		TeamElimination = { TeamSize = 4, Wins = 7, Enabled = true },
 		Duel = { TeamSize = 1, Wins = 7, Enabled = false },

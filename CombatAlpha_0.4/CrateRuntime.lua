@@ -32,14 +32,20 @@ return function(remote, cosmetics)
 		end
 		busy[p] = true
 		local ok, data = pcall(function()
-			return action == "CrateOpen" and service.open(p.UserId, id) or service.load(p.UserId)
+			if action == "CrateOpen" then
+				return service.open(p.UserId, id)
+			end
+			return service.load(p.UserId)
 		end)
 		busy[p] = nil
 		if p.Parent == players then
 			send(p, ok and data or nil)
 			if ok and data and action == "CrateOpen" and data.opened[id] then
 				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
-				remote:FireClient(p, "CosmeticProfile", cosmetics.load(p.UserId), true)
+				local profile = cosmetics.load(p.UserId)
+				if profile and p.Parent == players then
+					remote:FireClient(p, "CosmeticProfile", profile, true)
+				end
 			end
 		end
 	end)
@@ -52,10 +58,12 @@ return function(remote, cosmetics)
 		awards = require(script.Parent.PendingDelivery)(
 			game:GetService("DataStoreService"):GetDataStore("DeadshiftCrateDelivery_v1"),
 			"crate:",
-			function(id, users)
+			function(id, payload)
+				local users = payload.users or payload
+				local kind = payload.kind or "Industrial"
 				local complete = true
 				for _, user in users do
-					if not service.award(user, id, "Industrial") then
+					if not service.award(user, id, kind) then
 						complete = false
 					end
 				end
@@ -76,8 +84,10 @@ return function(remote, cosmetics)
 		for player in participants do
 			table.insert(users, player.UserId)
 		end
+		local pools = { "Industrial", "Voltage", "Void", "Celestial" }
+		local payload = { users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
 		for attempt = 1, 3 do
-			if awards.submit(event, users) then
+			if awards.submit(event, payload) then
 				task.defer(awards.retry, "crate:" .. event)
 				return
 			end

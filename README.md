@@ -30,7 +30,7 @@ The existing EXTINCTION cinematic, eight powers, six classes, 4v4/6v6 variants, 
 
 ## Services remain gated
 
-Live purchases, ranked, trading, cross-server transport and crates are disabled by default. The crate Locker flow is connected but requires published storage testing. Trading/gifting escrow and recovery helpers still lack a completed live inventory/UI migration bridge. Ranked/transport foundations still need whole-match recovery, cross-server party and mid-match reconnect work. Casual Second Chance remains a separate disabled payment experiment. No paid competitive advantages are added to standard modes.
+Open the Locker and choose **Trade / Gift** for a reviewed exchange with another lobby player, or **Crates** to inspect earned rewards and their probabilities. Private test deployments use the same cosmetic ownership records for equipment and transfers. The party menu can invite friends in another lobby of the same experience. Reserved matches support roster-validated returns. Public trading, ranked, cross-server transport, crates and purchases default to disabled. See the [service validation procedures](CombatAlpha_0.4/PUBLISHED_TESTS.md).
 
 Run `npm ci`, `python3 build.py`, `npm run lint`, and `npm test` from CombatAlpha_0.4. These are compilation, geometry, simulated gameplay and mocked persistence checks—not Studio or published-server tests.
 

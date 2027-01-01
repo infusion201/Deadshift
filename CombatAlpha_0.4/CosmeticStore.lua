@@ -11,6 +11,7 @@ function Store.clean(raw)
 		owned = {},
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
+		transfer = raw.transfer,
 		settings = Settings.clean(raw.settings),
 	}
 	for id, owned in pairs(raw.owned) do
@@ -64,6 +65,37 @@ function Store.new(dataStore, hasBudget, wait)
 		return false
 	end
 	local service = {}
+	function service.inventoryUpdate(user, transform)
+		local result
+		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				result = nil
+				local profile = old == nil and Store.empty() or Store.clean(old)
+				if not profile then
+					return nil
+				end
+				local inventory = profile.transfer or { applied = {} }
+				inventory.version = 2
+				inventory.items = {}
+				for id in profile.owned do
+					local def = Catalog.Items[id]
+					inventory.items[id] = { cosmetic = id, tradable = def and def.Tradable == true }
+				end
+				result = transform(inventory)
+				if not result then
+					return nil
+				end
+				profile.owned = {}
+				for id in result.items do
+					profile.owned[id] = true
+				end
+				profile.transfer = table.clone(result)
+				profile.transfer.items = nil
+				return Store.clean(profile)
+			end)
+		end)
+		return ok and saved and result
+	end
 	function service.load(user)
 		local ok, raw = request(Enum.DataStoreRequestType.GetAsync, function()
 			return storage:GetAsync(tostring(user))
@@ -114,7 +146,11 @@ function Store.new(dataStore, hasBudget, wait)
 		local ok, value = request(Enum.DataStoreRequestType.UpdateAsync, function()
 			return storage:UpdateAsync(tostring(user), function(old)
 				local latest = old == nil and Store.empty() or Store.clean(old)
-				if not latest or not Receipts.grant(latest, receiptId, items) then
+				if
+					not latest
+					or (latest.transfer and latest.transfer.lock)
+					or not Receipts.grant(latest, receiptId, items)
+				then
 					return nil
 				end
 				return latest

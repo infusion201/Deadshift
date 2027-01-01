@@ -15,9 +15,9 @@ This is a beta development/playtest candidate, not a production release. [Audit 
 | Training guide | Partially implemented | Connected optional 14-step solo practice flow and existing drills. Teammate revival lesson requires team play; advanced tutorial scenarios remain. |
 | Presets/settings/cosmetic ownership | Implemented but requires published-server testing | Existing safe load/write architecture, backward-compatible accessibility settings, mocked validation. |
 | Locker/shop/cosmetic previews | Partially implemented | Existing equipment/catalog/preview flow preserved. Search/filter polish, all bundle elements and checkout remain. |
-| Trading/gifting | Partially implemented | Tested escrow/recovery foundations; live profile migration, connected trading UI and recovery discovery unfinished. Disabled. |
+| Trading/gifting | Partially implemented | Locker, gift review, profile-backed ownership, replay and recovery worker connected. Published crash, policy and budget validation outstanding. Disabled. |
 | Free earned crates | Implemented but requires published-server testing | Connected Locker rewards/opening/receipts. Challenges/events and background recovery remain incomplete. Disabled. |
-| Ranked/transport | Partially implemented | Rating/season/Top 100/queue/reservation adapters. Whole-match result recovery, cross-server parties and reconnection remain release blockers. Disabled. |
+| Ranked/transport | Partially implemented | Rating/season/Top 100/queue/reservation adapters. Result delivery, cross-lobby friend invitations, party rating checks and reserved re-entry connected. Published verification outstanding. Disabled. |
 | Blender visual pack | Implemented and automatically tested | 18 GLBs, UVs, geometry/index/grip validation, editable sources and rendered previews. Studio import and mobile GPU budget unverified. |
 | Approved public assets | Blocked by external configuration | Registry/importer connected; no third-party assets authorized/configured. |
 | Animation/audio | Blocked by missing assets | 57 editable R15 procedural studies; final R6/first-person clips, sound recordings and upload permissions required. |
@@ -28,4 +28,4 @@ Never enable live services solely because mocks pass. Use one, two, four, eight 
 
 Locker name and rarity search, ownership filtering and empty-selection handling are connected. Studio touch layout and published inventory refresh still require verification.
 
-Ranked results and match crate awards now persist pending delivery and retry across servers. The automated suite covers replay and interrupted delivery against mock storage. Published budget, leaderboard ordering, service failures before the first write and reconnect into a live match remain release gates. Trading still requires an authoritative inventory bridge and player-facing exchange.
+Ranked results and match crate awards now persist pending delivery and retry across servers. The automated suite covers replay and interrupted delivery against mock storage. Published budget, leaderboard ordering, service failures before the first write and reconnect into a live match remain release gates. Use the published transfer checks before enabling trading.

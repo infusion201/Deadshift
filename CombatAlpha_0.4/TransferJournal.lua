@@ -33,16 +33,25 @@ function Journal.new(storage, clock)
 		if tx.phase == "Preparing" then
 			local valid = true
 			for i, user in tx.users do
+				local rejected = false
 				local profile = update("inventory/" .. user, function(p)
+					rejected = false
 					if not p or p.version ~= 2 then
 						return nil
 					end
-					if p.lock then
+					if p.lock or p.applied[id] then
 						return p
 					end
 					for _, serial in tx.offers[i] do
 						if not p.items[serial] or not p.items[serial].tradable then
-							return nil
+							rejected = true
+							return p
+						end
+					end
+					for _, incoming in tx.offers[3 - i] do
+						if p.items[incoming] then
+							rejected = true
+							return p
 						end
 					end
 					p.lock = id
@@ -51,7 +60,7 @@ function Journal.new(storage, clock)
 				if not profile then
 					return false
 				end
-				if profile.lock ~= id then
+				if rejected or profile.lock ~= id then
 					valid = false
 					break
 				end
@@ -101,6 +110,11 @@ function Journal.new(storage, clock)
 					end
 				end
 				p.applied[id] = true
+				if tx.phase == "Committed" then
+					p.history = p.history or {}
+					p.history[id] =
+						{ peer = tx.users[3 - i], gave = tx.offers[i], received = tx.offers[3 - i], time = tx.created }
+				end
 				return p
 			end)
 			if not profile or not profile.applied[id] then
@@ -136,7 +150,11 @@ function Journal.new(storage, clock)
 			end
 		end
 		return update("transaction/" .. id, function(old)
-			old.phase = old.phase == "Finalizing" and "Done" or "Aborted"
+			if old.phase == "Finalizing" then
+				old.phase = "Done"
+			elseif old.phase == "Releasing" then
+				old.phase = "Aborted"
+			end
 			return old
 		end) ~= nil
 	end

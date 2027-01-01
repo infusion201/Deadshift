@@ -329,6 +329,16 @@ local function publish(p, s)
 	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
+require(root.TradeRuntime)(remote, cosmetics, function(p)
+	local profile = cosmetics.load(p.UserId)
+	if profile and states[p] then
+		states[p].cosmetics = profile
+		if p.Character and states[p].weapon then
+			publish(p, states[p])
+		end
+		remote:FireClient(p, "CosmeticProfile", profile, true)
+	end
+end)
 local function stop(p, s, now)
 	if s.sprint then
 		s.readyAt = now + s.stats.Ready
@@ -493,10 +503,17 @@ local function rosterPresent(required)
 	return count == required
 end
 
+local reconnectSlots = {}
+local reservedRoster
 local function selectionRoster()
 	local list = {}
 	for p in participants do
 		table.insert(list, { Player = p, Team = p.Team, Power = state(p).power })
+	end
+	for _, slot in reconnectSlots do
+		if slot.expires > os.clock() then
+			table.insert(list, { Team = slot.team, Power = slot.state.power })
+		end
 	end
 	return list
 end
@@ -511,7 +528,7 @@ local function selectPower(p, id)
 	if not record then
 		return false
 	end
-	if not mode.Solo and not Powers.choose(list, record, id, true) then
+	if not Powers.Definitions[id] or (not mode.Solo and not Powers.choose(list, record, id, true)) then
 		return false
 	end
 	state(p).power = id
@@ -627,9 +644,54 @@ local function objectivePart(name, position, size, color)
 	return marker
 end
 
+local function waitForRoundRoster(required)
+	if rosterPresent(required) then
+		return true
+	end
+	if not reservedRoster then
+		return false
+	end
+	local deadline = os.clock() + 120
+	while not rosterPresent(required) and os.clock() < deadline do
+		for _, slot in reconnectSlots do
+			if os.clock() >= slot.expires then
+				return false
+			end
+		end
+		status("Waiting for reserved players • " .. math.ceil(deadline - os.clock()) .. "s")
+		task.wait(1)
+	end
+	return rosterPresent(required)
+end
+-- Respawn modes keep their clock running while a roster member reconnects.
+local function rosterAvailable(required)
+	if rosterPresent(required) then
+		return true
+	end
+	if not reservedRoster then
+		return false
+	end
+	local accounted = 0
+	for p in participants do
+		if p.Parent == Players then
+			accounted += 1
+		end
+	end
+	if accounted == 0 then
+		return false
+	end
+	for _, slot in reconnectSlots do
+		if os.clock() < slot.expires then
+			accounted += 1
+		end
+	end
+	return accounted == required
+end
+
 local function bombRound(attack, defense, required)
 	local planted, detonation, defused
 	local sites = {}
+	local holds = {}
 	local deadline = os.clock() + mode.RoundSeconds
 	for index, x in { -58, 58 } do
 		local site = objectivePart(
@@ -645,8 +707,38 @@ local function bombRound(attack, defense, required)
 		prompt.HoldDuration = 2
 		prompt.MaxActivationDistance = 7
 		prompt.Parent = site
+		local function eligible(p)
+			if
+				not ready(p)
+				or not prompt.Enabled
+				or (planted and (planted ~= site or p.Team ~= defense))
+				or (not planted and p.Team ~= attack)
+			then
+				return false
+			end
+			local _, r, c = body(p)
+			local delta = site.Position - r.Position
+			return delta.Magnitude <= 8 and not workspace:Raycast(r.Position, delta * 0.85, params(c))
+		end
+		prompt.PromptButtonHoldBegan:Connect(function(p)
+			if eligible(p) then
+				holds[p] = { site = site, start = os.clock(), duration = prompt.HoldDuration, valid = eligible }
+			end
+		end)
+		prompt.PromptButtonHoldEnded:Connect(function(p)
+			local hold = holds[p]
+			if hold and hold.site == site then
+				if os.clock() - hold.start + 0.1 < hold.duration then
+					holds[p] = nil
+				else
+					hold.ended = os.clock()
+				end
+			end
+		end)
 		prompt.Triggered:Connect(function(p)
-			if not ready(p) then
+			local hold = holds[p]
+			holds[p] = nil
+			if not hold or hold.site ~= site or os.clock() - hold.start + 0.1 < hold.duration or not eligible(p) then
 				return
 			end
 			local _, r, c = body(p)
@@ -672,8 +764,17 @@ local function bombRound(attack, defense, required)
 		end)
 	end
 	local winner
-	while rosterPresent(required) or (extinction.used and not extinction.resolved) do
+	while rosterAvailable(required) do
 		local now = os.clock()
+		for player, hold in holds do
+			if
+				not hold.valid(player)
+				or (hold.ended and now - hold.ended > 0.3)
+				or now - hold.start > hold.duration + 2
+			then
+				holds[player] = nil
+			end
+		end
 		if defused then
 			winner = defense
 			break
@@ -719,7 +820,7 @@ local function payloadLeg(players, attack, required)
 	local progress = 0
 	local last = start
 	local deadAt = {}
-	while rosterPresent(required) do
+	while rosterAvailable(required) do
 		local now = os.clock()
 		local push, contest = false, false
 		for i, p in ipairs(players) do
@@ -774,7 +875,7 @@ end
 local function payloadMatch(players, required)
 	local results = {}
 	for _, side in { blue, red } do
-		if not rosterPresent(required) then
+		if not rosterAvailable(required) then
 			return "Match cancelled"
 		end
 		active = false
@@ -784,7 +885,7 @@ local function payloadMatch(players, required)
 			end
 		end
 		for t = 20, 1, -1 do
-			if not rosterPresent(required) then
+			if not rosterAvailable(required) then
 				return "Match cancelled"
 			end
 			status(side.Name .. " escorts • Prepare " .. t)
@@ -794,7 +895,7 @@ local function payloadMatch(players, required)
 		local distance, time = payloadLeg(players, side, required)
 		results[side.Name] = { distance = distance, time = time }
 	end
-	if not rosterPresent(required) then
+	if not rosterAvailable(required) then
 		return "Match cancelled"
 	end
 	local winner = Rules.escort(results.Blue, results.Red)
@@ -805,7 +906,7 @@ local function respawnMatch(players, required)
 	extinction = {}
 	root:SetAttribute("ExtinctionEnabled", Extinction.eligible(mode, reservedMatch and reservedMatch.mode == "Ranked"))
 	root:SetAttribute("ExtinctionUntil", nil)
-	local locations = {}
+
 	local deadAt = {}
 	freeScores = {}
 	for i, p in ipairs(players) do
@@ -814,13 +915,13 @@ local function respawnMatch(players, required)
 		end
 		local side = p.Team
 		local index = (i - 1) % mode.PerTeam + 1
-		locations[p] = { side, index }
+
 		spawn(p, side, index)
 		p:SetAttribute("Eliminations", 0)
 		freeScores[tostring(p.UserId)] = 0
 	end
 	for i = 20, 1, -1 do
-		if not rosterPresent(required) then
+		if not rosterAvailable(required) then
 			return "Match cancelled"
 		end
 		status("Prepare • " .. i)
@@ -829,7 +930,7 @@ local function respawnMatch(players, required)
 	local deadline = os.clock() + mode.RoundSeconds
 	local winner
 	active = true
-	while rosterPresent(required) do
+	while rosterAvailable(required) or (extinction.used and not extinction.resolved) do
 		local now = os.clock()
 		if Extinction.resolve(extinction, now) then
 			winner = extinction.winner
@@ -852,15 +953,15 @@ local function respawnMatch(players, required)
 		if winner then
 			break
 		end
-		for p, slot in pairs(locations) do
-			if not p.Parent or body(p) then
+		for i, p in ipairs(players) do
+			if not participants[p] or not p.Parent or body(p) then
 				deadAt[p] = nil
 				continue
 			end
 			deadAt[p] = deadAt[p] or now
 			if now - deadAt[p] >= 3 then
 				deadAt[p] = nil
-				spawn(p, slot[1], slot[2])
+				spawn(p, p.Team, (i - 1) % mode.PerTeam + 1)
 			end
 		end
 		status(
@@ -901,6 +1002,7 @@ local function runMatch(selected)
 	participants = {}
 	local a = selected or roster()
 	local n = mode.PerTeam
+	reservedRoster = reservedMatch and a or nil
 	for i = 1, n * 2 do
 		local p = a[i]
 		if p then
@@ -935,7 +1037,7 @@ local function runMatch(selected)
 		and not mode.Payload
 		and (ranked and not rankedResult or not ranked and scores.Blue < mode.Wins and scores.Red < mode.Wins)
 	do
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		active = false
@@ -960,7 +1062,7 @@ local function runMatch(selected)
 			status("Round starts in " .. i)
 			task.wait(1)
 		end
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		for p in participants do
@@ -978,7 +1080,12 @@ local function runMatch(selected)
 			redLeft = winner == red and 1 or 0
 		else
 			local deadline = os.clock() + mode.RoundSeconds
-			while alive(blue) > 0 and alive(red) > 0 and os.clock() < deadline and rosterPresent(n * 2) do
+			while
+				alive(blue) > 0
+				and alive(red) > 0
+				and os.clock() < deadline
+				and (reservedRoster or rosterPresent(n * 2))
+			do
 				status("FIGHT  |  " .. math.max(0, math.ceil(deadline - os.clock())) .. "s")
 				task.wait(0.25)
 			end
@@ -988,7 +1095,7 @@ local function runMatch(selected)
 			revival.finalize()
 		end
 		active = false
-		if not rosterPresent(n * 2) then
+		if not waitForRoundRoster(n * 2) then
 			break
 		end
 		if blueLeft > redLeft then
@@ -1005,6 +1112,8 @@ local function runMatch(selected)
 		end
 		task.wait(3)
 	end
+	reservedRoster = nil
+	table.clear(reconnectSlots)
 	if ranked and not rankedResult and round >= 2 then
 		local counts = { Blue = 0, Red = 0 }
 		for p in participants do
@@ -1031,7 +1140,10 @@ local function runMatch(selected)
 			)
 	)
 	active = false
-	if not mode.Training then
+	if
+		not mode.Training
+		and ((result and result ~= "Match cancelled") or (mode.Wins and math.max(scores.Blue, scores.Red) >= mode.Wins))
+	then
 		awardCrates(participants)
 	end
 	if reservedMatch then
@@ -1188,19 +1300,42 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		and Competitive.active()
 		and cooldown(s, "RankedQueue", 5)
 	then
-		if not p:GetAttribute("InLobby") or queue[p] or #Parties.members(partyState, p) > 1 then
+		local members = table.clone((Parties.members(partyState, p)))
+		local season = Competitive.season()
+		local function eligible()
+			local current = Parties.members(partyState, p)
+			if current[1] ~= p or #members > 4 or #members ~= #current then
+				return false
+			end
+			for i, member in members do
+				if current[i] ~= member or not partyEligible(member) then
+					return false
+				end
+			end
+			return true
+		end
+		if not eligible() then
 			return
 		end
-		local profile = Competitive.load(p.UserId, Competitive.season())
-		if
-			profile
-			and p.Parent == Players
-			and not queue[p]
-			and #Parties.members(partyState, p) == 1
-			and transport.join({ p }, "Ranked", profile.mmr)
-		then
-			queue[p] = "Ranked"
-			p:SetAttribute("QueuedMode", "Ranked")
+		local total, lo, hi = 0, math.huge, -math.huge
+		for _, member in members do
+			local profile = Competitive.load(member.UserId, season)
+			if not profile then
+				remote:FireClient(p, "Notice", "Rating storage unavailable")
+				return
+			end
+			total += profile.mmr
+			lo, hi = math.min(lo, profile.mmr), math.max(hi, profile.mmr)
+		end
+		if hi - lo > RankedRules.PartyGap then
+			remote:FireClient(p, "Notice", "Party ratings exceed the ranked queue limit")
+			return
+		end
+		if eligible() and transport.join(members, "Ranked", total / #members, eligible) then
+			for _, member in members do
+				queue[member] = "Ranked"
+				member:SetAttribute("QueuedMode", "Ranked")
+			end
 		end
 		return
 	end
@@ -1219,6 +1354,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				rp = profile.rp,
 				played = profile.played,
 				wins = profile.wins,
+				peak = profile.peak,
+				history = profile.history,
 				season = season,
 				top = top,
 			})
@@ -1777,6 +1914,29 @@ Run.Heartbeat:Connect(function(dt)
 		local s = state(p)
 		local h, r, c = body(p)
 		local now = os.clock()
+		if reservedMatch and reservedMatch.mode == "Ranked" and now >= (s.nextIdleSample or 0) then
+			s.nextIdleSample = now + 1
+			if
+				not active
+				or not h
+				or p:GetAttribute("DownedUntil")
+				or not s.idlePosition
+				or (r.Position - s.idlePosition).Magnitude > 1
+				or (s.lastShot or 0) > now - 2
+				or s.guard ~= s.idleGuard
+				or s.strike
+			then
+				s.idleSince = now
+				if p:GetAttribute("RankedIdle") then
+					p:SetAttribute("RankedIdle", false)
+				end
+			elseif now - (s.idleSince or now) >= 40 and not p:GetAttribute("RankedIdle") then
+				p:SetAttribute("RankedIdle", true)
+				remote:FireClient(p, "Notice", "Ranked inactivity detected")
+			end
+			s.idlePosition = r and r.Position
+			s.idleGuard = s.guard
+		end
 		if h then
 			s.history = s.history or {}
 			table.insert(s.history, { time = now, pos = r.Position })
@@ -1912,6 +2072,14 @@ Run.Heartbeat:Connect(function(dt)
 	end
 end)
 Players.PlayerRemoving:Connect(function(p)
+	if reservedRoster and participants[p] then
+		reconnectSlots[p.UserId] = {
+			index = table.find(reservedRoster, p),
+			team = p.Team,
+			state = states[p],
+			expires = os.clock() + (states[p].reconnectBudget or 120),
+		}
+	end
 	cancelQueue(p)
 	local members = table.clone((Parties.members(partyState, p)))
 	Parties.leave(partyState, p)
@@ -2043,6 +2211,31 @@ if transportRole == "Match" then
 		end
 		reservedId, reservedMatch = id, match
 		arrivals[player.UserId] = player
+		if matchRunning then
+			local slot = reconnectSlots[player.UserId]
+			if not reservedRoster or not slot or os.clock() > slot.expires then
+				transport.returnLobby({ player })
+				return
+			end
+			reconnectSlots[player.UserId] = nil
+			reservedRoster[slot.index] = player
+			states[player] = slot.state
+			slot.state.reconnectBudget = math.max(0, slot.expires - os.clock())
+			player:SetAttribute("Power", slot.state.power)
+			player:SetAttribute("Locked", slot.state.locked == true)
+			participants[player] = true
+			player.Team = slot.team
+			player.Neutral = false
+			player:SetAttribute("InLobby", false)
+			player:SetAttribute("SpectateAllowed", true)
+			player:SetAttribute("Eliminations", freeScores[tostring(player.UserId)] or 0)
+			remote:FireClient(
+				player,
+				"Notice",
+				(mode.Target or mode.Payload) and "Reconnected • waiting to respawn"
+					or "Reconnected • deploying at the next round"
+			)
+		end
 	end
 	Players.PlayerAdded:Connect(admit)
 	for _, p in Players:GetPlayers() do
@@ -2126,6 +2319,17 @@ if lobbyEnabled then
 			end
 		end
 	end)
+	local arriveParty = transportRole == "Lobby"
+		and require(root.RemoteParty)(remote, partyEligible, function(leader, p)
+			if
+				Parties.invite(partyState, leader, p, os.clock())
+				and Parties.accept(partyState, p, os.clock(), partyEligible)
+			then
+				partyStatus(p)
+				return true
+			end
+			return false
+		end, releaseConfig.QueueNamespace)
 	local function join(p)
 		p.CharacterAdded:Connect(function()
 			if not participants[p] then
@@ -2140,6 +2344,9 @@ if lobbyEnabled then
 				p:LoadCharacterAsync()
 			end)
 			p:SetAttribute("LobbyRespawning", false)
+		end
+		if arriveParty then
+			arriveParty(p)
 		end
 	end
 	Players.PlayerAdded:Connect(join)

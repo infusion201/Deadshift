@@ -23,7 +23,31 @@ function Competitive.load(user, season)
 	then
 		return nil
 	end
-	return value or Ranked.profile(season)
+	if value then
+		return value
+	end
+	local fresh = Ranked.profile(season)
+	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
+	if previous and season == Competitive.season() then
+		local loaded, prior = pcall(profiles.GetAsync, profiles, key(user, previous))
+		if not loaded then
+			return nil
+		end
+		if prior then
+			if type(prior) ~= "table" or prior.season ~= previous or type(prior.mmr) ~= "number" then
+				return nil
+			end
+			fresh.mmr = math.round((fresh.mmr + prior.mmr) / 2)
+			fresh.rp = fresh.mmr
+			fresh.peak = fresh.rp
+		end
+	end
+	local saved, profile = pcall(function()
+		return profiles:UpdateAsync(key(user, season), function(old)
+			return old or fresh
+		end)
+	end)
+	return saved and profile or nil
 end
 function Competitive.reward(user)
 	if not Competitive.active() then
@@ -96,7 +120,10 @@ end
 function Competitive.record(id, assignment, winner)
 	if
 		not Competitive.active()
-		or assignment.season ~= Competitive.season()
+		or (assignment.season ~= Competitive.season() and assignment.season ~= Season.id(
+			Config.SeasonStart,
+			os.time() - Season.Duration
+		))
 		or (winner ~= "Blue" and winner ~= "Red")
 	then
 		return
