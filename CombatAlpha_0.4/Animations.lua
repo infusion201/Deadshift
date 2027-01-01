@@ -1,5 +1,6 @@
 -- Optional published overrides keyed by rig, then motion ID. No asset IDs shipped.
-local clips = { R15 = {}, R6 = {} }
+local manifest = require(script.Parent.AnimationManifest)
+local clips = manifest.Assets
 local Moves = require(script.Parent.Moves)
 local Body = require(script.Parent.BodyMotion)
 local Motion = require(script.Parent.Motion)
@@ -120,9 +121,15 @@ return function(players, run, reducedMotion)
 			if id == "" and rig.landed and now - rig.landed < 0.18 then
 				id, hit = "Landing", 1 - (now - rig.landed) / 0.18
 			end
-			local override = clips[rig.r15 and "R15" or "R6"][id]
-			if id ~= rig.id then
-				rig.id = id
+			local guard = p:GetAttribute("Guard") or ""
+			local clipId = id
+			if id == "" and guard ~= "" then
+				clipId = "Guard" .. guard
+			end
+			local override = clips[rig.r15 and "R15" or "R6"][clipId]
+			local stamp = p:GetAttribute("MotionStart")
+			if clipId ~= rig.id or (id ~= "" and stamp ~= rig.stamp) then
+				rig.id, rig.stamp = clipId, stamp
 				if rig.track then
 					rig.track:Stop(0.06)
 					rig.track = nil
@@ -132,8 +139,9 @@ return function(players, run, reducedMotion)
 					local clip = Instance.new("Animation")
 					clip.AnimationId = "rbxassetid://" .. override
 					local track = animator:LoadAnimation(clip)
-					track.Priority = Enum.AnimationPriority.Action
-					track.Looped = id == "Downed" or id == "Revive" or id == "Capture" or id == "Captive"
+					local definition = manifest.Clips[clipId]
+					track.Priority = Enum.AnimationPriority[definition and definition.Priority or "Action"]
+					track.Looped = definition and definition.Loop or false
 					track:Play(0.05)
 					rig.track = track
 					clip:Destroy()
@@ -143,7 +151,6 @@ return function(players, run, reducedMotion)
 				apply(rig, {})
 				continue
 			end
-			local guard = p:GetAttribute("Guard") or ""
 			local weapon = p:GetAttribute("Stance") and "Hands" or p:GetAttribute("Weapon")
 			if not weapon or p:GetAttribute("InLobby") then
 				apply(rig, {})

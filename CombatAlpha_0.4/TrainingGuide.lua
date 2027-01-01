@@ -102,6 +102,27 @@ return function(gui, p, page)
 			end,
 		},
 	}
+	local exercises = {
+		{ "Vector", "Z", "Aim at the dummy and launch it with Ascension." },
+		{ "Voltage", "V", "Track the moving dummy and manually fire Thunderbolt." },
+		{ "Rupture", "X", "Place Detonation on the range, then activate X again while the target is near it." },
+		{ "Singularity", "V", "Lead the moving target with the delayed Collapse." },
+		{ "Sever", "Z", "Line up Phantom Cut from outside melee range." },
+		{ "Inferno", "V", "Land varied manual strikes, then spend heat on Solar Burst." },
+		{ "Glitch", "V", "Move several studs, wait for position history, then use Rewind." },
+		{ "Resonance", "X", "Land a manual strike, then Echo at the earlier impact point." },
+	}
+	for _, exercise in exercises do
+		local power, key, hint = unpack(exercise)
+		table.insert(steps, {
+			power .. " practice",
+			"Select " .. power .. " in Powers. " .. hint,
+			function(base)
+				return p:GetAttribute("PracticeCast") == power .. key
+					and (p:GetAttribute("PracticeCount") or 0) > base.practice
+			end,
+		})
+	end
 	local button = Instance.new("TextButton", gui)
 	button.Size = UDim2.fromOffset(150, 32)
 	button.Position = UDim2.new(0, 12, 0, 190)
@@ -123,7 +144,11 @@ return function(gui, p, page)
 	text.TextColor3 = Color3.new(1, 1, 1)
 	local index, base = 1, {}
 	local function snapshot()
-		base = { ammo = p:GetAttribute("Ammo") or 0, dash = p:GetAttribute("DashStart") or 0 }
+		base = {
+			practice = p:GetAttribute("PracticeCount") or 0,
+			ammo = p:GetAttribute("Ammo") or 0,
+			dash = p:GetAttribute("DashStart") or 0,
+		}
 	end
 	local function nextStep()
 		index += 1

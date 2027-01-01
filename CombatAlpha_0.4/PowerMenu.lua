@@ -58,7 +58,13 @@ return function(gui, remote, root, training)
 			toggle()
 		end
 	end)
-	game:GetService("RunService").RenderStepped:Connect(function()
+	local elapsed = 1
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 0.12 then
+			return
+		end
+		elapsed = 0
 		local allowed = (training or player:GetAttribute("InTraining") or not root:GetAttribute("RoundActive"))
 			and not player:GetAttribute("InLobby")
 		open.Visible = allowed
@@ -66,6 +72,9 @@ return function(gui, remote, root, training)
 			panel.Visible = false
 		end
 		player:SetAttribute("MenuOpen", panel.Visible)
+		if not panel.Visible then
+			return
+		end
 		local chosen = player:GetAttribute("Power") or "Vector"
 		local d = P.Definitions[chosen]
 		details.Text = d.Role
@@ -80,7 +89,12 @@ return function(gui, remote, root, training)
 		for id, label in labels do
 			local owner
 			for _, other in Players:GetPlayers() do
-				if other ~= player and other.Team == player.Team and other:GetAttribute("Power") == id then
+				if
+					not root:GetAttribute("SoloMode")
+					and other ~= player
+					and other.Team == player.Team
+					and other:GetAttribute("Power") == id
+				then
 					owner = other.DisplayName
 				end
 			end

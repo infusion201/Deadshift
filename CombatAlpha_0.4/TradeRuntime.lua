@@ -79,7 +79,8 @@ return function(remote, cosmetics, refresh)
 	end)
 	remote.OnServerEvent:Connect(function(p, action, id, value)
 		if
-			action ~= "TradeRequest"
+			action ~= "TradeBlock"
+			and action ~= "TradeRequest"
 			and action ~= "TradeAccept"
 			and action ~= "TradeCancel"
 			and action ~= "TradeOffer"
@@ -103,6 +104,28 @@ return function(remote, cosmetics, refresh)
 		if not p:GetAttribute("InLobby") then
 			return
 		end
+		if action == "TradeBlock" then
+			if
+				type(id) ~= "number"
+				or math.abs(id) > 1e15
+				or id % 1 ~= 0
+				or id == p.UserId
+				or type(value) ~= "boolean"
+				or s
+			then
+				return
+			end
+			if os.clock() - (invited[p] or -10) < 2 then
+				return
+			end
+			invited[p] = os.clock()
+			local profile = cosmetics.block(p.UserId, id, value)
+			if profile and p.Parent == Players then
+				remote:FireClient(p, "CosmeticProfile", profile, true)
+			end
+			tell(p, profile and "Transfer privacy updated" or "Privacy update unavailable")
+			return
+		end
 		if action == "TradeRequest" then
 			if type(id) ~= "number" or id % 1 ~= 0 or math.abs(id) > 1e15 or s then
 				return
@@ -114,6 +137,21 @@ return function(remote, cosmetics, refresh)
 			invited[p] = os.clock()
 			local peer = Players:GetPlayerByUserId(id)
 			if not peer or peer == p or sessions[peer] or not peer:GetAttribute("InLobby") then
+				tell(p, "Partner unavailable")
+				return
+			end
+			local sender = cosmetics.load(p.UserId)
+			local recipient = cosmetics.load(peer.UserId)
+			if
+				not sender
+				or not recipient
+				or (sender.blocked or {})[tostring(peer.UserId)]
+				or (recipient.blocked or {})[tostring(p.UserId)]
+				or sessions[p]
+				or sessions[peer]
+				or p.Parent ~= Players
+				or peer.Parent ~= Players
+			then
 				tell(p, "Partner unavailable")
 				return
 			end

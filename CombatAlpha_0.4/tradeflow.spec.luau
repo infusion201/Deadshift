@@ -140,3 +140,13 @@ assert(a.TradeNotice == "Exchange cancelled")
 print(
 	"Passed connected two-player trade requests, stale confirmation rejection, gift, history, Locker refresh and cancellation against mock services"
 )
+ticks += 6
+action(b, "TradeBlock", 11, true)
+action(a, "TradeRequest", 22)
+assert(a.TradeNotice == "Partner unavailable")
+assert(cosmetics.load(22).blocked["11"])
+ticks += 6
+action(b, "TradeBlock", 11, false)
+action(a, "TradeRequest", 22)
+assert(b.TradeState.phase == "Invitation")
+print("Passed persistent transfer blocking and unblocking")

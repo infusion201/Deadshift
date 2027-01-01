@@ -3,6 +3,8 @@ local Models = require(script.Parent.Models)
 local A = require(script.Parent.Arsenal)
 local Effects = require(script.Parent.CosmeticEffects)
 local matches = require(script.Parent.LockerFilter)
+local config = require(script.Parent.ReleaseConfig)
+local offers = require(script.Parent.ShopOffers)
 local Run = game:GetService("RunService")
 
 return function(gui, remote, root, player, gunsmith)
@@ -54,6 +56,15 @@ return function(gui, remote, root, player, gunsmith)
 	local preview = widget("TextButton", panel, "Replay", 0.02, 0.91, 0.24, 0.07)
 	local equip = widget("TextButton", panel, "Equip", 0.27, 0.91, 0.34, 0.07)
 	local builds = widget("TextButton", panel, "Gunsmith", 0.62, 0.91, 0.36, 0.07)
+	local shop = false
+	local buy = widget("TextButton", panel, "", 0.62, 0.91, 0.36, 0.07)
+	buy.Visible = false
+	local displayedKey
+	buy.Activated:Connect(function()
+		if displayedKey and buy.Active then
+			remote:FireServer("ShopPurchase", displayedKey)
+		end
+	end)
 	local profile = { owned = {}, equipped = Catalog.Defaults }
 	local loaded = false
 	local picked, bundle
@@ -84,6 +95,8 @@ return function(gui, remote, root, player, gunsmith)
 
 	local function draw()
 		world:ClearAllChildren()
+		buy.Visible = false
+		displayedKey = nil
 		showcase = nil
 		emblem.Visible = false
 		if not picked then
@@ -144,12 +157,48 @@ return function(gui, remote, root, player, gunsmith)
 			.. "  •  "
 			.. availability
 		if bundle then
-			description.Text = bundle.Name
-				.. "\n"
-				.. (bundle.Tagline or "Collection preview")
-				.. "\n"
-				.. (bundle.ProposedPrice and bundle.ProposedPrice < 100000 and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
-				.. selected.Name
+			local count = 0
+			local names = {}
+			for _, id in bundle.Items do
+				if Catalog.owns(profile.owned, id) then
+					count += 1
+				end
+				table.insert(names, Catalog.Items[id].Name)
+			end
+			description.Text = string.format(
+				"%s • %d/%d owned\n%s\nPreviewing %s • %s",
+				bundle.Name,
+				count,
+				#bundle.Items,
+				table.concat(names, ", "),
+				selected.Name,
+				bundle.Tagline or "Collection preview"
+			)
+		end
+		local key = bundle and bundle.Name or selected.Id
+		local offer = shop and loaded and offers.lookup(config, key, profile.owned, workspace:GetServerTimeNow())
+		if offer then
+			displayedKey = key
+			buy.Visible = true
+			buy.Active = false
+			buy.Text = "Checking price"
+			if offer.starts then
+				description.Text ..= " • From " .. os.date("!%Y-%m-%d %H:%M UTC", offer.starts)
+			end
+			if offer.ends then
+				description.Text ..= " • Until " .. os.date("!%Y-%m-%d %H:%M UTC", offer.ends)
+			end
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return game:GetService("MarketplaceService")
+						:GetProductInfoAsync(offer.product, Enum.InfoType.Product)
+				end)
+				if displayedKey ~= key then
+					return
+				end
+				buy.Active = ok and type(info.PriceInRobux) == "number"
+				buy.Text = buy.Active and ("Review • " .. info.PriceInRobux .. " Robux") or "Price unavailable"
+			end)
 		end
 		equip.Visible = owned and loaded and not bundle and not equipped
 		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
@@ -276,7 +325,8 @@ return function(gui, remote, root, player, gunsmith)
 		elseif event == "CosmeticSaveFailed" and panel.Visible then
 			description.Text = "Save failed. Equipped item is unchanged."
 		elseif event == "OpenCosmetics" then
-			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
+			shop = data == "Shop"
+			title.Text = shop and (config.Purchases and "SHOP" or "SHOP • PREVIEW") or "LOCKER"
 			builds.Visible = data ~= "Shop"
 			showCrates(builds.Visible)
 			showTrade(builds.Visible)

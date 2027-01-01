@@ -185,11 +185,79 @@ return function(gui, get, save)
 end
 ]====]
 moduleAccessibilityMenu.Parent = root
+local moduleAnimationManifest = Instance.new("ModuleScript")
+moduleAnimationManifest.Name = "AnimationManifest"
+moduleAnimationManifest.Source = [====[
+-- Approved numeric upload IDs belong in Assets, separated by rig and clip name.
+local moves = require(script.Parent.Moves)
+local powers = require(script.Parent.Powers)
+local manifest = { Assets = { R15 = {}, R6 = {}, Viewmodel = {} }, Clips = {} }
+local function clip(name, duration, contact, loop, priority)
+	manifest.Clips[name] = {
+		Duration = duration,
+		Contact = contact,
+		Loop = loop or false,
+		Priority = priority or "Action",
+		Rigs = { "R6", "R15", "Viewmodel" },
+	}
+end
+for name, move in moves.List do
+	clip(name, move.Startup + move.Window + move.Recovery, move.Startup)
+end
+for style, def in powers.Definitions do
+	for _, slot in { "Z", "X", "V" } do
+		clip(style .. slot, def[slot].Startup + 0.22, def[slot].Startup)
+	end
+end
+for _, side in { "High", "Low", "Left", "Right" } do
+	clip("Guard" .. side, 0.5, 0.15, true)
+end
+for name, duration in
+	{
+		Dash = 0.6,
+		Slide = 0.6,
+		SlideJump = 0.34,
+		WallJump = 0.32,
+		Landing = 0.18,
+		Feint = 0.22,
+		Trick = 0.85,
+		Inspect = 0.85,
+		Equip = 0.35,
+		Holster = 0.25,
+		Reload = 1.9,
+		EmptyReload = 2.2,
+		Fire = 0.12,
+		ADS = 0.25,
+		PerfectBlock = 0.15,
+		GuardBreak = 0.8,
+		Hit = 0.18,
+		GetUp = 0.4,
+		ButterflyInspect = 0.85,
+		KarambitInspect = 0.85,
+	}
+do
+	clip(name, duration, nil)
+end
+for name, duration in
+	{ Downed = 1, Revive = 3, Capture = 1, Captive = 1, Wall = 0.5, Sprint = 0.6, HeavySprint = 0.8, Idle = 1, KnifeIdle = 1 }
+do
+	clip(
+		name,
+		duration,
+		nil,
+		true,
+		(name == "Sprint" or name == "HeavySprint" or name == "Wall") and "Movement" or "Action"
+	)
+end
+return manifest
+]====]
+moduleAnimationManifest.Parent = root
 local moduleAnimations = Instance.new("ModuleScript")
 moduleAnimations.Name = "Animations"
 moduleAnimations.Source = [====[
 -- Optional published overrides keyed by rig, then motion ID. No asset IDs shipped.
-local clips = { R15 = {}, R6 = {} }
+local manifest = require(script.Parent.AnimationManifest)
+local clips = manifest.Assets
 local Moves = require(script.Parent.Moves)
 local Body = require(script.Parent.BodyMotion)
 local Motion = require(script.Parent.Motion)
@@ -310,9 +378,15 @@ return function(players, run, reducedMotion)
 			if id == "" and rig.landed and now - rig.landed < 0.18 then
 				id, hit = "Landing", 1 - (now - rig.landed) / 0.18
 			end
-			local override = clips[rig.r15 and "R15" or "R6"][id]
-			if id ~= rig.id then
-				rig.id = id
+			local guard = p:GetAttribute("Guard") or ""
+			local clipId = id
+			if id == "" and guard ~= "" then
+				clipId = "Guard" .. guard
+			end
+			local override = clips[rig.r15 and "R15" or "R6"][clipId]
+			local stamp = p:GetAttribute("MotionStart")
+			if clipId ~= rig.id or (id ~= "" and stamp ~= rig.stamp) then
+				rig.id, rig.stamp = clipId, stamp
 				if rig.track then
 					rig.track:Stop(0.06)
 					rig.track = nil
@@ -322,8 +396,9 @@ return function(players, run, reducedMotion)
 					local clip = Instance.new("Animation")
 					clip.AnimationId = "rbxassetid://" .. override
 					local track = animator:LoadAnimation(clip)
-					track.Priority = Enum.AnimationPriority.Action
-					track.Looped = id == "Downed" or id == "Revive" or id == "Capture" or id == "Captive"
+					local definition = manifest.Clips[clipId]
+					track.Priority = Enum.AnimationPriority[definition and definition.Priority or "Action"]
+					track.Looped = definition and definition.Loop or false
 					track:Play(0.05)
 					rig.track = track
 					clip:Destroy()
@@ -333,7 +408,6 @@ return function(players, run, reducedMotion)
 				apply(rig, {})
 				continue
 			end
-			local guard = p:GetAttribute("Guard") or ""
 			local weapon = p:GetAttribute("Stance") and "Hands" or p:GetAttribute("Weapon")
 			if not weapon or p:GetAttribute("InLobby") then
 				apply(rig, {})
@@ -1791,6 +1865,7 @@ local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
 local awardCrates
 local releaseConfig = require(root.ReleaseConfig)
+local shopOffers = require(root.ShopOffers)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
 		local items = releaseConfig.Products[receipt.ProductId]
@@ -1860,6 +1935,7 @@ local function sendToLobby(p)
 	end
 end
 local function status(msg)
+	root:SetAttribute("SoloMode", mode.Solo == true)
 	root:SetAttribute("RoundActive", active)
 	root:SetAttribute("Status", msg)
 	root:SetAttribute("BlueScore", scores.Blue)
@@ -1960,7 +2036,15 @@ local function damage(p, v, amount, direction, impulse)
 			attackerState.chain += 1
 		end
 		if mode.Training and p ~= trainingDummy then
-			remote:FireClient(p, "Notice", string.format("%.1f damage", amount))
+			local continuing = attackerState.practiceTarget == v and time - (attackerState.practiceAt or 0) <= 1.2
+			attackerState.practiceTotal = (continuing and attackerState.practiceTotal or 0) + amount
+			attackerState.practiceAt = time
+			attackerState.practiceTarget = v
+			remote:FireClient(
+				p,
+				"Notice",
+				string.format("%.1f damage • %.1f combo", amount, attackerState.practiceTotal)
+			)
 		end
 	end
 	if v == trainingDummy then
@@ -2948,6 +3032,9 @@ local function runMatch(selected)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "Surrender" then
+		if not participants[p] or not cooldown(state(p), "Surrender", 2) then
+			return
+		end
 		if
 			rankedStarted
 			and active
@@ -3236,6 +3323,24 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
+		return
+	end
+	if
+		action == "ShopPurchase"
+		and releaseConfig.Purchases
+		and p:GetAttribute("InLobby")
+		and cooldown(s, "ShopPurchase", 5)
+	then
+		local profile = cosmetics.load(p.UserId)
+		local offer = profile and shopOffers.lookup(releaseConfig, a, profile.owned, os.time())
+		if offer and p.Parent == Players and p:GetAttribute("InLobby") then
+			local ok = pcall(function()
+				game:GetService("MarketplaceService"):PromptProductPurchase(p, offer.product)
+			end)
+			if not ok then
+				remote:FireClient(p, "Notice", "Roblox checkout unavailable")
+			end
+		end
 		return
 	end
 	if action == "SaveSettings" and not s.cosmeticBusy and s.cosmetics and cooldown(s, "SaveSettings", 2) then
@@ -3651,6 +3756,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Power" then
+		if b ~= "Z" and b ~= "X" and b ~= "V" then
+			return
+		end
 		local definition = Powers.Definitions[s.power]
 		local ability = definition and definition[b]
 		if not ability then
@@ -3732,10 +3840,13 @@ Run.Heartbeat:Connect(function(dt)
 			s.idleGuard = s.guard
 		end
 		if h then
-			s.history = s.history or {}
-			table.insert(s.history, { time = now, pos = r.Position })
-			while #s.history > 1 and now - s.history[2].time >= 2 do
-				table.remove(s.history, 1)
+			if s.power == "Glitch" and now >= (s.nextHistory or 0) then
+				s.nextHistory = now + 0.1
+				s.history = s.history or {}
+				table.insert(s.history, { time = now, pos = r.Position })
+				while #s.history > 1 and now - s.history[2].time >= 2 do
+					table.remove(s.history, 1)
+				end
 			end
 			if now - (s.energyAt or 0) > 3 then
 				s.energy = math.max(0, (s.energy or 0) - dt)
@@ -4000,7 +4111,9 @@ if transportRole == "Match" then
 	local function admit(player)
 		local id, match = transport.admit(player)
 		if not id or (reservedId and id ~= reservedId) or (match.mode == "Ranked" and not Competitive.active()) then
-			player:Kick("No valid DEADSHIFT reservation. Rejoin the lobby.")
+			if not transport.returnLobby({ player }) then
+				player:Kick("Reservation unavailable. Rejoin the lobby.")
+			end
 			return
 		end
 		reservedId, reservedMatch = id, match
@@ -4744,6 +4857,8 @@ local Models = require(script.Parent.Models)
 local A = require(script.Parent.Arsenal)
 local Effects = require(script.Parent.CosmeticEffects)
 local matches = require(script.Parent.LockerFilter)
+local config = require(script.Parent.ReleaseConfig)
+local offers = require(script.Parent.ShopOffers)
 local Run = game:GetService("RunService")
 
 return function(gui, remote, root, player, gunsmith)
@@ -4795,6 +4910,15 @@ return function(gui, remote, root, player, gunsmith)
 	local preview = widget("TextButton", panel, "Replay", 0.02, 0.91, 0.24, 0.07)
 	local equip = widget("TextButton", panel, "Equip", 0.27, 0.91, 0.34, 0.07)
 	local builds = widget("TextButton", panel, "Gunsmith", 0.62, 0.91, 0.36, 0.07)
+	local shop = false
+	local buy = widget("TextButton", panel, "", 0.62, 0.91, 0.36, 0.07)
+	buy.Visible = false
+	local displayedKey
+	buy.Activated:Connect(function()
+		if displayedKey and buy.Active then
+			remote:FireServer("ShopPurchase", displayedKey)
+		end
+	end)
 	local profile = { owned = {}, equipped = Catalog.Defaults }
 	local loaded = false
 	local picked, bundle
@@ -4825,6 +4949,8 @@ return function(gui, remote, root, player, gunsmith)
 
 	local function draw()
 		world:ClearAllChildren()
+		buy.Visible = false
+		displayedKey = nil
 		showcase = nil
 		emblem.Visible = false
 		if not picked then
@@ -4885,12 +5011,48 @@ return function(gui, remote, root, player, gunsmith)
 			.. "  •  "
 			.. availability
 		if bundle then
-			description.Text = bundle.Name
-				.. "\n"
-				.. (bundle.Tagline or "Collection preview")
-				.. "\n"
-				.. (bundle.ProposedPrice and bundle.ProposedPrice < 100000 and tostring(bundle.ProposedPrice) .. " Robux proposed, unverified. " or "")
-				.. selected.Name
+			local count = 0
+			local names = {}
+			for _, id in bundle.Items do
+				if Catalog.owns(profile.owned, id) then
+					count += 1
+				end
+				table.insert(names, Catalog.Items[id].Name)
+			end
+			description.Text = string.format(
+				"%s • %d/%d owned\n%s\nPreviewing %s • %s",
+				bundle.Name,
+				count,
+				#bundle.Items,
+				table.concat(names, ", "),
+				selected.Name,
+				bundle.Tagline or "Collection preview"
+			)
+		end
+		local key = bundle and bundle.Name or selected.Id
+		local offer = shop and loaded and offers.lookup(config, key, profile.owned, workspace:GetServerTimeNow())
+		if offer then
+			displayedKey = key
+			buy.Visible = true
+			buy.Active = false
+			buy.Text = "Checking price"
+			if offer.starts then
+				description.Text ..= " • From " .. os.date("!%Y-%m-%d %H:%M UTC", offer.starts)
+			end
+			if offer.ends then
+				description.Text ..= " • Until " .. os.date("!%Y-%m-%d %H:%M UTC", offer.ends)
+			end
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return game:GetService("MarketplaceService")
+						:GetProductInfoAsync(offer.product, Enum.InfoType.Product)
+				end)
+				if displayedKey ~= key then
+					return
+				end
+				buy.Active = ok and type(info.PriceInRobux) == "number"
+				buy.Text = buy.Active and ("Review • " .. info.PriceInRobux .. " Robux") or "Price unavailable"
+			end)
 		end
 		equip.Visible = owned and loaded and not bundle and not equipped
 		preview.Text = bundle and "Next item" or selected.Category == "GunSkin" and "Next weapon" or "Replay"
@@ -5017,7 +5179,8 @@ return function(gui, remote, root, player, gunsmith)
 		elseif event == "CosmeticSaveFailed" and panel.Visible then
 			description.Text = "Save failed. Equipped item is unchanged."
 		elseif event == "OpenCosmetics" then
-			title.Text = data == "Shop" and "SHOP • PURCHASES DISABLED" or "LOCKER"
+			shop = data == "Shop"
+			title.Text = shop and (config.Purchases and "SHOP" or "SHOP • PREVIEW") or "LOCKER"
 			builds.Visible = data ~= "Shop"
 			showCrates(builds.Visible)
 			showTrade(builds.Visible)
@@ -5070,6 +5233,7 @@ function Store.clean(raw)
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
 		transfer = raw.transfer,
+		blocked = raw.blocked or {},
 		settings = Settings.clean(raw.settings),
 	}
 	for id, owned in pairs(raw.owned) do
@@ -5162,6 +5326,27 @@ function Store.new(dataStore, hasBudget, wait)
 			return nil
 		end
 		return raw == nil and Store.empty() or Store.clean(raw)
+	end
+	function service.block(user, peer, value)
+		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				local p = old == nil and Store.empty() or Store.clean(old)
+				if not p then
+					return nil
+				end
+				p.blocked = p.blocked or {}
+				local count = 0
+				for _ in p.blocked do
+					count += 1
+				end
+				if value and count >= 100 and not p.blocked[tostring(peer)] then
+					return nil
+				end
+				p.blocked[tostring(peer)] = value or nil
+				return p
+			end)
+		end)
+		return ok and saved
 	end
 	function service.equip(user, profile, category, id)
 		if not profile or not Catalog.selection(profile.owned, category, id) then
@@ -5907,6 +6092,10 @@ function Cross.new(notify)
 	local map = Memory:GetHashMap(Config.QueueNamespace)
 	local localTickets = {}
 	local retryAt = {}
+	local departing = {}
+	Players.PlayerRemoving:Connect(function(player)
+		departing[player] = nil
+	end)
 	local stateKey = "queue"
 	local function mutate(callback)
 		local ok, result = pcall(function()
@@ -5928,16 +6117,37 @@ function Cross.new(notify)
 		return ok and value or nil
 	end
 	local function teleport(players, place, access, matchId)
+		local batch = {}
+		for _, player in players do
+			if player.Parent == Players and not departing[player] then
+				table.insert(batch, player)
+			end
+		end
+		if #batch == 0 then
+			return false
+		end
 		local options = Instance.new("TeleportOptions")
 		if access then
 			options.ReservedServerAccessCode = access
 			options:SetTeleportData({ deadshiftMatch = matchId })
 		end
-		return pcall(function()
-			Teleport:TeleportAsync(place, players, options)
+		for _, player in batch do
+			departing[player] = options
+		end
+		local ok = pcall(function()
+			Teleport:TeleportAsync(place, batch, options)
 		end)
+		if not ok then
+			for _, player in batch do
+				if departing[player] == options then
+					departing[player] = nil
+				end
+			end
+		end
+		return ok
 	end
 	Teleport.TeleportInitFailed:Connect(function(player, _, message)
+		departing[player] = nil
 		for id, team in pairs(localTickets) do
 			if table.find(team, player) then
 				retryAt[id] = os.clock() + 5
@@ -6090,6 +6300,9 @@ function Cross.new(notify)
 			end
 		end
 		local match = state and state.matches[id]
+		if match and match.job and match.job ~= game.JobId then
+			return nil
+		end
 		if Queue.admit(match, game.PrivateServerId, player.UserId, os.time()) then
 			return id, match
 		end
@@ -8488,7 +8701,13 @@ return function(gui, remote, root, training)
 			toggle()
 		end
 	end)
-	game:GetService("RunService").RenderStepped:Connect(function()
+	local elapsed = 1
+	game:GetService("RunService").Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 0.12 then
+			return
+		end
+		elapsed = 0
 		local allowed = (training or player:GetAttribute("InTraining") or not root:GetAttribute("RoundActive"))
 			and not player:GetAttribute("InLobby")
 		open.Visible = allowed
@@ -8496,6 +8715,9 @@ return function(gui, remote, root, training)
 			panel.Visible = false
 		end
 		player:SetAttribute("MenuOpen", panel.Visible)
+		if not panel.Visible then
+			return
+		end
 		local chosen = player:GetAttribute("Power") or "Vector"
 		local d = P.Definitions[chosen]
 		details.Text = d.Role
@@ -8510,7 +8732,12 @@ return function(gui, remote, root, training)
 		for id, label in labels do
 			local owner
 			for _, other in Players:GetPlayers() do
-				if other ~= player and other.Team == player.Team and other:GetAttribute("Power") == id then
+				if
+					not root:GetAttribute("SoloMode")
+					and other ~= player
+					and other.Team == player.Team
+					and other:GetAttribute("Power") == id
+				then
 					owner = other.DisplayName
 				end
 			end
@@ -8554,17 +8781,18 @@ return function(api)
 				continue
 			end
 			local delta = position - vr.Position
-			if delta.Magnitude > radius or delta.Magnitude < 0.05 then
+			if delta.Magnitude > radius then
 				continue
 			end
-			local hit = workspace:Raycast(position, -delta, api.params(api.bodyCharacter(p)))
+			local hit = delta.Magnitude > 0.01 and workspace:Raycast(position, -delta, api.params(api.bodyCharacter(p)))
 			if hit and not hit.Instance:IsDescendantOf(api.bodyCharacter(v)) then
 				continue
 			end
-			local impulse = kind == "Well" and delta.Unit * 12
+			local inward = delta.Magnitude > 0.01 and delta.Unit or Vector3.zero
+			local impulse = kind == "Well" and inward * 12
 				or kind == "Float" and Vector3.yAxis * 12
 				or kind == "Collapse" and -Vector3.yAxis * 24
-				or -delta.Unit * 18
+				or -inward * 18
 			api.damage(p, v, damage, side, impulse)
 		end
 	end
@@ -8575,6 +8803,12 @@ return function(api)
 			return
 		end
 		local power = s.power
+		local function practiced()
+			if p:GetAttribute("InTraining") then
+				p:SetAttribute("PracticeCast", power .. key)
+				p:SetAttribute("PracticeCount", (p:GetAttribute("PracticeCount") or 0) + 1)
+			end
+		end
 		local kind = ability.Kind
 		local function valid()
 			return api.ready(p) and p.Character == c and s.power == power
@@ -8600,6 +8834,7 @@ return function(api)
 				and (sample.pos - r.Position).Magnitude <= 32
 			then
 				move(p, sample.pos)
+				practiced()
 				fx(r.Position, "Ring")
 			end
 			return
@@ -8615,6 +8850,7 @@ return function(api)
 				s.charge = nil
 				fx(pos, "Burst")
 				area(p, pos, 7, 15, "Low", "Area")
+				practiced()
 			else
 				s.charge = { pos = point(p, dir, ability.Range), expires = os.clock() + 6 }
 				fx(s.charge.pos, "Warning", 6)
@@ -8649,6 +8885,7 @@ return function(api)
 				else
 					area(p, pos, kind == "Echo" and 4 or 7, ability.Damage, ability.Guard, kind)
 					fx(pos, "Burst")
+					practiced()
 				end
 			end)
 			return
@@ -8681,10 +8918,13 @@ return function(api)
 				s.energy = 0
 			end
 			local hit = api.damage(p, v, amount, ability.Guard, impulse)
+			if hit then
+				practiced()
+			end
 			if hit and kind == "Interrupt" then
 				local vs = api.state(v)
 				vs.strike = nil
-				vs.recoveryUntil = math.max(vs.recoveryUntil, os.clock() + 0.18)
+				vs.recoveryUntil = math.max(vs.recoveryUntil or 0, os.clock() + 0.18)
 				v:SetAttribute("AttackDirection", "")
 			end
 			fx(vr.Position, kind == "Bolt" and "Streak" or "Burst")
@@ -9344,6 +9584,7 @@ return {
 	QueueNamespace = "DeadshiftBeta1",
 	SeasonStart = 0, -- UTC Unix seconds, set before enabling ranked.
 	Purchases = false,
+	Offers = {}, -- [cosmetic ID or bundle name] = {product = approved product ID, starts/ends = optional UTC timestamps}
 	Products = {}, -- [developer product ID] = { "cosmeticId", ... }
 }
 ]====]
@@ -9813,6 +10054,51 @@ end
 return Settings
 ]====]
 moduleSettings.Parent = root
+local moduleShopOffers = Instance.new("ModuleScript")
+moduleShopOffers.Name = "ShopOffers"
+moduleShopOffers.Source = [====[
+local Catalog = require(script.Parent.Cosmetics)
+local Offers = {}
+function Offers.lookup(config, key, owned, now)
+	if not config.Purchases or type(key) ~= "string" then
+		return
+	end
+	local offer = config.Offers[key]
+	if not offer or type(offer.product) ~= "number" or offer.product <= 0 then
+		return
+	end
+	if (offer.starts and now < offer.starts) or (offer.ends and now >= offer.ends) then
+		return
+	end
+	local items
+	if Catalog.Items[key] then
+		items = { key }
+	else
+		for _, bundle in Catalog.Bundles do
+			if bundle.Name == key then
+				items = bundle.Items
+				break
+			end
+		end
+	end
+	local grants = config.Products[offer.product]
+	if not items or not grants or #items ~= #grants then
+		return
+	end
+	local missing = false
+	for i, id in items do
+		if id ~= grants[i] or id:match("^sovereign") or id == "rankedPrism" or not Catalog.Items[id] then
+			return
+		end
+		if not Catalog.owns(owned, id) then
+			missing = true
+		end
+	end
+	return missing and offer or nil
+end
+return Offers
+]====]
+moduleShopOffers.Parent = root
 local moduleTradeMenu = Instance.new("ModuleScript")
 moduleTradeMenu.Name = "TradeMenu"
 moduleTradeMenu.Source = [====[
@@ -9830,7 +10116,7 @@ return function(panel, remote, widget, preview)
 	list.CanvasSize = UDim2.new()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	local state, notice
-	local owned, history = {}, {}
+	local owned, history, blocked = {}, {}, {}
 	local function names(ids)
 		local t = {}
 		for _, id in ids do
@@ -9910,10 +10196,20 @@ return function(panel, remote, widget, preview)
 			row("Choose a lobby player. Leave one offer empty to send a gift.")
 			for _, p in Players:GetPlayers() do
 				if p ~= Players.LocalPlayer and p:GetAttribute("InLobby") then
-					row("Request @" .. p.Name, function()
-						remote:FireServer("TradeRequest", p.UserId)
-					end)
+					if not blocked[tostring(p.UserId)] then
+						row("Request @" .. p.Name, function()
+							remote:FireServer("TradeRequest", p.UserId)
+						end)
+						row("Block requests from @" .. p.Name, function()
+							remote:FireServer("TradeBlock", p.UserId, true)
+						end)
+					end
 				end
+			end
+			for id in blocked do
+				row("Unblock user " .. id, function()
+					remote:FireServer("TradeBlock", tonumber(id), false)
+				end)
 			end
 			row("Completed transfers")
 			local entries = {}
@@ -9946,6 +10242,7 @@ return function(panel, remote, widget, preview)
 	remote.OnClientEvent:Connect(function(kind, data, id)
 		if kind == "CosmeticProfile" and data then
 			owned = data.owned or {}
+			blocked = data.blocked or {}
 			history = data.transfer and data.transfer.history or {}
 		elseif kind == "TradeState" then
 			state, notice = data, nil
@@ -10054,7 +10351,8 @@ return function(remote, cosmetics, refresh)
 	end)
 	remote.OnServerEvent:Connect(function(p, action, id, value)
 		if
-			action ~= "TradeRequest"
+			action ~= "TradeBlock"
+			and action ~= "TradeRequest"
 			and action ~= "TradeAccept"
 			and action ~= "TradeCancel"
 			and action ~= "TradeOffer"
@@ -10078,6 +10376,28 @@ return function(remote, cosmetics, refresh)
 		if not p:GetAttribute("InLobby") then
 			return
 		end
+		if action == "TradeBlock" then
+			if
+				type(id) ~= "number"
+				or math.abs(id) > 1e15
+				or id % 1 ~= 0
+				or id == p.UserId
+				or type(value) ~= "boolean"
+				or s
+			then
+				return
+			end
+			if os.clock() - (invited[p] or -10) < 2 then
+				return
+			end
+			invited[p] = os.clock()
+			local profile = cosmetics.block(p.UserId, id, value)
+			if profile and p.Parent == Players then
+				remote:FireClient(p, "CosmeticProfile", profile, true)
+			end
+			tell(p, profile and "Transfer privacy updated" or "Privacy update unavailable")
+			return
+		end
 		if action == "TradeRequest" then
 			if type(id) ~= "number" or id % 1 ~= 0 or math.abs(id) > 1e15 or s then
 				return
@@ -10089,6 +10409,21 @@ return function(remote, cosmetics, refresh)
 			invited[p] = os.clock()
 			local peer = Players:GetPlayerByUserId(id)
 			if not peer or peer == p or sessions[peer] or not peer:GetAttribute("InLobby") then
+				tell(p, "Partner unavailable")
+				return
+			end
+			local sender = cosmetics.load(p.UserId)
+			local recipient = cosmetics.load(peer.UserId)
+			if
+				not sender
+				or not recipient
+				or (sender.blocked or {})[tostring(peer.UserId)]
+				or (recipient.blocked or {})[tostring(p.UserId)]
+				or sessions[p]
+				or sessions[peer]
+				or p.Parent ~= Players
+				or peer.Parent ~= Players
+			then
 				tell(p, "Partner unavailable")
 				return
 			end
@@ -10277,6 +10612,27 @@ return function(gui, p, page)
 			end,
 		},
 	}
+	local exercises = {
+		{ "Vector", "Z", "Aim at the dummy and launch it with Ascension." },
+		{ "Voltage", "V", "Track the moving dummy and manually fire Thunderbolt." },
+		{ "Rupture", "X", "Place Detonation on the range, then activate X again while the target is near it." },
+		{ "Singularity", "V", "Lead the moving target with the delayed Collapse." },
+		{ "Sever", "Z", "Line up Phantom Cut from outside melee range." },
+		{ "Inferno", "V", "Land varied manual strikes, then spend heat on Solar Burst." },
+		{ "Glitch", "V", "Move several studs, wait for position history, then use Rewind." },
+		{ "Resonance", "X", "Land a manual strike, then Echo at the earlier impact point." },
+	}
+	for _, exercise in exercises do
+		local power, key, hint = unpack(exercise)
+		table.insert(steps, {
+			power .. " practice",
+			"Select " .. power .. " in Powers. " .. hint,
+			function(base)
+				return p:GetAttribute("PracticeCast") == power .. key
+					and (p:GetAttribute("PracticeCount") or 0) > base.practice
+			end,
+		})
+	end
 	local button = Instance.new("TextButton", gui)
 	button.Size = UDim2.fromOffset(150, 32)
 	button.Position = UDim2.new(0, 12, 0, 190)
@@ -10298,7 +10654,11 @@ return function(gui, p, page)
 	text.TextColor3 = Color3.new(1, 1, 1)
 	local index, base = 1, {}
 	local function snapshot()
-		base = { ammo = p:GetAttribute("Ammo") or 0, dash = p:GetAttribute("DashStart") or 0 }
+		base = {
+			practice = p:GetAttribute("PracticeCount") or 0,
+			ammo = p:GetAttribute("Ammo") or 0,
+			dash = p:GetAttribute("DashStart") or 0,
+		}
 	end
 	local function nextStep()
 		index += 1

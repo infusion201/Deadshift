@@ -25,6 +25,10 @@ function Cross.new(notify)
 	local map = Memory:GetHashMap(Config.QueueNamespace)
 	local localTickets = {}
 	local retryAt = {}
+	local departing = {}
+	Players.PlayerRemoving:Connect(function(player)
+		departing[player] = nil
+	end)
 	local stateKey = "queue"
 	local function mutate(callback)
 		local ok, result = pcall(function()
@@ -46,16 +50,37 @@ function Cross.new(notify)
 		return ok and value or nil
 	end
 	local function teleport(players, place, access, matchId)
+		local batch = {}
+		for _, player in players do
+			if player.Parent == Players and not departing[player] then
+				table.insert(batch, player)
+			end
+		end
+		if #batch == 0 then
+			return false
+		end
 		local options = Instance.new("TeleportOptions")
 		if access then
 			options.ReservedServerAccessCode = access
 			options:SetTeleportData({ deadshiftMatch = matchId })
 		end
-		return pcall(function()
-			Teleport:TeleportAsync(place, players, options)
+		for _, player in batch do
+			departing[player] = options
+		end
+		local ok = pcall(function()
+			Teleport:TeleportAsync(place, batch, options)
 		end)
+		if not ok then
+			for _, player in batch do
+				if departing[player] == options then
+					departing[player] = nil
+				end
+			end
+		end
+		return ok
 	end
 	Teleport.TeleportInitFailed:Connect(function(player, _, message)
+		departing[player] = nil
 		for id, team in pairs(localTickets) do
 			if table.find(team, player) then
 				retryAt[id] = os.clock() + 5
@@ -208,6 +233,9 @@ function Cross.new(notify)
 			end
 		end
 		local match = state and state.matches[id]
+		if match and match.job and match.job ~= game.JobId then
+			return nil
+		end
 		if Queue.admit(match, game.PrivateServerId, player.UserId, os.time()) then
 			return id, match
 		end

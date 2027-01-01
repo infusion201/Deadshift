@@ -12,6 +12,7 @@ function Store.clean(raw)
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
 		transfer = raw.transfer,
+		blocked = raw.blocked or {},
 		settings = Settings.clean(raw.settings),
 	}
 	for id, owned in pairs(raw.owned) do
@@ -104,6 +105,27 @@ function Store.new(dataStore, hasBudget, wait)
 			return nil
 		end
 		return raw == nil and Store.empty() or Store.clean(raw)
+	end
+	function service.block(user, peer, value)
+		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
+			return storage:UpdateAsync(tostring(user), function(old)
+				local p = old == nil and Store.empty() or Store.clean(old)
+				if not p then
+					return nil
+				end
+				p.blocked = p.blocked or {}
+				local count = 0
+				for _ in p.blocked do
+					count += 1
+				end
+				if value and count >= 100 and not p.blocked[tostring(peer)] then
+					return nil
+				end
+				p.blocked[tostring(peer)] = value or nil
+				return p
+			end)
+		end)
+		return ok and saved
 	end
 	function service.equip(user, profile, category, id)
 		if not profile or not Catalog.selection(profile.owned, category, id) then

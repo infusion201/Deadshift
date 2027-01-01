@@ -28,17 +28,18 @@ return function(api)
 				continue
 			end
 			local delta = position - vr.Position
-			if delta.Magnitude > radius or delta.Magnitude < 0.05 then
+			if delta.Magnitude > radius then
 				continue
 			end
-			local hit = workspace:Raycast(position, -delta, api.params(api.bodyCharacter(p)))
+			local hit = delta.Magnitude > 0.01 and workspace:Raycast(position, -delta, api.params(api.bodyCharacter(p)))
 			if hit and not hit.Instance:IsDescendantOf(api.bodyCharacter(v)) then
 				continue
 			end
-			local impulse = kind == "Well" and delta.Unit * 12
+			local inward = delta.Magnitude > 0.01 and delta.Unit or Vector3.zero
+			local impulse = kind == "Well" and inward * 12
 				or kind == "Float" and Vector3.yAxis * 12
 				or kind == "Collapse" and -Vector3.yAxis * 24
-				or -delta.Unit * 18
+				or -inward * 18
 			api.damage(p, v, damage, side, impulse)
 		end
 	end
@@ -49,6 +50,12 @@ return function(api)
 			return
 		end
 		local power = s.power
+		local function practiced()
+			if p:GetAttribute("InTraining") then
+				p:SetAttribute("PracticeCast", power .. key)
+				p:SetAttribute("PracticeCount", (p:GetAttribute("PracticeCount") or 0) + 1)
+			end
+		end
 		local kind = ability.Kind
 		local function valid()
 			return api.ready(p) and p.Character == c and s.power == power
@@ -74,6 +81,7 @@ return function(api)
 				and (sample.pos - r.Position).Magnitude <= 32
 			then
 				move(p, sample.pos)
+				practiced()
 				fx(r.Position, "Ring")
 			end
 			return
@@ -89,6 +97,7 @@ return function(api)
 				s.charge = nil
 				fx(pos, "Burst")
 				area(p, pos, 7, 15, "Low", "Area")
+				practiced()
 			else
 				s.charge = { pos = point(p, dir, ability.Range), expires = os.clock() + 6 }
 				fx(s.charge.pos, "Warning", 6)
@@ -123,6 +132,7 @@ return function(api)
 				else
 					area(p, pos, kind == "Echo" and 4 or 7, ability.Damage, ability.Guard, kind)
 					fx(pos, "Burst")
+					practiced()
 				end
 			end)
 			return
@@ -155,10 +165,13 @@ return function(api)
 				s.energy = 0
 			end
 			local hit = api.damage(p, v, amount, ability.Guard, impulse)
+			if hit then
+				practiced()
+			end
 			if hit and kind == "Interrupt" then
 				local vs = api.state(v)
 				vs.strike = nil
-				vs.recoveryUntil = math.max(vs.recoveryUntil, os.clock() + 0.18)
+				vs.recoveryUntil = math.max(vs.recoveryUntil or 0, os.clock() + 0.18)
 				v:SetAttribute("AttackDirection", "")
 			end
 			fx(vr.Position, kind == "Bolt" and "Streak" or "Burst")

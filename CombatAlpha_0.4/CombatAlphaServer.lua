@@ -56,6 +56,7 @@ local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
 local awardCrates
 local releaseConfig = require(root.ReleaseConfig)
+local shopOffers = require(root.ShopOffers)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
 		local items = releaseConfig.Products[receipt.ProductId]
@@ -125,6 +126,7 @@ local function sendToLobby(p)
 	end
 end
 local function status(msg)
+	root:SetAttribute("SoloMode", mode.Solo == true)
 	root:SetAttribute("RoundActive", active)
 	root:SetAttribute("Status", msg)
 	root:SetAttribute("BlueScore", scores.Blue)
@@ -225,7 +227,15 @@ local function damage(p, v, amount, direction, impulse)
 			attackerState.chain += 1
 		end
 		if mode.Training and p ~= trainingDummy then
-			remote:FireClient(p, "Notice", string.format("%.1f damage", amount))
+			local continuing = attackerState.practiceTarget == v and time - (attackerState.practiceAt or 0) <= 1.2
+			attackerState.practiceTotal = (continuing and attackerState.practiceTotal or 0) + amount
+			attackerState.practiceAt = time
+			attackerState.practiceTarget = v
+			remote:FireClient(
+				p,
+				"Notice",
+				string.format("%.1f damage • %.1f combo", amount, attackerState.practiceTotal)
+			)
 		end
 	end
 	if v == trainingDummy then
@@ -1213,6 +1223,9 @@ local function runMatch(selected)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "Surrender" then
+		if not participants[p] or not cooldown(state(p), "Surrender", 2) then
+			return
+		end
 		if
 			rankedStarted
 			and active
@@ -1501,6 +1514,24 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
+		return
+	end
+	if
+		action == "ShopPurchase"
+		and releaseConfig.Purchases
+		and p:GetAttribute("InLobby")
+		and cooldown(s, "ShopPurchase", 5)
+	then
+		local profile = cosmetics.load(p.UserId)
+		local offer = profile and shopOffers.lookup(releaseConfig, a, profile.owned, os.time())
+		if offer and p.Parent == Players and p:GetAttribute("InLobby") then
+			local ok = pcall(function()
+				game:GetService("MarketplaceService"):PromptProductPurchase(p, offer.product)
+			end)
+			if not ok then
+				remote:FireClient(p, "Notice", "Roblox checkout unavailable")
+			end
+		end
 		return
 	end
 	if action == "SaveSettings" and not s.cosmeticBusy and s.cosmetics and cooldown(s, "SaveSettings", 2) then
@@ -1916,6 +1947,9 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Power" then
+		if b ~= "Z" and b ~= "X" and b ~= "V" then
+			return
+		end
 		local definition = Powers.Definitions[s.power]
 		local ability = definition and definition[b]
 		if not ability then
@@ -1997,10 +2031,13 @@ Run.Heartbeat:Connect(function(dt)
 			s.idleGuard = s.guard
 		end
 		if h then
-			s.history = s.history or {}
-			table.insert(s.history, { time = now, pos = r.Position })
-			while #s.history > 1 and now - s.history[2].time >= 2 do
-				table.remove(s.history, 1)
+			if s.power == "Glitch" and now >= (s.nextHistory or 0) then
+				s.nextHistory = now + 0.1
+				s.history = s.history or {}
+				table.insert(s.history, { time = now, pos = r.Position })
+				while #s.history > 1 and now - s.history[2].time >= 2 do
+					table.remove(s.history, 1)
+				end
 			end
 			if now - (s.energyAt or 0) > 3 then
 				s.energy = math.max(0, (s.energy or 0) - dt)
@@ -2265,7 +2302,9 @@ if transportRole == "Match" then
 	local function admit(player)
 		local id, match = transport.admit(player)
 		if not id or (reservedId and id ~= reservedId) or (match.mode == "Ranked" and not Competitive.active()) then
-			player:Kick("No valid DEADSHIFT reservation. Rejoin the lobby.")
+			if not transport.returnLobby({ player }) then
+				player:Kick("Reservation unavailable. Rejoin the lobby.")
+			end
 			return
 		end
 		reservedId, reservedMatch = id, match

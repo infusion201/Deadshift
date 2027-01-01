@@ -12,7 +12,7 @@ return function(panel, remote, widget, preview)
 	list.CanvasSize = UDim2.new()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	local state, notice
-	local owned, history = {}, {}
+	local owned, history, blocked = {}, {}, {}
 	local function names(ids)
 		local t = {}
 		for _, id in ids do
@@ -92,10 +92,20 @@ return function(panel, remote, widget, preview)
 			row("Choose a lobby player. Leave one offer empty to send a gift.")
 			for _, p in Players:GetPlayers() do
 				if p ~= Players.LocalPlayer and p:GetAttribute("InLobby") then
-					row("Request @" .. p.Name, function()
-						remote:FireServer("TradeRequest", p.UserId)
-					end)
+					if not blocked[tostring(p.UserId)] then
+						row("Request @" .. p.Name, function()
+							remote:FireServer("TradeRequest", p.UserId)
+						end)
+						row("Block requests from @" .. p.Name, function()
+							remote:FireServer("TradeBlock", p.UserId, true)
+						end)
+					end
 				end
+			end
+			for id in blocked do
+				row("Unblock user " .. id, function()
+					remote:FireServer("TradeBlock", tonumber(id), false)
+				end)
 			end
 			row("Completed transfers")
 			local entries = {}
@@ -128,6 +138,7 @@ return function(panel, remote, widget, preview)
 	remote.OnClientEvent:Connect(function(kind, data, id)
 		if kind == "CosmeticProfile" and data then
 			owned = data.owned or {}
+			blocked = data.blocked or {}
 			history = data.transfer and data.transfer.history or {}
 		elseif kind == "TradeState" then
 			state, notice = data, nil
