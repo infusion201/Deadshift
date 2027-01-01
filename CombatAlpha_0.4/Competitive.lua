@@ -86,6 +86,8 @@ local function deliver(id, payload)
 		local result = {
 			id = id,
 			queue = "TeamElimination",
+			conduct = payload.conduct and payload.conduct[tostring(member.user)],
+			ended = payload.ended,
 			season = season,
 			valid = true,
 			members = members,
@@ -107,6 +109,15 @@ local function deliver(id, payload)
 			local published = pcall(function()
 				leaderboard:SetAsync(tostring(member.user), value.rp)
 			end)
+			if published then
+				-- Detect an older worker publishing after a newer rating. Keep the durable job until repaired.
+				local checked, latest = pcall(function()
+					return profiles:UpdateAsync(key(member.user, season), function(current)
+						return current
+					end)
+				end)
+				published = checked and latest and latest.played == value.played
+			end
 			complete = complete and published
 		end
 	end
@@ -117,7 +128,7 @@ local results =
 if Ranked.Enabled then
 	results.start()
 end
-function Competitive.record(id, assignment, winner)
+function Competitive.record(id, assignment, winner, conduct)
 	if
 		not Competitive.active()
 		or (assignment.season ~= Competitive.season() and assignment.season ~= Season.id(
@@ -128,7 +139,12 @@ function Competitive.record(id, assignment, winner)
 	then
 		return
 	end
-	local payload = { assignment = { season = assignment.season, roster = assignment.roster }, winner = winner }
+	local payload = {
+		ended = os.time(),
+		conduct = conduct,
+		assignment = { season = assignment.season, roster = assignment.roster },
+		winner = winner,
+	}
 	for attempt = 1, 3 do
 		if results.submit(id, payload) then
 			task.defer(results.retry, "rank:" .. id)

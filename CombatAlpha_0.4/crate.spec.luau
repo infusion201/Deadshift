@@ -36,3 +36,15 @@ assert(p.opened.match.fulfilled and receipts["crate:match"] == "gun5")
 assert(service.open(1, "match").opened.match.reward == "gun5")
 assert(not service.open(1, "invented"))
 print("Passed match award, opening, receipt failure, restart delivery and duplicate opening flow")
+for i = 1, 3 do
+	for replay = 1, 2 do
+		assert(service.award(1, "round/" .. i, "Industrial", 86400 * 20, i * 4))
+	end
+end
+local challenges = service.load(1)
+assert(challenges.challenges["daily/20"] == 3 and challenges.crates["daily/20"] == "Voltage")
+assert(challenges.challenges["weekly/3"] == 20 and challenges.crates["weekly/3"] == "Celestial")
+assert(service.open(1, "daily/20"))
+assert(service.award(1, "later", "Industrial", 86400 * 20, 10))
+assert(not service.load(1).crates["daily/20"])
+print("Passed durable daily and weekly challenge awards, replay and post-opening caps")

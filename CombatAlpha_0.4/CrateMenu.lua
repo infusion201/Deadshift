@@ -80,6 +80,22 @@ return function(parent, remote)
 			if enabled and not data then
 				row("Storage unavailable. Try again.")
 			end
+			if enabled and data then
+				local day = math.floor(workspace:GetServerTimeNow() / 86400)
+				local totals = data.challenges or {}
+				row(
+					string.format(
+						"Daily • complete 3 matches • %d/3 • Voltage crate",
+						totals["daily/" .. day] or 0
+					)
+				)
+				row(
+					string.format(
+						"Weekly • earn 20 eliminations • %d/20 • Celestial crate",
+						totals["weekly/" .. math.floor((day + 3) / 7)] or 0
+					)
+				)
+			end
 			for name, entries in pools do
 				row(name)
 				for _, entry in entries do

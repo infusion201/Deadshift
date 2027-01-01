@@ -955,7 +955,8 @@ local function transportButton(text, attribute, action, y)
 	button.Position = UDim2.new(1, -157, 0, y)
 	button.Parent = gui
 	local function refresh()
-		button.Visible = root:GetAttribute(attribute) == true and p:GetAttribute("InLobby") == true
+		button.Visible = root:GetAttribute(attribute) == true
+			and (action == "Surrender" or p:GetAttribute("InLobby") == true)
 	end
 	root:GetAttributeChangedSignal(attribute):Connect(refresh)
 	p:GetAttributeChangedSignal("InLobby"):Connect(refresh)
@@ -964,6 +965,7 @@ local function transportButton(text, attribute, action, y)
 	end)
 	refresh()
 end
+transportButton("Vote to surrender", "CompetitiveCamera", "Surrender", 216)
 transportButton("Reconnect", "DistributedQueue", "ReconnectMatch", 120)
 transportButton("Ranked 4v4", "RankedQueue", "RankedQueue", 152)
 transportButton("Ranked standings", "RankedQueue", "RankedProfile", 184)
@@ -1812,6 +1814,9 @@ local revival
 local recordKill
 local tagModels = {}
 local freeScores = {}
+local matchKills = {}
+local ballots, conduct = {}, {}
+local surrenderWinner, rankedStarted
 local queue = {}
 local signs, lobbySpawn
 local function cancelQueue(p)
@@ -2306,6 +2311,8 @@ recordKill = function(p, v, position)
 	if not confirmed then
 		return
 	end
+	local userKey = tostring(p.UserId)
+	matchKills[userKey] = (matchKills[userKey] or 0) + 1
 	if attacker.trickShot then
 		remote:FireClient(p, "Streak", "AERIAL SHIFT")
 	end
@@ -2733,6 +2740,7 @@ local function runMatch(selected)
 		return
 	end
 	matchRunning = true
+	table.clear(matchKills)
 	scores = { Blue = 0, Red = 0 }
 	participants = {}
 	local a = selected or roster()
@@ -2766,6 +2774,10 @@ local function runMatch(selected)
 	local round = 0
 	local rankedResult
 	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	rankedStarted = ranked and os.clock() or nil
+	surrenderWinner = nil
+	table.clear(ballots)
+	table.clear(conduct)
 	root:SetAttribute("CompetitiveCamera", ranked == true)
 	while
 		not mode.Target
@@ -2818,6 +2830,7 @@ local function runMatch(selected)
 			while
 				alive(blue) > 0
 				and alive(red) > 0
+				and not surrenderWinner
 				and os.clock() < deadline
 				and (reservedRoster or rosterPresent(n * 2))
 			do
@@ -2830,6 +2843,10 @@ local function runMatch(selected)
 			revival.finalize()
 		end
 		active = false
+		if surrenderWinner then
+			rankedResult = surrenderWinner
+			break
+		end
 		if not waitForRoundRoster(n * 2) then
 			break
 		end
@@ -2848,8 +2865,16 @@ local function runMatch(selected)
 		task.wait(3)
 	end
 	reservedRoster = nil
+	if ranked and round >= 1 then
+		for user, slot in reconnectSlots do
+			if os.clock() >= slot.expires then
+				conduct[tostring(user)] = "Absent"
+			end
+		end
+	end
 	table.clear(reconnectSlots)
-	if ranked and not rankedResult and round >= 2 then
+	rankedStarted = nil
+	if ranked and not rankedResult and round >= 1 then
 		local counts = { Blue = 0, Red = 0 }
 		for p in participants do
 			if p.Parent == Players then
@@ -2864,7 +2889,7 @@ local function runMatch(selected)
 	end
 	if rankedResult then
 		result = rankedResult == "Draw" and "Draw" or rankedResult .. " wins ranked"
-		Competitive.record(reservedId, reservedMatch, rankedResult)
+		Competitive.record(reservedId, reservedMatch, rankedResult, table.clone(conduct))
 	end
 	status(
 		result
@@ -2879,7 +2904,7 @@ local function runMatch(selected)
 		not mode.Training
 		and ((result and result ~= "Match cancelled") or (mode.Wins and math.max(scores.Blue, scores.Red) >= mode.Wins))
 	then
-		awardCrates(participants)
+		awardCrates(participants, table.clone(matchKills))
 	end
 	if reservedMatch then
 		participants = {}
@@ -2922,6 +2947,30 @@ local function runMatch(selected)
 	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	if action == "Surrender" then
+		if
+			rankedStarted
+			and active
+			and participants[p]
+			and not surrenderWinner
+			and os.clock() - rankedStarted >= 120
+		then
+			local count = RankedRules.vote(ballots, p.Team.Name, p.UserId, os.clock())
+			if count then
+				for member in participants do
+					if member.Team == p.Team then
+						remote:FireClient(member, "Notice", string.format("Surrender • %d/4 votes within 30s", count))
+					end
+				end
+				if count == 4 then
+					surrenderWinner = p.Team == blue and "Red" or "Blue"
+				end
+			end
+		elseif participants[p] then
+			remote:FireClient(p, "Notice", "Vote during a live ranked round after two minutes")
+		end
+		return
+	end
 	if action == "Extinction" then
 		if
 			active
@@ -3057,6 +3106,10 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			local profile = Competitive.load(member.UserId, season)
 			if not profile then
 				remote:FireClient(p, "Notice", "Rating storage unavailable")
+				return
+			end
+			if (profile.restrictedUntil or 0) > os.time() then
+				remote:FireClient(p, "Notice", "A party member has a temporary ranked queue restriction")
 				return
 			end
 			total += profile.mmr
@@ -3668,6 +3721,12 @@ Run.Heartbeat:Connect(function(dt)
 			elseif now - (s.idleSince or now) >= 40 and not p:GetAttribute("RankedIdle") then
 				p:SetAttribute("RankedIdle", true)
 				remote:FireClient(p, "Notice", "Ranked inactivity detected")
+			end
+			if p:GetAttribute("RankedIdle") and active and h and not p:GetAttribute("DownedUntil") then
+				s.warnedIdleSeconds = (s.warnedIdleSeconds or 0) + 1
+				if s.warnedIdleSeconds >= 30 then
+					conduct[tostring(p.UserId)] = "Idle"
+				end
 			end
 			s.idlePosition = r and r.Position
 			s.idleGuard = s.guard
@@ -4435,6 +4494,8 @@ local function deliver(id, payload)
 		local result = {
 			id = id,
 			queue = "TeamElimination",
+			conduct = payload.conduct and payload.conduct[tostring(member.user)],
+			ended = payload.ended,
 			season = season,
 			valid = true,
 			members = members,
@@ -4456,6 +4517,15 @@ local function deliver(id, payload)
 			local published = pcall(function()
 				leaderboard:SetAsync(tostring(member.user), value.rp)
 			end)
+			if published then
+				-- Detect an older worker publishing after a newer rating. Keep the durable job until repaired.
+				local checked, latest = pcall(function()
+					return profiles:UpdateAsync(key(member.user, season), function(current)
+						return current
+					end)
+				end)
+				published = checked and latest and latest.played == value.played
+			end
 			complete = complete and published
 		end
 	end
@@ -4466,7 +4536,7 @@ local results =
 if Ranked.Enabled then
 	results.start()
 end
-function Competitive.record(id, assignment, winner)
+function Competitive.record(id, assignment, winner, conduct)
 	if
 		not Competitive.active()
 		or (assignment.season ~= Competitive.season() and assignment.season ~= Season.id(
@@ -4477,7 +4547,12 @@ function Competitive.record(id, assignment, winner)
 	then
 		return
 	end
-	local payload = { assignment = { season = assignment.season, roster = assignment.roster }, winner = winner }
+	local payload = {
+		ended = os.time(),
+		conduct = conduct,
+		assignment = { season = assignment.season, roster = assignment.roster },
+		winner = winner,
+	}
 	for attempt = 1, 3 do
 		if results.submit(id, payload) then
 			task.defer(results.retry, "rank:" .. id)
@@ -5494,6 +5569,22 @@ return function(parent, remote)
 			if enabled and not data then
 				row("Storage unavailable. Try again.")
 			end
+			if enabled and data then
+				local day = math.floor(workspace:GetServerTimeNow() / 86400)
+				local totals = data.challenges or {}
+				row(
+					string.format(
+						"Daily • complete 3 matches • %d/3 • Voltage crate",
+						totals["daily/" .. day] or 0
+					)
+				)
+				row(
+					string.format(
+						"Weekly • earn 20 eliminations • %d/20 • Celestial crate",
+						totals["weekly/" .. math.floor((day + 3) / 7)] or 0
+					)
+				)
+			end
 			for name, entries in pools do
 				row(name)
 				for _, entry in entries do
@@ -5613,7 +5704,15 @@ return function(remote, cosmetics, refreshCosmetics)
 				local kind = payload.kind or "Industrial"
 				local complete = true
 				for _, user in users do
-					if not service.award(user, id, kind) then
+					if
+						not service.award(
+							user,
+							id,
+							kind,
+							payload.completedAt,
+							payload.kills and payload.kills[tostring(user)]
+						)
+					then
 						complete = false
 					end
 				end
@@ -5625,7 +5724,7 @@ return function(remote, cosmetics, refreshCosmetics)
 			task.defer(service.load, p.UserId)
 		end)
 	end
-	return function(participants)
+	return function(participants, kills)
 		if not enabled then
 			return
 		end
@@ -5635,7 +5734,8 @@ return function(remote, cosmetics, refreshCosmetics)
 			table.insert(users, player.UserId)
 		end
 		local pools = { "Industrial", "Voltage", "Void", "Celestial" }
-		local payload = { users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
+		local payload =
+			{ completedAt = os.time(), kills = kills, users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
 		for attempt = 1, 3 do
 			if awards.submit(event, payload) then
 				task.defer(awards.retry, "crate:" .. event)
@@ -5667,7 +5767,7 @@ function Service.new(storage, cosmetics, random)
 		end)
 		return ok and p or nil
 	end
-	function service.award(user, event, kind)
+	function service.award(user, event, kind, completedAt, kills)
 		if not Pools.Definitions[kind] then
 			return false
 		end
@@ -5675,6 +5775,21 @@ function Service.new(storage, cosmetics, random)
 			if not p.earned[event] then
 				p.earned[event] = true
 				p.crates[event] = kind
+				if completedAt then
+					local day = math.floor(completedAt / 86400)
+					local week = math.floor((day + 3) / 7)
+					p.challenges = p.challenges or {}
+					local function progress(key, amount, target, reward)
+						local old = p.challenges[key] or 0
+						local nextValue = math.min(target, old + amount)
+						p.challenges[key] = nextValue
+						if old < target and nextValue == target then
+							p.crates[key] = reward
+						end
+					end
+					progress("daily/" .. day, 1, 3, "Voltage")
+					progress("weekly/" .. week, kills or 0, 20, "Celestial")
+				end
 			end
 			return p
 		end) ~= nil
@@ -9084,11 +9199,35 @@ function R.apply(old, result, user)
 	p.losses += 1 - result.score
 	p.peak = math.max(p.peak, p.rp)
 	p.processed[result.id] = true
-	table.insert(p.history, 1, { id = result.id, delta = delta, rp = p.rp })
+	if result.conduct == "Absent" or result.conduct == "Idle" then
+		p.conductCount = (p.conductCount or 0) + 1
+		p.restrictedUntil = math.max(p.restrictedUntil or 0, result.ended + math.min(1800, p.conductCount * 300))
+	end
+	table.insert(
+		p.history,
+		1,
+		{ id = result.id, delta = delta, rp = p.rp, conduct = result.conduct, ended = result.ended }
+	)
 	if #p.history > 20 then
 		table.remove(p.history)
 	end
 	return p
+end
+function R.vote(ballots, side, user, now)
+	local ballot = ballots[side]
+	if not ballot or now >= ballot.start + 60 then
+		ballot = { start = now, votes = {} }
+		ballots[side] = ballot
+	end
+	if now >= ballot.start + 30 or ballot.votes[user] then
+		return nil
+	end
+	ballot.votes[user] = true
+	local count = 0
+	for _ in ballot.votes do
+		count += 1
+	end
+	return count
 end
 function R.finish(blue, red, rounds)
 	if math.max(blue, red) >= 7 and math.abs(blue - red) >= 2 then

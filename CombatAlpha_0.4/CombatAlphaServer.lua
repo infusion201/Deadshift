@@ -79,6 +79,9 @@ local revival
 local recordKill
 local tagModels = {}
 local freeScores = {}
+local matchKills = {}
+local ballots, conduct = {}, {}
+local surrenderWinner, rankedStarted
 local queue = {}
 local signs, lobbySpawn
 local function cancelQueue(p)
@@ -573,6 +576,8 @@ recordKill = function(p, v, position)
 	if not confirmed then
 		return
 	end
+	local userKey = tostring(p.UserId)
+	matchKills[userKey] = (matchKills[userKey] or 0) + 1
 	if attacker.trickShot then
 		remote:FireClient(p, "Streak", "AERIAL SHIFT")
 	end
@@ -1000,6 +1005,7 @@ local function runMatch(selected)
 		return
 	end
 	matchRunning = true
+	table.clear(matchKills)
 	scores = { Blue = 0, Red = 0 }
 	participants = {}
 	local a = selected or roster()
@@ -1033,6 +1039,10 @@ local function runMatch(selected)
 	local round = 0
 	local rankedResult
 	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
+	rankedStarted = ranked and os.clock() or nil
+	surrenderWinner = nil
+	table.clear(ballots)
+	table.clear(conduct)
 	root:SetAttribute("CompetitiveCamera", ranked == true)
 	while
 		not mode.Target
@@ -1085,6 +1095,7 @@ local function runMatch(selected)
 			while
 				alive(blue) > 0
 				and alive(red) > 0
+				and not surrenderWinner
 				and os.clock() < deadline
 				and (reservedRoster or rosterPresent(n * 2))
 			do
@@ -1097,6 +1108,10 @@ local function runMatch(selected)
 			revival.finalize()
 		end
 		active = false
+		if surrenderWinner then
+			rankedResult = surrenderWinner
+			break
+		end
 		if not waitForRoundRoster(n * 2) then
 			break
 		end
@@ -1115,8 +1130,16 @@ local function runMatch(selected)
 		task.wait(3)
 	end
 	reservedRoster = nil
+	if ranked and round >= 1 then
+		for user, slot in reconnectSlots do
+			if os.clock() >= slot.expires then
+				conduct[tostring(user)] = "Absent"
+			end
+		end
+	end
 	table.clear(reconnectSlots)
-	if ranked and not rankedResult and round >= 2 then
+	rankedStarted = nil
+	if ranked and not rankedResult and round >= 1 then
 		local counts = { Blue = 0, Red = 0 }
 		for p in participants do
 			if p.Parent == Players then
@@ -1131,7 +1154,7 @@ local function runMatch(selected)
 	end
 	if rankedResult then
 		result = rankedResult == "Draw" and "Draw" or rankedResult .. " wins ranked"
-		Competitive.record(reservedId, reservedMatch, rankedResult)
+		Competitive.record(reservedId, reservedMatch, rankedResult, table.clone(conduct))
 	end
 	status(
 		result
@@ -1146,7 +1169,7 @@ local function runMatch(selected)
 		not mode.Training
 		and ((result and result ~= "Match cancelled") or (mode.Wins and math.max(scores.Blue, scores.Red) >= mode.Wins))
 	then
-		awardCrates(participants)
+		awardCrates(participants, table.clone(matchKills))
 	end
 	if reservedMatch then
 		participants = {}
@@ -1189,6 +1212,30 @@ local function runMatch(selected)
 	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	if action == "Surrender" then
+		if
+			rankedStarted
+			and active
+			and participants[p]
+			and not surrenderWinner
+			and os.clock() - rankedStarted >= 120
+		then
+			local count = RankedRules.vote(ballots, p.Team.Name, p.UserId, os.clock())
+			if count then
+				for member in participants do
+					if member.Team == p.Team then
+						remote:FireClient(member, "Notice", string.format("Surrender • %d/4 votes within 30s", count))
+					end
+				end
+				if count == 4 then
+					surrenderWinner = p.Team == blue and "Red" or "Blue"
+				end
+			end
+		elseif participants[p] then
+			remote:FireClient(p, "Notice", "Vote during a live ranked round after two minutes")
+		end
+		return
+	end
 	if action == "Extinction" then
 		if
 			active
@@ -1324,6 +1371,10 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 			local profile = Competitive.load(member.UserId, season)
 			if not profile then
 				remote:FireClient(p, "Notice", "Rating storage unavailable")
+				return
+			end
+			if (profile.restrictedUntil or 0) > os.time() then
+				remote:FireClient(p, "Notice", "A party member has a temporary ranked queue restriction")
 				return
 			end
 			total += profile.mmr
@@ -1935,6 +1986,12 @@ Run.Heartbeat:Connect(function(dt)
 			elseif now - (s.idleSince or now) >= 40 and not p:GetAttribute("RankedIdle") then
 				p:SetAttribute("RankedIdle", true)
 				remote:FireClient(p, "Notice", "Ranked inactivity detected")
+			end
+			if p:GetAttribute("RankedIdle") and active and h and not p:GetAttribute("DownedUntil") then
+				s.warnedIdleSeconds = (s.warnedIdleSeconds or 0) + 1
+				if s.warnedIdleSeconds >= 30 then
+					conduct[tostring(p.UserId)] = "Idle"
+				end
 			end
 			s.idlePosition = r and r.Position
 			s.idleGuard = s.guard

@@ -95,11 +95,35 @@ function R.apply(old, result, user)
 	p.losses += 1 - result.score
 	p.peak = math.max(p.peak, p.rp)
 	p.processed[result.id] = true
-	table.insert(p.history, 1, { id = result.id, delta = delta, rp = p.rp })
+	if result.conduct == "Absent" or result.conduct == "Idle" then
+		p.conductCount = (p.conductCount or 0) + 1
+		p.restrictedUntil = math.max(p.restrictedUntil or 0, result.ended + math.min(1800, p.conductCount * 300))
+	end
+	table.insert(
+		p.history,
+		1,
+		{ id = result.id, delta = delta, rp = p.rp, conduct = result.conduct, ended = result.ended }
+	)
 	if #p.history > 20 then
 		table.remove(p.history)
 	end
 	return p
+end
+function R.vote(ballots, side, user, now)
+	local ballot = ballots[side]
+	if not ballot or now >= ballot.start + 60 then
+		ballot = { start = now, votes = {} }
+		ballots[side] = ballot
+	end
+	if now >= ballot.start + 30 or ballot.votes[user] then
+		return nil
+	end
+	ballot.votes[user] = true
+	local count = 0
+	for _ in ballot.votes do
+		count += 1
+	end
+	return count
 end
 function R.finish(blue, red, rounds)
 	if math.max(blue, red) >= 7 and math.abs(blue - red) >= 2 then

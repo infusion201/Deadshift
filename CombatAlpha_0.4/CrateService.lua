@@ -14,7 +14,7 @@ function Service.new(storage, cosmetics, random)
 		end)
 		return ok and p or nil
 	end
-	function service.award(user, event, kind)
+	function service.award(user, event, kind, completedAt, kills)
 		if not Pools.Definitions[kind] then
 			return false
 		end
@@ -22,6 +22,21 @@ function Service.new(storage, cosmetics, random)
 			if not p.earned[event] then
 				p.earned[event] = true
 				p.crates[event] = kind
+				if completedAt then
+					local day = math.floor(completedAt / 86400)
+					local week = math.floor((day + 3) / 7)
+					p.challenges = p.challenges or {}
+					local function progress(key, amount, target, reward)
+						local old = p.challenges[key] or 0
+						local nextValue = math.min(target, old + amount)
+						p.challenges[key] = nextValue
+						if old < target and nextValue == target then
+							p.crates[key] = reward
+						end
+					end
+					progress("daily/" .. day, 1, 3, "Voltage")
+					progress("weekly/" .. week, kills or 0, 20, "Celestial")
+				end
 			end
 			return p
 		end) ~= nil

@@ -157,3 +157,10 @@ assert(QueueState.commit(state, selected, "reservation", { mode = "Ranked", priv
 QueueState.prune(state, 245)
 assert(not QueueState.join(state, "again", { users = { 1 }, mode = "Ranked" }))
 print("Passed balanced ranked ticket assignment and active roster exclusion after ticket expiry")
+local ballots = {}
+assert(Ranked.vote(ballots, "Red", 1, 120) == 1)
+assert(not Ranked.vote(ballots, "Red", 1, 121))
+assert(Ranked.vote(ballots, "Blue", 2, 122) == 1)
+assert(not Ranked.vote(ballots, "Red", 3, 151))
+assert(Ranked.vote(ballots, "Red", 3, 181) == 1)
+print("Passed surrender team isolation, repeat vote rejection and ballot expiry")

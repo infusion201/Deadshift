@@ -109,7 +109,8 @@ local function transportButton(text, attribute, action, y)
 	button.Position = UDim2.new(1, -157, 0, y)
 	button.Parent = gui
 	local function refresh()
-		button.Visible = root:GetAttribute(attribute) == true and p:GetAttribute("InLobby") == true
+		button.Visible = root:GetAttribute(attribute) == true
+			and (action == "Surrender" or p:GetAttribute("InLobby") == true)
 	end
 	root:GetAttributeChangedSignal(attribute):Connect(refresh)
 	p:GetAttributeChangedSignal("InLobby"):Connect(refresh)
@@ -118,6 +119,7 @@ local function transportButton(text, attribute, action, y)
 	end)
 	refresh()
 end
+transportButton("Vote to surrender", "CompetitiveCamera", "Surrender", 216)
 transportButton("Reconnect", "DistributedQueue", "ReconnectMatch", 120)
 transportButton("Ranked 4v4", "RankedQueue", "RankedQueue", 152)
 transportButton("Ranked standings", "RankedQueue", "RankedProfile", 184)

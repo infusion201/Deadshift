@@ -63,7 +63,15 @@ return function(remote, cosmetics, refreshCosmetics)
 				local kind = payload.kind or "Industrial"
 				local complete = true
 				for _, user in users do
-					if not service.award(user, id, kind) then
+					if
+						not service.award(
+							user,
+							id,
+							kind,
+							payload.completedAt,
+							payload.kills and payload.kills[tostring(user)]
+						)
+					then
 						complete = false
 					end
 				end
@@ -75,7 +83,7 @@ return function(remote, cosmetics, refreshCosmetics)
 			task.defer(service.load, p.UserId)
 		end)
 	end
-	return function(participants)
+	return function(participants, kills)
 		if not enabled then
 			return
 		end
@@ -85,7 +93,8 @@ return function(remote, cosmetics, refreshCosmetics)
 			table.insert(users, player.UserId)
 		end
 		local pools = { "Industrial", "Voltage", "Void", "Celestial" }
-		local payload = { users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
+		local payload =
+			{ completedAt = os.time(), kills = kills, users = users, kind = pools[Random.new():NextInteger(1, #pools)] }
 		for attempt = 1, 3 do
 			if awards.submit(event, payload) then
 				task.defer(awards.retry, "crate:" .. event)
