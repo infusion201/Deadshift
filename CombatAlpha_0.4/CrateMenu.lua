@@ -113,6 +113,9 @@ return function(parent, remote)
 					row("Confirm", function()
 						reset()
 						row("Opening " .. name .. "…")
+						row("Refresh inventory", function()
+							remote:FireServer("CrateList")
+						end)
 						remote:FireServer("CrateOpen", id)
 					end)
 					row("Cancel", function()
@@ -125,7 +128,9 @@ return function(parent, remote)
 			row(pools and "Reward saved to your Locker" or "Reward reserved • delivery will retry")
 			local item = Catalog.Items[data]
 			row(item.Name .. " • " .. item.Rarity)
-			row("Duplicates retain your existing cosmetic entitlement.")
+			if enabled then
+				row("Already owned • your original cosmetic is in the Locker")
+			end
 			world:ClearAllChildren()
 			preview(data)
 			if not reduced then

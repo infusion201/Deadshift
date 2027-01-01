@@ -32,4 +32,22 @@ function Rules.collect(tag, team)
 	return team ~= tag.team
 end
 
+function Rules.bombResult(attackers, defenders, now, plantDeadline, detonation, defused)
+	if defused then
+		return "Defense"
+	end
+	if defenders == 0 or (detonation and now >= detonation) then
+		return "Attack"
+	end
+	if not detonation and (attackers == 0 or now >= plantDeadline) then
+		return "Defense"
+	end
+	return nil
+end
+function Rules.payloadStep(progress, dt, push, contest, elapsed, limit)
+	if push and not contest then
+		progress = math.min(1, progress + math.clamp(dt, 0, 0.3) / 65)
+	end
+	return progress, progress == 1 or elapsed >= limit + 15 or (elapsed >= limit and not push)
+end
 return Rules

@@ -13,6 +13,10 @@ function Receipts.grant(profile, receiptId, items)
 	if profile.receipts[receiptId] then
 		return true
 	end
+	if receiptId:sub(1, 6) == "crate:" and #items == 1 and Catalog.owns(profile.owned, items[1]) then
+		profile.duplicateCrates = profile.duplicateCrates or {}
+		profile.duplicateCrates[receiptId] = true
+	end
 	for _, id in ipairs(items) do
 		profile.owned[id] = true
 	end

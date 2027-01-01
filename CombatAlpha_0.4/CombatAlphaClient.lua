@@ -155,9 +155,17 @@ remote.OnClientEvent:Connect(function(kind, data)
 	if data.played < 5 then
 		row(string.format("Placements %d / 5", data.played))
 	end
-	row("Season peak • " .. data.peak .. " RP")
+	if (data.restrictedUntil or 0) > workspace:GetServerTimeNow() then
+		row("Ranked queue reopens " .. os.date("!%H:%M UTC", data.restrictedUntil))
+	end
+	if data.played >= 5 then
+		row("Season peak • " .. data.peak .. " RP")
+	end
 	for _, match in ipairs(data.history or {}) do
-		row(string.format("Match • %+d RP • %d RP", match.delta, match.rp))
+		row(
+			string.format("Match • %+d RP • %d RP", match.delta, match.rp)
+				.. (match.conduct and " • " .. match.conduct or "")
+		)
 	end
 	row("Season leaderboard")
 	for i, entry in ipairs(data.top) do

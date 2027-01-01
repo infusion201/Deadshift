@@ -12,6 +12,7 @@ function Store.clean(raw)
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
 		transfer = raw.transfer,
+		duplicateCrates = raw.duplicateCrates,
 		blocked = raw.blocked or {},
 		settings = Settings.clean(raw.settings),
 	}
@@ -66,6 +67,15 @@ function Store.new(dataStore, hasBudget, wait)
 		return false
 	end
 	local service = {}
+	function service.view(profile)
+		return {
+			owned = profile.owned,
+			equipped = profile.equipped,
+			settings = profile.settings,
+			blocked = profile.blocked,
+			transfer = profile.transfer and { history = profile.transfer.history } or nil,
+		}
+	end
 	function service.inventoryUpdate(user, transform)
 		local result
 		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
@@ -178,7 +188,8 @@ function Store.new(dataStore, hasBudget, wait)
 				return latest
 			end)
 		end)
-		return ok and value ~= nil and value.receipts[receiptId] == true
+		return ok and value ~= nil and value.receipts[receiptId] == true,
+			value and value.duplicateCrates and value.duplicateCrates[receiptId]
 	end
 	game:BindToClose(function()
 		local deadline = os.clock() + 25

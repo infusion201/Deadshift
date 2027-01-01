@@ -45,7 +45,7 @@ function R.profile(season)
 		played = 0,
 		wins = 0,
 		losses = 0,
-		peak = 1000,
+		peak = 0,
 		processed = {},
 		history = {},
 	}
@@ -93,7 +93,11 @@ function R.apply(old, result, user)
 	p.played += 1
 	p.wins += result.score
 	p.losses += 1 - result.score
-	p.peak = math.max(p.peak, p.rp)
+	if p.played == R.Placements then
+		p.peak = p.rp
+	elseif p.played > R.Placements then
+		p.peak = math.max(p.peak, p.rp)
+	end
 	p.processed[result.id] = true
 	if result.conduct == "Absent" or result.conduct == "Idle" then
 		p.conductCount = (p.conductCount or 0) + 1

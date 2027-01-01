@@ -153,7 +153,7 @@ function Queue.commit(state, teams, id, reservation, now)
 		end
 	end
 	reservation.roster = roster
-	reservation.expires = now + 1800
+	reservation.expires = now + 180 -- Arrival window. The active match server renews its own lease.
 	state.matches[id] = reservation
 	for ticket in selected do
 		state.tickets[ticket].match = id

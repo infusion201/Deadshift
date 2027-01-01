@@ -164,3 +164,18 @@ assert(Ranked.vote(ballots, "Blue", 2, 122) == 1)
 assert(not Ranked.vote(ballots, "Red", 3, 151))
 assert(Ranked.vote(ballots, "Red", 3, 181) == 1)
 print("Passed surrender team isolation, repeat vote rejection and ballot expiry")
+local violation = result("conduct-01", 0)
+violation.ended = 5000
+violation.conduct = "Absent"
+local penalized = assert(Ranked.apply(p, violation, 1))
+assert(penalized.conductCount == 1 and penalized.restrictedUntil == 5300)
+assert(Ranked.apply(penalized, violation, 1) == penalized)
+local clean = assert(Ranked.apply(p, result("ordinary-01", 0), 1))
+assert(clean.restrictedUntil == nil)
+print("Passed one-time conduct restrictions and ordinary defeat exemption")
+local placement = Ranked.profile()
+for i = 1, 5 do
+	placement = assert(Ranked.apply(placement, result("lowplacement" .. i, 0), 1))
+end
+assert(placement.rp < 900 and placement.peak == placement.rp)
+print("Passed seasonal peak qualification from the first visible placement")

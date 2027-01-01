@@ -26,8 +26,10 @@ function Cross.new(notify)
 	local localTickets = {}
 	local retryAt = {}
 	local departing = {}
+	local lobbyAttempts = {}
 	Players.PlayerRemoving:Connect(function(player)
 		departing[player] = nil
+		lobbyAttempts[player] = nil
 	end)
 	local stateKey = "queue"
 	local function mutate(callback)
@@ -79,13 +81,21 @@ function Cross.new(notify)
 		end
 		return ok
 	end
-	Teleport.TeleportInitFailed:Connect(function(player, _, message)
+	Teleport.TeleportInitFailed:Connect(function(player, _, message, place)
 		departing[player] = nil
 		for id, team in pairs(localTickets) do
 			if table.find(team, player) then
 				retryAt[id] = os.clock() + 5
 				break
 			end
+		end
+		if place == Config.LobbyPlaceId and lobbyAttempts[player] and lobbyAttempts[player] < 3 then
+			lobbyAttempts[player] += 1
+			task.delay(3, function()
+				if player.Parent == Players then
+					teleport({ player }, Config.LobbyPlaceId)
+				end
+			end)
 		end
 		if notify then
 			notify(player, "Teleport failed. " .. message)
@@ -280,6 +290,9 @@ function Cross.new(notify)
 		end)
 	end
 	function api.returnLobby(players)
+		for _, player in players do
+			lobbyAttempts[player] = lobbyAttempts[player] or 1
+		end
 		return teleport(players, Config.LobbyPlaceId)
 	end
 	return api

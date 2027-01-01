@@ -21,6 +21,39 @@ return function(remote, cosmetics, refresh)
 			-- GUIDs and the short prefix fit the DataStore key length limit.
 			return storage:UpdateAsync(key, fn)
 		end
+		local messaging = game:GetService("MessagingService")
+		local topic = "DeadshiftTransferUpdates_v1"
+		local function refreshLocal(users, id, phase)
+			for _, user in users do
+				local player = Players:GetPlayerByUserId(user)
+				if player then
+					refresh(player)
+					tell(
+						player,
+						phase == "Done" and "Transfer complete" or "Transfer cancelled after ownership check",
+						id
+					)
+				end
+			end
+		end
+		if messaging then
+			task.spawn(function()
+				while true do
+					local subscribed = pcall(function()
+						messaging:SubscribeAsync(topic, function(message)
+							local data = message.Data
+							if data.job ~= game.JobId then
+								refreshLocal(data.users, data.id, data.phase)
+							end
+						end)
+					end)
+					if subscribed then
+						break
+					end
+					task.wait(30)
+				end
+			end)
+		end
 		local journal = require(script.Parent.TransferJournal).new(adapter, os.time)
 		queue = require(script.Parent.PendingDelivery)(storage, "work:", function(id, payload)
 			local a, b = unpack(payload.users)
@@ -31,16 +64,14 @@ return function(remote, cosmetics, refresh)
 			if not tx or (tx.phase ~= "Done" and tx.phase ~= "Aborted") then
 				return false
 			end
-			for _, user in payload.users do
-				local p = Players:GetPlayerByUserId(user)
-				if p then
-					refresh(p)
-					tell(
-						p,
-						tx.phase == "Done" and "Transfer complete" or "Transfer cancelled after ownership check",
-						id
-					)
-				end
+			refreshLocal(payload.users, id, tx.phase)
+			if messaging then
+				pcall(
+					messaging.PublishAsync,
+					messaging,
+					topic,
+					{ job = game.JobId, id = id, users = payload.users, phase = tx.phase }
+				)
 			end
 			return true
 		end)
@@ -121,7 +152,7 @@ return function(remote, cosmetics, refresh)
 			invited[p] = os.clock()
 			local profile = cosmetics.block(p.UserId, id, value)
 			if profile and p.Parent == Players then
-				remote:FireClient(p, "CosmeticProfile", profile, true)
+				remote:FireClient(p, "CosmeticProfile", cosmetics.view(profile), true)
 			end
 			tell(p, profile and "Transfer privacy updated" or "Privacy update unavailable")
 			return

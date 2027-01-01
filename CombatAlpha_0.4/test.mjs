@@ -29,6 +29,8 @@ await state.loadstring('local CFrame={Angles=vector.create}\n'+modules+'\n'+bake
 await state.loadstring(modules+'\n'+readFileSync('twelve.spec.luau','utf8'),'twelve',true)()
 await state.loadstring(readFileSync('mechanics.spec.luau','utf8').replace('-- RUNTIME','local Runtime=(function()\n'+files['Revival.lua']+'\nend)()'),'mechanics',true)()
 await state.loadstring('local Registry=(function()\n'+files['AssetRegistry.lua']+'\nend)()\n'+readFileSync('asset-registry.spec.luau','utf8'),'registry',true)()
+const powerTest=readFileSync('powers-runtime.spec.luau','utf8').replace('-- RUNTIME','local runtime=(function()\n'+files['PowerRuntime.lua']+'\nend)()')
+await state.loadstring(modules+'\n'+powerTest,'power-casts',true)()
 state.destroy()
 const exchangeState = await LuauState.createAsync()
 await exchangeState.loadstring('local Exchange=(function()\n'+readFileSync('Exchange.lua','utf8')+'\nend)()\n'+readFileSync('exchange.spec.luau','utf8'),'exchange',true)()
@@ -95,3 +97,24 @@ const tradeModules = ['Cosmetics','Settings','Receipts','CosmeticStore','Exchang
 const tradeSources = tradeModules.map(name => "script.Parent."+name+"='"+name+"'\nmodules."+name+"=(function()\n"+files[name+'.lua']+"\nend)()").join('\n')
 await trades.loadstring(readFileSync('tradeflow.spec.luau','utf8').replace('-- MODULES',tradeSources),'tradeflow',true)()
 trades.destroy()
+const contracts = await LuauState.createAsync()
+const loadModule=(name,imports)=>'local '+name+'=(function()\n'+files[name+'.lua'].replace(/local (\w+)\s*=\s*require\(script\.Parent\.(\w+)\)/g,(_,a,b)=>'local '+a+'='+b)+'\nend)()'
+await contracts.loadstring(['Cosmetics','Moves','Powers','ShopOffers','AnimationManifest'].map(name=>loadModule(name)).join('\n')+`
+local bundle=Cosmetics.Bundles[1]
+local cfg={Purchases=true,Offers={[bundle.Name]={product=1,starts=10,ends=20}},Products={[1]=bundle.Items}}
+assert(ShopOffers.lookup(cfg,bundle.Name,{},10))
+assert(not ShopOffers.lookup(cfg,bundle.Name,{},20))
+local owned={}
+for _,id in bundle.Items do owned[id]=true end
+assert(not ShopOffers.lookup(cfg,bundle.Name,owned,12))
+cfg.Products[1]={"gun4"}
+assert(not ShopOffers.lookup(cfg,bundle.Name,{},12))
+cfg.Purchases=false
+assert(not ShopOffers.lookup(cfg,bundle.Name,{},12))
+for name,move in Moves.List do assert(AnimationManifest.Clips[name].Contact==move.Startup) end
+for style in Powers.Definitions do
+ for _,key in {"Z","X","V"} do assert(AnimationManifest.Clips[style..key]) end
+end
+print("Passed gated bundle fulfillment mapping, date and ownership checks, and combat animation manifest coverage")
+`,'contracts',true)()
+contracts.destroy()

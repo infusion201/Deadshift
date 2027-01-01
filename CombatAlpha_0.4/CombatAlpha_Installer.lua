@@ -1075,9 +1075,17 @@ remote.OnClientEvent:Connect(function(kind, data)
 	if data.played < 5 then
 		row(string.format("Placements %d / 5", data.played))
 	end
-	row("Season peak • " .. data.peak .. " RP")
+	if (data.restrictedUntil or 0) > workspace:GetServerTimeNow() then
+		row("Ranked queue reopens " .. os.date("!%H:%M UTC", data.restrictedUntil))
+	end
+	if data.played >= 5 then
+		row("Season peak • " .. data.peak .. " RP")
+	end
 	for _, match in ipairs(data.history or {}) do
-		row(string.format("Match • %+d RP • %d RP", match.delta, match.rp))
+		row(
+			string.format("Match • %+d RP • %d RP", match.delta, match.rp)
+				.. (match.conduct and " • " .. match.conduct or "")
+		)
 	end
 	row("Season leaderboard")
 	for i, entry in ipairs(data.top) do
@@ -2158,7 +2166,7 @@ local function refreshCosmetics(p, profile)
 		if p.Character and states[p].weapon then
 			publish(p, states[p])
 		end
-		remote:FireClient(p, "CosmeticProfile", profile, true)
+		remote:FireClient(p, "CosmeticProfile", cosmetics.view(profile), true)
 	end
 end
 require(root.TradeRuntime)(remote, cosmetics, refreshCosmetics)
@@ -2601,16 +2609,9 @@ local function bombRound(attack, defense, required)
 				holds[player] = nil
 			end
 		end
-		if defused then
-			winner = defense
-			break
-		end
-		if alive(defense) == 0 or (planted and now >= detonation) then
-			winner = attack
-			break
-		end
-		if not planted and (alive(attack) == 0 or now >= deadline) then
-			winner = defense
+		local outcome = Rules.bombResult(alive(attack), alive(defense), now, deadline, detonation, defused)
+		if outcome then
+			winner = outcome == "Attack" and attack or defense
 			break
 		end
 		status(
@@ -2671,13 +2672,14 @@ local function payloadLeg(players, attack, required)
 				end
 			end
 		end
-		if push and not contest then
-			progress = math.min(1, progress + math.min(now - last, 0.3) / 65)
+		local elapsed = now - start
+		local advanced, ended = Rules.payloadStep(progress, now - last, push, contest, elapsed, mode.RoundSeconds)
+		if advanced ~= progress then
+			progress = advanced
 			vehicle.Position = routeStart:Lerp(routeEnd, progress)
 		end
 		last = now
-		local elapsed = now - start
-		if progress == 1 or elapsed >= mode.RoundSeconds + 15 or (elapsed >= mode.RoundSeconds and not push) then
+		if ended then
 			break
 		end
 		status(
@@ -3005,7 +3007,17 @@ local function runMatch(selected)
 		return
 	end
 	for player in participants do
-		player:SetAttribute("AwaitRematch", not lobbyEnabled)
+		local previous
+		if lobbyEnabled then
+			for id, definition in Config.Modes do
+				if definition == mode then
+					previous = id
+					break
+				end
+			end
+		end
+		state(player).rematchMode = previous
+		player:SetAttribute("AwaitRematch", not lobbyEnabled or previous ~= nil)
 		if lobbyEnabled then
 			sendToLobby(player)
 			if player.Character then
@@ -3031,8 +3043,27 @@ local function runMatch(selected)
 	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	local s = state(p)
+	if typeof(action) ~= "string" then
+		return
+	end
+	local time = os.clock()
+	if time - (s.inputWindow or 0) >= 1 then
+		s.inputWindow = time
+		s.inputCount = 0
+	end
+	s.inputCount = (s.inputCount or 0) + 1
+	if action == "DashRelease" then
+		if s.dash and s.dash.started then
+			endDash(p, s)
+		end
+		return
+	end
+	if s.inputCount > 45 then
+		return
+	end
 	if action == "Surrender" then
-		if not participants[p] or not cooldown(state(p), "Surrender", 2) then
+		if not participants[p] or not cooldown(s, "Surrender", 2) then
 			return
 		end
 		if
@@ -3072,25 +3103,6 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				root:SetAttribute("ExtinctionUntil", workspace:GetServerTimeNow() + Extinction.Warning)
 			end
 		end
-		return
-	end
-	local s = state(p)
-	if typeof(action) ~= "string" then
-		return
-	end
-	local time = os.clock()
-	if time - (s.inputWindow or 0) >= 1 then
-		s.inputWindow = time
-		s.inputCount = 0
-	end
-	s.inputCount = (s.inputCount or 0) + 1
-	if action == "DashRelease" then
-		if s.dash and s.dash.started then
-			endDash(p, s)
-		end
-		return
-	end
-	if s.inputCount > 45 then
 		return
 	end
 	if action == "RequestHelp" then
@@ -3229,6 +3241,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				rp = profile.rp,
 				played = profile.played,
 				wins = profile.wins,
+				restrictedUntil = profile.restrictedUntil,
 				peak = profile.peak,
 				history = profile.history,
 				season = season,
@@ -3294,6 +3307,18 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
+		if lobbyEnabled then
+			if not partyEligible(p) or not s.rematchMode then
+				return
+			end
+			local members = Parties.members(partyState, p)
+			local config = Config.Modes[s.rematchMode]
+			if not config or #members > (config.Solo and 1 or config.PerTeam) then
+				return
+			end
+			queue[p] = s.rematchMode
+			p:SetAttribute("QueuedMode", s.rematchMode)
+		end
 		p:SetAttribute("AwaitRematch", false)
 		return
 	end
@@ -3320,7 +3345,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		remote:FireClient(
 			p,
 			"CosmeticProfile",
-			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
+			s.cosmetics and cosmetics.view(s.cosmetics) or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
 		return
@@ -3373,7 +3398,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.weapon then
 			publish(p, s)
 		end
-		remote:FireClient(p, "CosmeticProfile", saved, true)
+		remote:FireClient(p, "CosmeticProfile", cosmetics.view(saved), true)
 		return
 	end
 	if action == "LoadPresets" and not s.loading and cooldown(s, "LoadPresets", 5) then
@@ -4231,6 +4256,7 @@ if lobbyEnabled then
 				return
 			end
 			for _, member in members do
+				member:SetAttribute("AwaitRematch", false)
 				queue[member] = newMode
 				member:SetAttribute("QueuedMode", newMode)
 			end
@@ -4524,6 +4550,7 @@ local Config = require(script.Parent.ReleaseConfig)
 local Season = require(script.Parent.Season)
 local Data = game:GetService("DataStoreService")
 local profiles = Data:GetDataStore("DeadshiftRankedProfiles_v1")
+local rewardLedger = Data:GetDataStore("DeadshiftSeasonRewardEligibility_v1")
 local board
 local Competitive = {}
 function Competitive.season()
@@ -4560,7 +4587,7 @@ function Competitive.load(user, season)
 			end
 			fresh.mmr = math.round((fresh.mmr + prior.mmr) / 2)
 			fresh.rp = fresh.mmr
-			fresh.peak = fresh.rp
+			fresh.peak = 0
 		end
 	end
 	local saved, profile = pcall(function()
@@ -4574,12 +4601,16 @@ function Competitive.reward(user)
 	if not Competitive.active() then
 		return nil
 	end
+	local ok, earned = pcall(rewardLedger.GetAsync, rewardLedger, tostring(user))
+	if ok and earned and earned ~= Competitive.season() then
+		return earned
+	end
 	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
 	if not previous then
 		return nil
 	end
-	local profile = Competitive.load(user, previous)
-	if profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
+	local read, profile = pcall(profiles.GetAsync, profiles, key(user, previous))
+	if read and profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
 		return previous
 	end
 	return nil
@@ -4627,6 +4658,14 @@ local function deliver(id, payload)
 		if not ok or not value then
 			complete = false
 		elseif value.played >= Ranked.LeaderboardMinimum then
+			if value.peak >= 900 then
+				local recorded = pcall(function()
+					rewardLedger:UpdateAsync(tostring(member.user), function(old)
+						return old or season
+					end)
+				end)
+				complete = complete and recorded
+			end
 			local published = pcall(function()
 				leaderboard:SetAsync(tostring(member.user), value.rp)
 			end)
@@ -5233,6 +5272,7 @@ function Store.clean(raw)
 		equipped = table.clone(Catalog.Defaults),
 		receipts = {},
 		transfer = raw.transfer,
+		duplicateCrates = raw.duplicateCrates,
 		blocked = raw.blocked or {},
 		settings = Settings.clean(raw.settings),
 	}
@@ -5287,6 +5327,15 @@ function Store.new(dataStore, hasBudget, wait)
 		return false
 	end
 	local service = {}
+	function service.view(profile)
+		return {
+			owned = profile.owned,
+			equipped = profile.equipped,
+			settings = profile.settings,
+			blocked = profile.blocked,
+			transfer = profile.transfer and { history = profile.transfer.history } or nil,
+		}
+	end
 	function service.inventoryUpdate(user, transform)
 		local result
 		local ok, saved = request(Enum.DataStoreRequestType.UpdateAsync, function()
@@ -5399,7 +5448,8 @@ function Store.new(dataStore, hasBudget, wait)
 				return latest
 			end)
 		end)
-		return ok and value ~= nil and value.receipts[receiptId] == true
+		return ok and value ~= nil and value.receipts[receiptId] == true,
+			value and value.duplicateCrates and value.duplicateCrates[receiptId]
 	end
 	game:BindToClose(function()
 		local deadline = os.clock() + 25
@@ -5787,6 +5837,9 @@ return function(parent, remote)
 					row("Confirm", function()
 						reset()
 						row("Opening " .. name .. "…")
+						row("Refresh inventory", function()
+							remote:FireServer("CrateList")
+						end)
 						remote:FireServer("CrateOpen", id)
 					end)
 					row("Cancel", function()
@@ -5799,7 +5852,9 @@ return function(parent, remote)
 			row(pools and "Reward saved to your Locker" or "Reward reserved • delivery will retry")
 			local item = Catalog.Items[data]
 			row(item.Name .. " • " .. item.Rarity)
-			row("Duplicates retain your existing cosmetic entitlement.")
+			if enabled then
+				row("Already owned • your original cosmetic is in the Locker")
+			end
 			world:ClearAllChildren()
 			preview(data)
 			if not reduced then
@@ -5867,7 +5922,13 @@ return function(remote, cosmetics, refreshCosmetics)
 		if p.Parent == players then
 			send(p, ok and data or nil)
 			if ok and data and action == "CrateOpen" and data.opened[id] then
-				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
+				remote:FireClient(
+					p,
+					"CrateReward",
+					data.opened[id].reward,
+					data.opened[id].fulfilled,
+					data.opened[id].duplicate
+				)
 				local profile = cosmetics.load(p.UserId)
 				if profile and p.Parent == players then
 					refreshCosmetics(p, profile)
@@ -6001,9 +6062,11 @@ function Service.new(storage, cosmetics, random)
 	function service.recover(user, p)
 		for id, entry in p.opened do
 			if not entry.fulfilled then
-				if cosmetics.receipt(user, "crate:" .. id, { entry.reward }) then
+				local granted, duplicate = cosmetics.receipt(user, "crate:" .. id, { entry.reward })
+				if granted then
 					p = update(user, function(latest)
 						latest.opened[id].fulfilled = true
+						latest.opened[id].duplicate = duplicate == true
 						return latest
 					end)
 					if not p then
@@ -6093,8 +6156,10 @@ function Cross.new(notify)
 	local localTickets = {}
 	local retryAt = {}
 	local departing = {}
+	local lobbyAttempts = {}
 	Players.PlayerRemoving:Connect(function(player)
 		departing[player] = nil
+		lobbyAttempts[player] = nil
 	end)
 	local stateKey = "queue"
 	local function mutate(callback)
@@ -6146,13 +6211,21 @@ function Cross.new(notify)
 		end
 		return ok
 	end
-	Teleport.TeleportInitFailed:Connect(function(player, _, message)
+	Teleport.TeleportInitFailed:Connect(function(player, _, message, place)
 		departing[player] = nil
 		for id, team in pairs(localTickets) do
 			if table.find(team, player) then
 				retryAt[id] = os.clock() + 5
 				break
 			end
+		end
+		if place == Config.LobbyPlaceId and lobbyAttempts[player] and lobbyAttempts[player] < 3 then
+			lobbyAttempts[player] += 1
+			task.delay(3, function()
+				if player.Parent == Players then
+					teleport({ player }, Config.LobbyPlaceId)
+				end
+			end)
 		end
 		if notify then
 			notify(player, "Teleport failed. " .. message)
@@ -6347,6 +6420,9 @@ function Cross.new(notify)
 		end)
 	end
 	function api.returnLobby(players)
+		for _, player in players do
+			lobbyAttempts[player] = lobbyAttempts[player] or 1
+		end
 		return teleport(players, Config.LobbyPlaceId)
 	end
 	return api
@@ -7331,6 +7407,24 @@ function Rules.collect(tag, team)
 	return team ~= tag.team
 end
 
+function Rules.bombResult(attackers, defenders, now, plantDeadline, detonation, defused)
+	if defused then
+		return "Defense"
+	end
+	if defenders == 0 or (detonation and now >= detonation) then
+		return "Attack"
+	end
+	if not detonation and (attackers == 0 or now >= plantDeadline) then
+		return "Defense"
+	end
+	return nil
+end
+function Rules.payloadStep(progress, dt, push, contest, elapsed, limit)
+	if push and not contest then
+		progress = math.min(1, progress + math.clamp(dt, 0, 0.3) / 65)
+	end
+	return progress, progress == 1 or elapsed >= limit + 15 or (elapsed >= limit and not push)
+end
 return Rules
 ]====]
 moduleMatchRules.Parent = root
@@ -9316,7 +9410,7 @@ function Queue.commit(state, teams, id, reservation, now)
 		end
 	end
 	reservation.roster = roster
-	reservation.expires = now + 1800
+	reservation.expires = now + 180 -- Arrival window. The active match server renews its own lease.
 	state.matches[id] = reservation
 	for ticket in selected do
 		state.tickets[ticket].match = id
@@ -9389,7 +9483,7 @@ function R.profile(season)
 		played = 0,
 		wins = 0,
 		losses = 0,
-		peak = 1000,
+		peak = 0,
 		processed = {},
 		history = {},
 	}
@@ -9437,7 +9531,11 @@ function R.apply(old, result, user)
 	p.played += 1
 	p.wins += result.score
 	p.losses += 1 - result.score
-	p.peak = math.max(p.peak, p.rp)
+	if p.played == R.Placements then
+		p.peak = p.rp
+	elseif p.played > R.Placements then
+		p.peak = math.max(p.peak, p.rp)
+	end
 	p.processed[result.id] = true
 	if result.conduct == "Absent" or result.conduct == "Idle" then
 		p.conductCount = (p.conductCount or 0) + 1
@@ -9562,6 +9660,10 @@ function Receipts.grant(profile, receiptId, items)
 	profile.receipts = profile.receipts or {}
 	if profile.receipts[receiptId] then
 		return true
+	end
+	if receiptId:sub(1, 6) == "crate:" and #items == 1 and Catalog.owns(profile.owned, items[1]) then
+		profile.duplicateCrates = profile.duplicateCrates or {}
+		profile.duplicateCrates[receiptId] = true
 	end
 	for _, id in ipairs(items) do
 		profile.owned[id] = true
@@ -10293,6 +10395,39 @@ return function(remote, cosmetics, refresh)
 			-- GUIDs and the short prefix fit the DataStore key length limit.
 			return storage:UpdateAsync(key, fn)
 		end
+		local messaging = game:GetService("MessagingService")
+		local topic = "DeadshiftTransferUpdates_v1"
+		local function refreshLocal(users, id, phase)
+			for _, user in users do
+				local player = Players:GetPlayerByUserId(user)
+				if player then
+					refresh(player)
+					tell(
+						player,
+						phase == "Done" and "Transfer complete" or "Transfer cancelled after ownership check",
+						id
+					)
+				end
+			end
+		end
+		if messaging then
+			task.spawn(function()
+				while true do
+					local subscribed = pcall(function()
+						messaging:SubscribeAsync(topic, function(message)
+							local data = message.Data
+							if data.job ~= game.JobId then
+								refreshLocal(data.users, data.id, data.phase)
+							end
+						end)
+					end)
+					if subscribed then
+						break
+					end
+					task.wait(30)
+				end
+			end)
+		end
 		local journal = require(script.Parent.TransferJournal).new(adapter, os.time)
 		queue = require(script.Parent.PendingDelivery)(storage, "work:", function(id, payload)
 			local a, b = unpack(payload.users)
@@ -10303,16 +10438,14 @@ return function(remote, cosmetics, refresh)
 			if not tx or (tx.phase ~= "Done" and tx.phase ~= "Aborted") then
 				return false
 			end
-			for _, user in payload.users do
-				local p = Players:GetPlayerByUserId(user)
-				if p then
-					refresh(p)
-					tell(
-						p,
-						tx.phase == "Done" and "Transfer complete" or "Transfer cancelled after ownership check",
-						id
-					)
-				end
+			refreshLocal(payload.users, id, tx.phase)
+			if messaging then
+				pcall(
+					messaging.PublishAsync,
+					messaging,
+					topic,
+					{ job = game.JobId, id = id, users = payload.users, phase = tx.phase }
+				)
 			end
 			return true
 		end)
@@ -10393,7 +10526,7 @@ return function(remote, cosmetics, refresh)
 			invited[p] = os.clock()
 			local profile = cosmetics.block(p.UserId, id, value)
 			if profile and p.Parent == Players then
-				remote:FireClient(p, "CosmeticProfile", profile, true)
+				remote:FireClient(p, "CosmeticProfile", cosmetics.view(profile), true)
 			end
 			tell(p, profile and "Transfer privacy updated" or "Privacy update unavailable")
 			return

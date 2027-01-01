@@ -41,7 +41,13 @@ return function(remote, cosmetics, refreshCosmetics)
 		if p.Parent == players then
 			send(p, ok and data or nil)
 			if ok and data and action == "CrateOpen" and data.opened[id] then
-				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
+				remote:FireClient(
+					p,
+					"CrateReward",
+					data.opened[id].reward,
+					data.opened[id].fulfilled,
+					data.opened[id].duplicate
+				)
 				local profile = cosmetics.load(p.UserId)
 				if profile and p.Parent == players then
 					refreshCosmetics(p, profile)

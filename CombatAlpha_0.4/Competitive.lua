@@ -3,6 +3,7 @@ local Config = require(script.Parent.ReleaseConfig)
 local Season = require(script.Parent.Season)
 local Data = game:GetService("DataStoreService")
 local profiles = Data:GetDataStore("DeadshiftRankedProfiles_v1")
+local rewardLedger = Data:GetDataStore("DeadshiftSeasonRewardEligibility_v1")
 local board
 local Competitive = {}
 function Competitive.season()
@@ -39,7 +40,7 @@ function Competitive.load(user, season)
 			end
 			fresh.mmr = math.round((fresh.mmr + prior.mmr) / 2)
 			fresh.rp = fresh.mmr
-			fresh.peak = fresh.rp
+			fresh.peak = 0
 		end
 	end
 	local saved, profile = pcall(function()
@@ -53,12 +54,16 @@ function Competitive.reward(user)
 	if not Competitive.active() then
 		return nil
 	end
+	local ok, earned = pcall(rewardLedger.GetAsync, rewardLedger, tostring(user))
+	if ok and earned and earned ~= Competitive.season() then
+		return earned
+	end
 	local previous = Season.id(Config.SeasonStart, os.time() - Season.Duration)
 	if not previous then
 		return nil
 	end
-	local profile = Competitive.load(user, previous)
-	if profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
+	local read, profile = pcall(profiles.GetAsync, profiles, key(user, previous))
+	if read and profile and profile.played >= Ranked.LeaderboardMinimum and profile.peak >= 900 then
 		return previous
 	end
 	return nil
@@ -106,6 +111,14 @@ local function deliver(id, payload)
 		if not ok or not value then
 			complete = false
 		elseif value.played >= Ranked.LeaderboardMinimum then
+			if value.peak >= 900 then
+				local recorded = pcall(function()
+					rewardLedger:UpdateAsync(tostring(member.user), function(old)
+						return old or season
+					end)
+				end)
+				complete = complete and recorded
+			end
 			local published = pcall(function()
 				leaderboard:SetAsync(tostring(member.user), value.rp)
 			end)

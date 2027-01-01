@@ -349,7 +349,7 @@ local function refreshCosmetics(p, profile)
 		if p.Character and states[p].weapon then
 			publish(p, states[p])
 		end
-		remote:FireClient(p, "CosmeticProfile", profile, true)
+		remote:FireClient(p, "CosmeticProfile", cosmetics.view(profile), true)
 	end
 end
 require(root.TradeRuntime)(remote, cosmetics, refreshCosmetics)
@@ -792,16 +792,9 @@ local function bombRound(attack, defense, required)
 				holds[player] = nil
 			end
 		end
-		if defused then
-			winner = defense
-			break
-		end
-		if alive(defense) == 0 or (planted and now >= detonation) then
-			winner = attack
-			break
-		end
-		if not planted and (alive(attack) == 0 or now >= deadline) then
-			winner = defense
+		local outcome = Rules.bombResult(alive(attack), alive(defense), now, deadline, detonation, defused)
+		if outcome then
+			winner = outcome == "Attack" and attack or defense
 			break
 		end
 		status(
@@ -862,13 +855,14 @@ local function payloadLeg(players, attack, required)
 				end
 			end
 		end
-		if push and not contest then
-			progress = math.min(1, progress + math.min(now - last, 0.3) / 65)
+		local elapsed = now - start
+		local advanced, ended = Rules.payloadStep(progress, now - last, push, contest, elapsed, mode.RoundSeconds)
+		if advanced ~= progress then
+			progress = advanced
 			vehicle.Position = routeStart:Lerp(routeEnd, progress)
 		end
 		last = now
-		local elapsed = now - start
-		if progress == 1 or elapsed >= mode.RoundSeconds + 15 or (elapsed >= mode.RoundSeconds and not push) then
+		if ended then
 			break
 		end
 		status(
@@ -1196,7 +1190,17 @@ local function runMatch(selected)
 		return
 	end
 	for player in participants do
-		player:SetAttribute("AwaitRematch", not lobbyEnabled)
+		local previous
+		if lobbyEnabled then
+			for id, definition in Config.Modes do
+				if definition == mode then
+					previous = id
+					break
+				end
+			end
+		end
+		state(player).rematchMode = previous
+		player:SetAttribute("AwaitRematch", not lobbyEnabled or previous ~= nil)
 		if lobbyEnabled then
 			sendToLobby(player)
 			if player.Character then
@@ -1222,8 +1226,27 @@ local function runMatch(selected)
 	root:SetAttribute("CompetitiveCamera", false)
 end
 remote.OnServerEvent:Connect(function(p, action, a, b)
+	local s = state(p)
+	if typeof(action) ~= "string" then
+		return
+	end
+	local time = os.clock()
+	if time - (s.inputWindow or 0) >= 1 then
+		s.inputWindow = time
+		s.inputCount = 0
+	end
+	s.inputCount = (s.inputCount or 0) + 1
+	if action == "DashRelease" then
+		if s.dash and s.dash.started then
+			endDash(p, s)
+		end
+		return
+	end
+	if s.inputCount > 45 then
+		return
+	end
 	if action == "Surrender" then
-		if not participants[p] or not cooldown(state(p), "Surrender", 2) then
+		if not participants[p] or not cooldown(s, "Surrender", 2) then
 			return
 		end
 		if
@@ -1263,25 +1286,6 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				root:SetAttribute("ExtinctionUntil", workspace:GetServerTimeNow() + Extinction.Warning)
 			end
 		end
-		return
-	end
-	local s = state(p)
-	if typeof(action) ~= "string" then
-		return
-	end
-	local time = os.clock()
-	if time - (s.inputWindow or 0) >= 1 then
-		s.inputWindow = time
-		s.inputCount = 0
-	end
-	s.inputCount = (s.inputCount or 0) + 1
-	if action == "DashRelease" then
-		if s.dash and s.dash.started then
-			endDash(p, s)
-		end
-		return
-	end
-	if s.inputCount > 45 then
 		return
 	end
 	if action == "RequestHelp" then
@@ -1420,6 +1424,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 				rp = profile.rp,
 				played = profile.played,
 				wins = profile.wins,
+				restrictedUntil = profile.restrictedUntil,
 				peak = profile.peak,
 				history = profile.history,
 				season = season,
@@ -1485,6 +1490,18 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		return
 	end
 	if action == "Rematch" and p:GetAttribute("AwaitRematch") then
+		if lobbyEnabled then
+			if not partyEligible(p) or not s.rematchMode then
+				return
+			end
+			local members = Parties.members(partyState, p)
+			local config = Config.Modes[s.rematchMode]
+			if not config or #members > (config.Solo and 1 or config.PerTeam) then
+				return
+			end
+			queue[p] = s.rematchMode
+			p:SetAttribute("QueuedMode", s.rematchMode)
+		end
 		p:SetAttribute("AwaitRematch", false)
 		return
 	end
@@ -1511,7 +1528,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		remote:FireClient(
 			p,
 			"CosmeticProfile",
-			s.cosmetics or { equipped = Catalog.Defaults, owned = {} },
+			s.cosmetics and cosmetics.view(s.cosmetics) or { equipped = Catalog.Defaults, owned = {} },
 			s.cosmetics ~= nil
 		)
 		return
@@ -1564,7 +1581,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.weapon then
 			publish(p, s)
 		end
-		remote:FireClient(p, "CosmeticProfile", saved, true)
+		remote:FireClient(p, "CosmeticProfile", cosmetics.view(saved), true)
 		return
 	end
 	if action == "LoadPresets" and not s.loading and cooldown(s, "LoadPresets", 5) then
@@ -2422,6 +2439,7 @@ if lobbyEnabled then
 				return
 			end
 			for _, member in members do
+				member:SetAttribute("AwaitRematch", false)
 				queue[member] = newMode
 				member:SetAttribute("QueuedMode", newMode)
 			end

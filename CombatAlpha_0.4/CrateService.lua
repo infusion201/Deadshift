@@ -63,9 +63,11 @@ function Service.new(storage, cosmetics, random)
 	function service.recover(user, p)
 		for id, entry in p.opened do
 			if not entry.fulfilled then
-				if cosmetics.receipt(user, "crate:" .. id, { entry.reward }) then
+				local granted, duplicate = cosmetics.receipt(user, "crate:" .. id, { entry.reward })
+				if granted then
 					p = update(user, function(latest)
 						latest.opened[id].fulfilled = true
+						latest.opened[id].duplicate = duplicate == true
 						return latest
 					end)
 					if not p then
