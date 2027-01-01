@@ -59,3 +59,15 @@ Run each case in Server & Clients and repeat touch interactions in the device em
 - **Two and four clients:** run Duel and Duos to completion. Return to the lobby and opt in individually to the previous mode. Check party members who decline remain in the lobby. Exercise revive, finish, guard, capture and spectating under latency.
 - **Eight and twelve clients:** play both team sizes of Deathmatch, Elimination, Kill Confirmed, Bomb Defusal and Payload. Record a timer expiry, both objective victories, a contested checkpoint, a tag denial, simultaneous eliminations and a disconnect/rejoin during preparation. Test both FFA sizes and duplicate powers. Verify that only eligible casual modes accept EXTINCTION.
 - **Physical mobile:** record frame time and memory with every power active. Check hold/release and interrupted touch, surrender voting, blocking/unblocking a trade partner, bundle previews and reward reveal. Record visual or input overlap separately from server correctness.
+
+## Presentation pass acceptance
+
+| Session | Exercise and record |
+| --- | --- |
+| Solo | Import the original mesh pack, color/roughness maps and reviewed cues. Inspect each paired blade, switch every magazine/optic, compare empty and tactical reloads, and test all eight power silhouettes. A scoped weapon must settle on the optic. Check every volume at zero. |
+| Two players | Compare R15 and R6 uppercuts, feints, parries, guard breaks, downing, capture and revive from both cameras. Repeat under 150 ms simulated lag. Check that the visual contact neither grants nor delays damage. Disconnect and rejoin during preparation. |
+| Four players | Use phone emulation in landscape and a physical touch device. Test Left, Right and Raised grids at every button size, interruptions and saved settings after rejoin. Select a power and confirm the weapon screen opens only after server acceptance. |
+| Eight players | Run each 4v4 objective with overlapping casts. Review counterplay indicators, ADS transitions, mobile particle counts, reduced flash/motion and cleanup. Test score, rematch and allowed killstreaks. |
+| Twelve players | Repeat objectives in 6v6, with spectators and a reconnect. Record client frame time, memory, network and impact on the server before and after a full match. Check separate device performance during simultaneous effects and the EXTINCTION sequence. |
+
+Use two accounts under the private published experience to verify mesh, texture and audio permissions. Follow PUBLISHED_TESTS.md for transaction interruptions, DataStore failure, teleports, reconnection and receipt replay before any production flag changes.

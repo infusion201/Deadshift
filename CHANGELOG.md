@@ -1,3 +1,9 @@
+# DEADSHIFT changelog
+
+## Studio presentation build
+
+Added Blender handling and body studies, sampled runtime playback, new blade cross sections and receiver plates, finish maps and original sound cues. Connected the power lock to Gunsmith, added touch grid positioning, bounded power effects and differentiated empty reloads. Installer and automated presentation checks are synchronized. Studio and published validation remain open.
+
 # Combat Alpha 0.3
 
 ## Functional beta systems

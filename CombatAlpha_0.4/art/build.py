@@ -195,6 +195,11 @@ def gun(name):
                 rake=0.085,
             )
         box("Shroud", accent, 0.018, nose - 0.09, 0.398, 0.036, 0.177, s * (half + 0.012))
+    # Recessed serial plate with a split chevron on the receiver cheek.
+    for side in (-1,1):
+        panel("Body","Graphite",.012,[(.10,.28),(.39,.28),(.46,.34),(.16,.34)],x=side*(half+.012),edge=.002)
+        for offset in (0,.08):
+            panel("Body","Alloy",.009,[(.18+offset,.295),(.20+offset,.295),(.24+offset,.328),(.22+offset,.328)],x=side*(half+.022),edge=.001)
     box("Body", "Ink", 0.22, 0.23, 0.55, 1.02, 0.045)
     for i in range(8):
         box("Body", "Alloy", 0.246, -0.21 + i * 0.119, 0.584, 0.082, 0.032, edge=0.005)
@@ -382,12 +387,16 @@ def knife(name, side):
     pts, faces = [], []
     for i, (y, z, h) in enumerate(sections):
         t = min(0.036, h * 0.42)
-        pts += [(0, 0.38 + y, z + h), (t, 0.38 + y, z), (0, 0.38 + y, z - h), (-t, 0.38 + y, z)]
+        # Stepped grind catches a narrow secondary highlight down each cheek.
+        section = [(0,1),(.72,.49),(1,.20),(.78,-.32),(0,-1),
+                   (-.78,-.32),(-1,.20),(-.72,.49)]
+        count = len(section)
+        pts.extend((width*t, .38+y, z+height*h) for width,height in section)
         if i:
-            for j in range(4):
-                a, b = 4 * i + j, 4 * i + (j + 1) % 4
-                faces.append((a - 4, b - 4, b, a))
-    solid("Blade", inner, pts, faces + [(0, 1, 2, 3), tuple(range(len(pts) - 4, len(pts)))])
+            for j in range(count):
+                a,b=count*i+j,count*i+(j+1)%count
+                faces.append((a-count,b-count,b,a))
+    solid("Blade",inner,pts,faces+[tuple(range(count)),tuple(range(len(pts)-count,len(pts)))])
     for (y, z, h), (y2, z2, h2) in itertools.pairwise(sections):
         panel(
             "Edge",
@@ -576,7 +585,7 @@ bpy.ops.object.select_all(action="DESELECT")
 scene.world = bpy.data.worlds.new("Dusk")
 scene.world.color = (0.035, 0.052, 0.09)
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 96
+scene.cycles.samples = 32
 scene.cycles.use_denoising = False
 scene.render.resolution_percentage = 100
 scene.render.resolution_x = 1800

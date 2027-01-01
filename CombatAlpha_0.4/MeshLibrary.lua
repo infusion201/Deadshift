@@ -151,8 +151,12 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
 		part.Material = material == "Cloth" and Enum.Material.Fabric or Enum.Material.Metal
 		part.Color = color
 		if surface and surface:IsA("SurfaceAppearance") and (material == "Shell" or role == "Blade") then
-			surface:Clone().Parent = part
-			part.Color = Color3.new(1, 1, 1)
+			local finishSurface = surface:Clone()
+			if finishSurface then
+				finishSurface:ClearAllChildren()
+				finishSurface.Parent = part
+				part.Color = Color3.new(1, 1, 1)
+			end
 		end
 		part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(vector(row[3]) * scale + offset)
 		if hand then

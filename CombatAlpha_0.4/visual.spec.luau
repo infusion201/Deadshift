@@ -72,3 +72,23 @@ for sign = -1, 1, 2 do
 	local _, _, reduced = Motion.inspect(3, sign, 0.42, true)
 	assert(math.abs(flip) > 2.6 and spin == sign * math.pi * 2 and reduced == 0)
 end
+
+-- Check take sampling at endpoints, midpoint and outside an interrupted clip.
+local function key(n)
+	return {
+		n = n,
+		Lerp = function(a, b, t)
+			return a.n + (b.n - a.n) * t
+		end,
+	}
+end
+local frames = { key(0), key(4), key(12) }
+assert(Motion.frames(frames, -1) == 0 and Motion.frames(frames, 0.5) == 4)
+assert(Motion.frames(frames, 0.75) == 8 and Motion.frames(frames, 2) == 12)
+local previous = Settings.clean({ fov = 75, reduced = false })
+assert(previous.touchLayout == "Right")
+previous.touchLayout = "Raised"
+assert(Settings.clean(previous).touchLayout == "Raised")
+previous.touchLayout = "invalid"
+assert(Settings.clean(previous) == nil)
+print("Passed animation sample bounds and touch layout migration checks")

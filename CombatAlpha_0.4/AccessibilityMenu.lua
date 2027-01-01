@@ -1,5 +1,4 @@
 return function(gui, get, save)
-	local CAS = game:GetService("ContextActionService")
 	local UIS = game:GetService("UserInputService")
 	local open = Instance.new("TextButton", gui)
 	open.Size = UDim2.fromOffset(125, 30)
@@ -59,6 +58,11 @@ return function(gui, get, save)
 	row("Touch button scale: ", function(v)
 		return tostring(v.touchScale)
 	end, cycle("touchScale", { 0.8, 1, 1.15, 1.3 }))
+	if UIS.TouchEnabled then
+		row("Action grid position • ", function(v)
+			return v.touchLayout
+		end, cycle("touchLayout", { "Right", "Left", "Raised" }))
+	end
 	for _, channel in { "Music", "Weapons", "Combat", "UI", "Announcements" } do
 		row(channel .. " volume: ", function(v)
 			return string.format("%d%%", math.floor(v.volumes[channel] * 100))
@@ -79,35 +83,43 @@ return function(gui, get, save)
 	close.Activated:Connect(function()
 		panel.Visible = false
 	end)
-	local original = setmetatable({}, { __mode = "k" })
-	local elapsed = 0
-	game:GetService("RunService").Heartbeat:Connect(function(dt)
-		elapsed += dt
-		if elapsed < 1 or not UIS.TouchEnabled then
-			return
+	local lastLayout, lastScale, lastCount
+	local buttons = {}
+	local function register(child)
+		if child:IsA("GuiButton") and child:GetAttribute("MobileControl") then
+			buttons[child] = { child.Size, child.Position }
+			lastCount = nil
 		end
-		elapsed = 0
-		local buttons = {}
+	end
+	if UIS.TouchEnabled then
 		for _, child in gui:GetChildren() do
-			if child:IsA("GuiButton") and child:GetAttribute("MobileControl") then
-				table.insert(buttons, child)
-			end
+			register(child)
 		end
-		for name in CAS:GetAllBoundActionInfo() do
-			local b = CAS:GetButton(name)
-			if b then
-				table.insert(buttons, b)
+		gui.ChildAdded:Connect(register)
+		gui.ChildRemoved:Connect(function(child)
+			buttons[child] = nil
+		end)
+		game:GetService("RunService").Heartbeat:Connect(function()
+			local v = get()
+			if lastCount and lastLayout == v.touchLayout and lastScale == v.touchScale then
+				return
 			end
-		end
-		for _, b in buttons do
-			if b then
-				original[b] = original[b] or b.Size
-				local size = original[b]
-				local scale = get().touchScale
-				b.Size =
-					UDim2.new(size.X.Scale * scale, size.X.Offset * scale, size.Y.Scale * scale, size.Y.Offset * scale)
+			lastLayout, lastScale, lastCount = v.touchLayout, v.touchScale, true
+			for button, original in buttons do
+				local size, pos = original[1], original[2]
+				local width = size.X.Scale * lastScale
+				local height = size.Y.Scale * lastScale
+				local col = math.round((pos.X.Scale - 0.47) / 0.086)
+				local rowIndex = math.round((0.60 - pos.Y.Scale) / 0.09)
+				local x = 0.99 - (6 - col) * (width + 0.005)
+				if lastLayout == "Left" then
+					x = 0.01 + col * (width + 0.005)
+				end
+				local y = (lastLayout == "Raised" and 0.49 or 0.60) - rowIndex * (height + 0.01)
+				button.Size = UDim2.fromScale(width, height)
+				button.Position = UDim2.fromScale(x, math.max(0.015, y))
 			end
-		end
-	end)
+		end)
+	end
 	return panel
 end

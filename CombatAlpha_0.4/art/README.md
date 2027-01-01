@@ -78,8 +78,10 @@ The generator checks closed solids, normals, positive volume and triangle areas.
 
 ## Current UV/grip refresh and approved replacements
 
-The generator now creates thinner blade sections, contoured elliptical grips, three-segment knife bevels and smart-projected UVs. `verify.py` also validates finite VEC2 UV coordinates for every mesh. `grip_roughness.png` is an editable tile source; it is not automatically applied by the runtime tint pipeline. The gallery uses 96 CPU samples; this Blender build has no OpenImageDenoise support. Source geometry, GLBs, MeshIndex, renders and the inspection reel were regenerated together.
+The generator now creates thinner blade sections, contoured elliptical grips, three-segment knife bevels and smart-projected UVs. `verify.py` also validates finite VEC2 UV coordinates for every mesh. `grip_roughness.png` is an editable tile source; it is not automatically applied by the runtime tint pipeline. The gallery uses 32 CPU samples; this Blender build has no OpenImageDenoise support. Source geometry, GLBs, MeshIndex, renders and the inspection reel were regenerated together.
 
 The bake script now includes six additional studies (57 total): Downed 1s, Revive 3s, Captive 1s, Capture 1s, Trick 0.85s and Landing 0.18s. Held-state overrides loop while their server state remains active. Review and author final clips before publishing.
 
 For an authorized Creator Store replacement, import in **Edit mode** into a separate inspection place with script execution stopped. Review ownership/licensing and remove/reject executable descendants before deployment. Configure AssetRegistry.Weapons for the matching weapon key with Enabled, SourceUrl, License and ReviewedBy. Prepare the model with the exact MeshIndex component names and add a WeaponKey attribute. Select that one model and run ApproveWeapon.luau. It preflights completeness and rejects script-bearing models before replacing the managed Approved_* kit. Runtime uses the same attachment mounts, stat calculator and cosmetic tint rules; validate all optics, magazines and grip poses. Invalid/unconfigured registry entries retain original assets. No Creator Store model is shipped or approved by this update.
+
+[New animation projects, texture and sound installation](PRESENTATION.md)

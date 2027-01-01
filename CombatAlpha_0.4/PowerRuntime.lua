@@ -61,11 +61,13 @@ return function(api)
 			return api.ready(p) and p.Character == c and s.power == power
 		end
 		local function fx(position, shape, duration)
-			api.remote:FireAllClients(
-				"AbilityFX",
-				position,
-				{ Power = power, Shape = shape, Duration = duration or 0.3 }
-			)
+			api.remote:FireAllClients("AbilityFX", position, {
+				Power = power,
+				Shape = shape,
+				Duration = duration or 0.3,
+				Direction = dir,
+				Radius = (kind == "Well" or kind == "Float") and 8 or kind == "Echo" and 4 or 7,
+			})
 		end
 		if kind == "Step" then
 			move(p, point(p, dir, ability.Range))

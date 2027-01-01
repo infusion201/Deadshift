@@ -46,4 +46,9 @@ function Motion.inspect(shape, sign, u, reduced)
 	end
 	return 0, 0, 0
 end
+function Motion.frames(frames, progress)
+	local sample = math.clamp(progress, 0, 1) * (#frames - 1)
+	local index = math.min(math.floor(sample) + 1, #frames - 1)
+	return frames[index]:Lerp(frames[index + 1], sample - index + 1)
+end
 return Motion

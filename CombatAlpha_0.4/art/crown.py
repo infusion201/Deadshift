@@ -35,7 +35,33 @@ for side,sign in (("L",-1),("R",1)):
     bone("Forearm"+side,(x,-1,0),(x,-.15,0),"Root")
     bone("Hand"+side,(x,-.15,0),(x,.15,0),"Forearm"+side)
     bone("Grip"+side,(x,0,0),(x,.38,0),"Hand"+side)
+    for i,digit in enumerate(("Index","Middle","Ring","Little")):
+        y=-.138+.092*i
+        bone(digit+side,(x+sign*.15,y,-.12),(x-sign*.116,y,-.16),"Hand"+side)
+        bone(digit+"Tip"+side,(x-sign*.116,y,-.16),(x-sign*.14,y,-.05),digit+side)
+    bone("Thumb"+side,(x+sign*.13,.074,.126),(x-sign*.12,.133,.083),"Hand"+side)
 bpy.ops.object.mode_set(mode="OBJECT")
+
+def shells(mesh):
+    # Mesh batches contain disconnected bevelled plates. Rigid-weight each
+    # complete segment so adjacent digit joints cannot tear a plate apart.
+    links=[[] for _ in mesh.vertices]
+    for edge in mesh.edges:
+        a,b=edge.vertices
+        links[a].append(b)
+        links[b].append(a)
+    todo=set(range(len(links)))
+    while todo:
+        stack=[todo.pop()]
+        indices=[]
+        while stack:
+            a=stack.pop()
+            indices.append(a)
+            for b in links[a]:
+                if b in todo:
+                    todo.remove(b)
+                    stack.append(b)
+        yield indices
 for ob in meshes:
     side=ob.name.split("_")[0][-1]
     assert side in "LR"
@@ -46,6 +72,20 @@ for ob in meshes:
     group=ob.vertex_groups.new(name=("Grip" if ob.name.startswith("Sovereign") else
                                      "Forearm" if "_Sleeve_" in ob.name else "Hand")+side)
     group.add(list(range(len(ob.data.vertices))),1.0,"REPLACE")
+    if "_Palm_" in ob.name:
+        sign=-1 if side=="L" else 1
+        for indices in shells(ob.data):
+            center=sum((ob.data.vertices[i].co for i in indices),Vector())/len(indices)
+            if center.x*sign>.145: continue
+            if center.z>.045:
+                joint="Thumb"
+            else:
+                index=max(0,min(3,round((center.y+.138)/.092)))
+                joint=("Index","Middle","Ring","Little")[index]
+                if center.x*sign<-.07: joint+="Tip"
+            group.remove(indices)
+            target=ob.vertex_groups.get(joint+side) or ob.vertex_groups.new(name=joint+side)
+            target.add(indices,1.0,"REPLACE")
     ob.parent=rig
     mod=ob.modifiers.new("Articulated grips","ARMATURE")
     mod.object=rig
@@ -61,6 +101,11 @@ for side,sign in (("L",-1),("R",1)):
             joint=rig.pose.bones[name+side]
             joint.rotation_mode="XYZ"
             joint.rotation_euler=[math.radians(a) for a in angles]
+            joint.keyframe_insert(data_path="rotation_euler",frame=key)
+        for i,digit in enumerate(("Index","Middle","Ring","Little","Thumb")):
+            joint=rig.pose.bones[digit+side]
+            joint.rotation_mode="XYZ"
+            joint.rotation_euler.z=math.radians(sign * (roll/63) * (6-i))
             joint.keyframe_insert(data_path="rotation_euler",frame=key)
 for name,frame in (("Grip",1),("ShowEdge",27),("Ready",49)):
     scene.timeline_markers.new(name,frame=frame)

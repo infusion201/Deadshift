@@ -31,3 +31,7 @@ Locker name and rarity search, ownership filtering and empty-selection handling 
 Ranked results and match crate awards now persist pending delivery and retry across servers. The automated suite covers replay and interrupted delivery against mock storage. Published budget, leaderboard ordering, service failures before the first write and reconnect into a live match remain release gates. Use the published transfer checks before enabling trading.
 
 See [animation delivery contract](ANIMATION_IMPORT.md), [ranked conduct rules](RANKED.md), [Studio procedures](STUDIO_TESTS.md) and [published service procedures](PUBLISHED_TESTS.md). Real-device frame-time, asset permissions, actual platform checkout, storage quotas and transport behavior remain release gates.
+
+## Presentation milestone
+
+The repository now includes a finger-weighted reference rig, nine weapon handling actions, Crown Flourish, five body actions, revised six-gun and paired-blade meshes, ten finish map pairs, 32 original sound files and three new rendered previews. Source, GLB geometry checks, asset integrity checks and simulated actions are available. Studio rig retargeting, physical mobile profiling, final animation coverage, mix approval and private published tests are outstanding. Follow [presentation installation](art/PRESENTATION.md) and [test procedures](STUDIO_TESTS.md).

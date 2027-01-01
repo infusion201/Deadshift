@@ -34,3 +34,5 @@ BakeR15 now emits 57 editable sequences / 399 sampled keyframes, including Downe
 `AudioConfig.lua` is the only new audio cue manifest. Populate authorized IDs with a channel (Music, Weapons, Combat, UI or Announcements) and bounded volume. Supported calls include weapon IDs, power IDs, accepted Pose names, Dash, DashReady and Streak. Voice count is capped at 24 and transient sounds expire after eight seconds. Long-loop lobby ambience and positional mix refinement remain outstanding. EXTINCTION retains its separate empty SoundId configuration.
 
 Locker search uses the existing catalog and the existing rotating mesh previews. The current GLB and editable animation packs remain the import sources for this build.
+
+The [presentation delivery](art/PRESENTATION.md) includes current editable rigs, FBXs, three additional preview films, ten material sets, per-cue WAVs and Studio import steps. Third-party gun approvals and experience-owned uploads remain external requirements.

@@ -202,7 +202,7 @@ return function(gui, remote, root, training)
 		draw()
 	end)
 	remote.OnClientEvent:Connect(function(kind, id, build)
-		if kind == "OpenLocker" then
+		if kind == "OpenLocker" or kind == "PowerConfirmed" then
 			page.Visible = true
 			draw()
 		elseif kind == "Presets" then

@@ -2,6 +2,7 @@
 local manifest = require(script.Parent.AnimationManifest)
 local clips = manifest.Assets
 local Moves = require(script.Parent.Moves)
+local takes = require(script.Parent.BodyTakes)
 local Body = require(script.Parent.BodyMotion)
 local Motion = require(script.Parent.Motion)
 local function bind(c)
@@ -12,7 +13,7 @@ local function bind(c)
 			joints[(joint.Name:gsub(" ", ""))] = joint
 		end
 	end
-	return { character = c, joints = joints, r15 = r15, previous = {} }
+	return { character = c, joints = joints, r15 = r15, previous = {}, tracks = {} }
 end
 local function apply(rig, pose)
 	-- Restore channels released by the previous pose, including hips after kicks.
@@ -106,9 +107,13 @@ return function(players, run, reducedMotion)
 			elseif p:GetAttribute("DownedUntil") then
 				id, hit, u = "Downed", 1, (now * 1.4) % 1
 			elseif p:GetAttribute("RevivingUntil") then
-				id, hit = "Revive", 1
+				id, hit, u = "Revive", 1, math.clamp(1 - (p:GetAttribute("RevivingUntil") - now) / 3, 0, 1)
 			elseif p:GetAttribute("CarryingUntil") then
 				id, hit = "Capture", 1
+			elseif (p:GetAttribute("GuardBreakEnd") or 0) > now then
+				id, hit, u = "GuardBreak", 1, 1 - (p:GetAttribute("GuardBreakEnd") - now) / 0.8
+			elseif (p:GetAttribute("ParryEnd") or 0) > now then
+				id, hit, u = "PerfectBlock", 1, 1 - (p:GetAttribute("ParryEnd") - now) / 0.15
 			elseif (p:GetAttribute("TrickUntil") or 0) > now then
 				id, hit = "Trick", 1
 			end
@@ -126,7 +131,11 @@ return function(players, run, reducedMotion)
 			if id == "" and guard ~= "" then
 				clipId = "Guard" .. guard
 			end
-			local override = clips[rig.r15 and "R15" or "R6"][clipId]
+			local bank = clips[rig.r15 and "R15" or "R6"]
+			if id == "Reload" and p:GetAttribute("EmptyReload") and bank.EmptyReload then
+				clipId = "EmptyReload"
+			end
+			local override = bank[clipId]
 			local stamp = p:GetAttribute("MotionStart")
 			if clipId ~= rig.id or (id ~= "" and stamp ~= rig.stamp) then
 				rig.id, rig.stamp = clipId, stamp
@@ -136,15 +145,24 @@ return function(players, run, reducedMotion)
 				end
 				local animator = c:FindFirstChildWhichIsA("Animator", true)
 				if override and animator then
-					local clip = Instance.new("Animation")
-					clip.AnimationId = "rbxassetid://" .. override
-					local track = animator:LoadAnimation(clip)
+					local track = rig.tracks[clipId]
+					if not track then
+						local clip = Instance.new("Animation")
+						clip.AnimationId = "rbxassetid://" .. override
+						track = animator:LoadAnimation(clip)
+						rig.tracks[clipId] = track
+						clip:Destroy()
+					end
 					local definition = manifest.Clips[clipId]
 					track.Priority = Enum.AnimationPriority[definition and definition.Priority or "Action"]
 					track.Looped = definition and definition.Loop or false
-					track:Play(0.05)
+					local speed = 1
+					if definition and p:GetAttribute("Pose") == id and not track.Looped then
+						speed = definition.Duration
+							/ math.max(0.01, p:GetAttribute("PoseDuration") or definition.Duration)
+					end
+					track:Play(0.05, 1, speed)
 					rig.track = track
-					clip:Destroy()
 				end
 			end
 			if rig.track and rig.track.IsPlaying then
@@ -158,6 +176,16 @@ return function(players, run, reducedMotion)
 			end
 			local move = Moves.List[id]
 			local pose = Body.pose(id, u, wind, hit, move and move.Side or "", guard, weapon, wall)
+			local take = takes[id]
+			if take and rig.r15 then
+				local sample = math.clamp(u, 0, 1) * (#take - 1)
+				local i = math.min(math.floor(sample) + 1, #take - 1)
+				local f = sample - i + 1
+				for joint, a in take[i] do
+					local b = take[i + 1][joint]
+					pose[joint] = { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f }
+				end
+			end
 			if id == "" and guard == "" then
 				for _, arm in { "Left", "Right" } do
 					local angles = pose[arm .. "Shoulder"]

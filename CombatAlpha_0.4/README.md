@@ -108,3 +108,5 @@ The Locker opens in Owned only mode. Search by item name or rarity and select an
 ### Exchange and team playtest controls
 
 Open Locker → Trade / Gift, choose a player, and accept the invitation on the other client. Offer eligible owned items, inspect them, then review and confirm on both devices. An empty return offer is a gift. Open Crates to check odds and confirm an opening. The default installer leaves service writes disabled. Use the isolated setup in [published testing](PUBLISHED_TESTS.md) for durable exchanges, friend invitations across lobbies and reserved match reconnects.
+
+**Presentation assets** · [Models, textures, animation previews, audio and Studio import steps](art/PRESENTATION.md)

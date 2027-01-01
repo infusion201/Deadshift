@@ -13,15 +13,25 @@ function Audio.configure(value)
 		ambient.Volume = config.Assets.LobbyVent.Volume * volumes.Music
 	end
 end
+local function assetId(name, spec)
+	local bank = game:GetService("ReplicatedStorage"):FindFirstChild("DeadshiftSounds")
+	local value = bank and bank:IsA("Folder") and bank:GetAttribute("DeadshiftManaged") and bank:GetAttribute(name)
+	if type(value) == "string" and value:match("^[1-9]%d*$") then
+		return value
+	end
+	if spec and type(spec.Id) == "number" and spec.Id > 0 and spec.Id % 1 == 0 then
+		return tostring(spec.Id)
+	end
+	return nil
+end
 function Audio.play(cue)
-	local spec = config.Assets[config.Aliases[cue] or cue]
-	if
-		type(spec) ~= "table"
-		or type(spec.Id) ~= "number"
-		or spec.Id <= 0
-		or spec.Id % 1 ~= 0
-		or not config.Channels[spec.Channel]
-	then
+	local name = config.Aliases[cue] or cue
+	local spec = config.Assets[name]
+	if not spec or not config.Channels[spec.Channel] then
+		return
+	end
+	local id = assetId(name, spec)
+	if not id then
 		return
 	end
 	for i = #voices, 1, -1 do
@@ -33,7 +43,7 @@ function Audio.play(cue)
 		return
 	end
 	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. spec.Id
+	sound.SoundId = "rbxassetid://" .. id
 	sound.Volume = math.clamp(spec.Volume or 0.5, 0, 1) * (volumes[spec.Channel] or 0.65)
 	sound.Parent = SoundService
 	table.insert(voices, sound)
@@ -52,12 +62,13 @@ function Audio.lobby(active)
 		return
 	end
 	local spec = config.Assets.LobbyVent
-	if not active or type(spec.Id) ~= "number" or spec.Id <= 0 or spec.Id % 1 ~= 0 then
+	local id = assetId("LobbyVent", spec)
+	if not active or not id then
 		return
 	end
 	ambient = Instance.new("Sound")
 	ambient.Looped = true
-	ambient.SoundId = "rbxassetid://" .. spec.Id
+	ambient.SoundId = "rbxassetid://" .. id
 	ambient.Volume = spec.Volume * (volumes.Music or 0.65)
 	ambient.Parent = SoundService
 	ambient:Play()

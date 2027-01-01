@@ -4,6 +4,8 @@ The current game is in [CombatAlpha_0.4](CombatAlpha_0.4/README.md). Main includ
 
 This is a **beta development/playtest build**, not production-ready. Studio multiplayer, mobile devices, asset permissions and published services remain unverified. [Current release checklist](CombatAlpha_0.4/RELEASE.md) · [Audit and blockers](CombatAlpha_0.4/AUDIT.md).
 
+**Presentation assets** · [Models, textures, animation previews, audio and Studio import steps](CombatAlpha_0.4/art/PRESENTATION.md)
+
 ## Launch in Roblox Studio
 
 1. Open a separate test place in Edit mode and back it up.

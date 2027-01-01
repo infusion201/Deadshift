@@ -72,9 +72,12 @@ function Cinema.play(gui, origin, deadline, reduced)
 			return
 		end
 		t = math.max(t, 0)
-		local position = origin:Lerp(high, math.clamp(t / 1.8, 0, 1))
+		local ascent = math.clamp(t / 1.8, 0, 1)
+		local position = origin:Lerp(high, 1 - (1 - ascent) ^ 2)
+		local charge = math.clamp((t - 1.5) / 0.55, 0, 1)
+		local quiet = reduced()
 		local size = t < 1.8 and 3
-			or t < 4.4 and 8 + (t - 1.8) * 9 + math.sin(t * 4) * 1.2
+			or t < 4.4 and 3 + (t - 1.8) * 11 + (quiet and 0 or math.sin((t - 1.8) * 4) * 1.2)
 			or t < 5 and 31 * (1 - (t - 4.4) / 0.6) + 2
 			or 4 + (t - 5) * 110
 		core.Position = position
@@ -94,24 +97,21 @@ function Cinema.play(gui, origin, deadline, reduced)
 			local radius = t < 5 and (size * 0.7 + index * 3) or math.max(1, (t - 5) * 90 - index * 9)
 			local angle = segment / segments * math.pi * 2 + t * 0.12
 			local tilt = CFrame.Angles(index * 0.6, 0, index * 0.35)
-			local point = tilt:PointToWorldSpace(Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius))
+
 			p.Size = Vector3.new(0.35, 0.35, math.max(0.4, radius * math.pi * 2 / segments))
-			p.CFrame = CFrame.new(high)
+			p.CFrame = CFrame.new(position)
 				* tilt
 				* CFrame.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 				* CFrame.Angles(0, -angle, 0)
-			p.Transparency = t >= 5 and math.clamp(0.5 + (t - 5) * 0.2, 0.5, 1) or 0.6
+			p.Transparency = t >= 5 and math.clamp(0.5 + (t - 5) * 0.2, 0.5, 1) or 1 - charge * 0.4
 		end
 		for i, p in sparks do
 			local angle = i * 2.399 + t * 0.4
 			local radius = t < 5 and 25 or 25 + (t - 5) * 35
-			p.Position = high + Vector3.new(
-				math.cos(angle) * radius,
-				math.sin(i * 3 + t) * radius * 0.6,
-				math.sin(angle) * radius
-			)
+			p.Position = high
+				+ Vector3.new(math.cos(angle) * radius, math.sin(i * 3 + t) * radius * 0.6, math.sin(angle) * radius)
 			p.Size = Vector3.one * (low and 0.6 or 1)
-			p.Transparency = math.clamp(0.35 + math.max(0, t - 5) * 0.26, 0, 1)
+			p.Transparency = math.max(1 - charge, math.clamp(0.35 + math.max(0, t - 5) * 0.26, 0, 1))
 		end
 		if t >= 5 and not played then
 			played = true

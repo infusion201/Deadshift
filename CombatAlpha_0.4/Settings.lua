@@ -28,6 +28,15 @@ function Settings.clean(value)
 	if value.flashes ~= nil and type(value.flashes) ~= "boolean" then
 		return nil
 	end
+	if
+		value.touchLayout ~= nil
+		and value.touchLayout ~= "Right"
+		and value.touchLayout ~= "Left"
+		and value.touchLayout ~= "Raised"
+	then
+		return nil
+	end
+	out.touchLayout = value.touchLayout or "Right"
 	out.flashes = value.flashes == true
 	if value.quality ~= nil and value.quality ~= "Low" and value.quality ~= "High" then
 		return nil

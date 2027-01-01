@@ -76,6 +76,7 @@ local function melee()
 end
 local thirdPerson = false
 local originalMinZoom = p.CameraMinZoomDistance
+local lastPresentationShot = -math.huge
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
@@ -333,16 +334,21 @@ local function bind(name, keys, fn, touch)
 	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
 	p:GetAttributeChangedSignal("InLobby"):Connect(visibility)
+	local heldTouch
 	button.InputBegan:Connect(function(input)
-		if input.UserInputType ~= Enum.UserInputType.Touch then
+		if heldTouch or input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
+		heldTouch = input
 		fn(Enum.UserInputState.Begin)
-		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+		local release
+		release = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
 			if
 				input.UserInputState == Enum.UserInputState.End
 				or input.UserInputState == Enum.UserInputState.Cancel
 			then
+				release:Disconnect()
+				heldTouch = nil
 				fn(Enum.UserInputState.End)
 			end
 		end)
@@ -758,7 +764,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	if cam and not reducedMotion then
 		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
 	end
-	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion)
+	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion, os.clock() - lastPresentationShot)
 	local decay = math.exp(-dt * 19)
 	recoilPitch *= decay
 	recoilYaw *= decay
@@ -860,7 +866,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			and not preferences.flashes
 			and (cam.CFrame.Position - a).Magnitude <= (preferences.quality == "Low" and 45 or 95)
 		then
-			cosmeticEffects.play(workspace, a, b, false)
+			cosmeticEffects.play(workspace, a, b, UIS.TouchEnabled or preferences.quality == "Low")
 		end
 	elseif kind == "Streak" then
 		Audio.play("Streak")
@@ -872,6 +878,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			end
 		end)
 	elseif kind == "Kick" then
+		lastPresentationShot = os.clock()
 		Audio.play(p:GetAttribute("Gun") or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
@@ -883,33 +890,12 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		if camera and (camera.CFrame.Position - a).Magnitude <= 80 then
 			Audio.play(b.Power)
 		end
-		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
-			return
-		end
-		local definition = require(root.Powers).Definitions[b.Power]
-		local cam = workspace.CurrentCamera
-		if not cam or (cam.CFrame.Position - a).Magnitude > 210 then
-			return
-		end
-		local part = Instance.new("Part")
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball
-		part.Size = b.Shape == "Warning" and Vector3.new(12, 0.12, 12)
-			or b.Shape == "Streak" and Vector3.new(0.3, 0.3, 9)
-			or Vector3.one * 4
-		part.Position = a
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.Color = Color3.fromRGB(table.unpack(definition.Color))
-		part.Material = Enum.Material.Neon
-		part.Transparency = 0.65
-		part.Parent = workspace
-		game:GetService("TweenService")
-			:Create(part, TweenInfo.new(b.Duration), { Transparency = 1, Size = part.Size * 1.4 })
-			:Play()
-		Debris:AddItem(part, b.Duration)
+		require(root.PowerEffects)(
+			a,
+			b,
+			UIS.TouchEnabled or preferences.quality == "Low",
+			reducedMotion or preferences.flashes
+		)
 	elseif kind == "Impact" then
 		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
 	elseif kind == "Notice" then

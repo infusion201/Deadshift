@@ -1,6 +1,7 @@
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
+local takes = require(script.Parent.HandlingTakes)
 local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
@@ -103,7 +104,7 @@ local function around(point, angle)
 	return CFrame.new(point) * CFrame.Angles(angle, 0, 0) * CFrame.new(-point)
 end
 
-local function draw(rig, p, now, zoom, kick, reduced, dt)
+local function draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	local id, u, wind, strike = Motion.sample(p, now)
 	local amount = reduced and 0.2 or 1
 	local blend = 1 - math.exp(-dt * 22)
@@ -128,21 +129,42 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 		if id == "Reload" then
 			reach, drop = Motion.reload(u)
 		end
-		local pose = CFrame.new(0.52 - 0.26 * inspect, -0.64 - sprint * 0.157 + 0.12 * reload, -1.56)
-			* CFrame.Angles(
-				-sprint * (0.17 + 0.018 * rig.weight) + 0.12 * inspect,
-				0.66 * inspect - 0.21 * sprint,
-				-0.49 * reload + 0.32 * inspect
-			)
+		local pose = CFrame.new(0.52, -0.64 - sprint * 0.157 + 0.12 * reload, -1.56)
+			* CFrame.Angles(-sprint * (0.17 + 0.018 * rig.weight) + 0.12 * inspect, -0.21 * sprint, 0)
+		local take = CFrame.identity
+		if id == "Reload" then
+			take = Motion.frames(p:GetAttribute("EmptyReload") and takes.EmptyReload or takes.Reload, u)
+		elseif id == "Inspect" then
+			take = Motion.frames(takes.Inspect, u)
+		elseif id == "Equip" then
+			take = Motion.frames(takes.Holster, u)
+		elseif now - rig.created < 0.14 then
+			take = Motion.frames(takes.Equip, (now - rig.created) / 0.14)
+		elseif sprint > 0.01 then
+			take = CFrame.identity:Lerp(Motion.frames(takes.Sprint, (now / (0.51 + 0.012 * rig.weight)) % 1), sprint)
+		elseif slide > 0.01 then
+			take = Motion.frames(takes.Slide, 0.32):Lerp(CFrame.identity, 1 - slide)
+		end
+		pose *= CFrame.identity:Lerp(take, amount)
+		-- Retain the authored entry arc, then settle exactly on the installed sight.
+		pose *= CFrame.identity:Lerp(Motion.frames(takes.ADS, zoom), amount * math.sin(math.pi * zoom))
 		local aim = CFrame.new(0, -mounts.Sight, -1.65)
 		local frame = (base * pose):Lerp(aim, Motion.ease(zoom))
 			* CFrame.new(0, 0, kick * 0.047 * amount)
 			* CFrame.Angles(kick * 0.008 * amount, 0, 0)
+		if fireAge and fireAge >= 0 and fireAge < 0.125 then
+			frame *= CFrame.identity:Lerp(Motion.frames(takes.Fire, fireAge / 0.125), amount)
+		end
 		if (p:GetAttribute("TrickUntil") or 0) > now then
 			frame = CFrame.new(0, -1.05, -0.9) * CFrame.Angles(0.5, 0, 0) * frame
 		end
 		if p:GetAttribute("DownedUntil") then
 			frame *= CFrame.new(0, -3, 0)
+		end
+		-- Rack after the fresh magazine seats on an empty reload.
+		if id == "Reload" and p:GetAttribute("EmptyReload") then
+			local rack = math.sin(math.pi * math.clamp((u - 0.77) / 0.23, 0, 1)) ^ 2
+			frame *= CFrame.new(0, -0.028 * rack, 0.095 * rack) * CFrame.Angles(0.047 * rack, 0, -0.055 * rack)
 		end
 		local lower = CFrame.new(-drop * 0.176, -drop * 0.49, drop * 0.18)
 		rig.gun:PivotTo(frame)
@@ -195,9 +217,7 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 				local flick, flip, spin = Motion.inspect(rig.shape, sign, u, reduced)
 				if p:GetAttribute("Cosmetic_KnifeInspect") == "sovereignKnifeInspect" then
 					local frames = sign == 1 and crown.R or crown.L
-					local sample = u * (#frames - 1)
-					local index = math.min(math.floor(sample) + 1, #frames - 1)
-					local offset = frames[index]:Lerp(frames[index + 1], sample - index + 1)
+					local offset = Motion.frames(frames, u)
 					frame *= CFrame.identity:Lerp(offset, amount)
 				elseif rig.shape == 2 then
 					hinge = flip
@@ -259,7 +279,7 @@ return function(gui, p)
 	gui.Destroying:Connect(function()
 		screen:Destroy()
 	end)
-	return function(visible, dt, zoom, kick, reduced)
+	return function(visible, dt, zoom, kick, reduced, fireAge)
 		screen.Enabled = visible
 		if not visible then
 			return
@@ -283,6 +303,6 @@ return function(gui, p)
 			rig.created = now
 			dirty = false
 		end
-		draw(rig, p, now, zoom, kick, reduced, dt)
+		draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	end
 end

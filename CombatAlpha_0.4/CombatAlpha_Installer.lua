@@ -78,7 +78,6 @@ local moduleAccessibilityMenu = Instance.new("ModuleScript")
 moduleAccessibilityMenu.Name = "AccessibilityMenu"
 moduleAccessibilityMenu.Source = [====[
 return function(gui, get, save)
-	local CAS = game:GetService("ContextActionService")
 	local UIS = game:GetService("UserInputService")
 	local open = Instance.new("TextButton", gui)
 	open.Size = UDim2.fromOffset(125, 30)
@@ -138,6 +137,11 @@ return function(gui, get, save)
 	row("Touch button scale: ", function(v)
 		return tostring(v.touchScale)
 	end, cycle("touchScale", { 0.8, 1, 1.15, 1.3 }))
+	if UIS.TouchEnabled then
+		row("Action grid position • ", function(v)
+			return v.touchLayout
+		end, cycle("touchLayout", { "Right", "Left", "Raised" }))
+	end
 	for _, channel in { "Music", "Weapons", "Combat", "UI", "Announcements" } do
 		row(channel .. " volume: ", function(v)
 			return string.format("%d%%", math.floor(v.volumes[channel] * 100))
@@ -158,36 +162,44 @@ return function(gui, get, save)
 	close.Activated:Connect(function()
 		panel.Visible = false
 	end)
-	local original = setmetatable({}, { __mode = "k" })
-	local elapsed = 0
-	game:GetService("RunService").Heartbeat:Connect(function(dt)
-		elapsed += dt
-		if elapsed < 1 or not UIS.TouchEnabled then
-			return
+	local lastLayout, lastScale, lastCount
+	local buttons = {}
+	local function register(child)
+		if child:IsA("GuiButton") and child:GetAttribute("MobileControl") then
+			buttons[child] = { child.Size, child.Position }
+			lastCount = nil
 		end
-		elapsed = 0
-		local buttons = {}
+	end
+	if UIS.TouchEnabled then
 		for _, child in gui:GetChildren() do
-			if child:IsA("GuiButton") and child:GetAttribute("MobileControl") then
-				table.insert(buttons, child)
-			end
+			register(child)
 		end
-		for name in CAS:GetAllBoundActionInfo() do
-			local b = CAS:GetButton(name)
-			if b then
-				table.insert(buttons, b)
+		gui.ChildAdded:Connect(register)
+		gui.ChildRemoved:Connect(function(child)
+			buttons[child] = nil
+		end)
+		game:GetService("RunService").Heartbeat:Connect(function()
+			local v = get()
+			if lastCount and lastLayout == v.touchLayout and lastScale == v.touchScale then
+				return
 			end
-		end
-		for _, b in buttons do
-			if b then
-				original[b] = original[b] or b.Size
-				local size = original[b]
-				local scale = get().touchScale
-				b.Size =
-					UDim2.new(size.X.Scale * scale, size.X.Offset * scale, size.Y.Scale * scale, size.Y.Offset * scale)
+			lastLayout, lastScale, lastCount = v.touchLayout, v.touchScale, true
+			for button, original in buttons do
+				local size, pos = original[1], original[2]
+				local width = size.X.Scale * lastScale
+				local height = size.Y.Scale * lastScale
+				local col = math.round((pos.X.Scale - 0.47) / 0.086)
+				local rowIndex = math.round((0.60 - pos.Y.Scale) / 0.09)
+				local x = 0.99 - (6 - col) * (width + 0.005)
+				if lastLayout == "Left" then
+					x = 0.01 + col * (width + 0.005)
+				end
+				local y = (lastLayout == "Raised" and 0.49 or 0.60) - rowIndex * (height + 0.01)
+				button.Size = UDim2.fromScale(width, height)
+				button.Position = UDim2.fromScale(x, math.max(0.015, y))
 			end
-		end
-	end)
+		end)
+	end
 	return panel
 end
 ]====]
@@ -266,6 +278,7 @@ moduleAnimations.Source = [====[
 local manifest = require(script.Parent.AnimationManifest)
 local clips = manifest.Assets
 local Moves = require(script.Parent.Moves)
+local takes = require(script.Parent.BodyTakes)
 local Body = require(script.Parent.BodyMotion)
 local Motion = require(script.Parent.Motion)
 local function bind(c)
@@ -276,7 +289,7 @@ local function bind(c)
 			joints[(joint.Name:gsub(" ", ""))] = joint
 		end
 	end
-	return { character = c, joints = joints, r15 = r15, previous = {} }
+	return { character = c, joints = joints, r15 = r15, previous = {}, tracks = {} }
 end
 local function apply(rig, pose)
 	-- Restore channels released by the previous pose, including hips after kicks.
@@ -370,9 +383,13 @@ return function(players, run, reducedMotion)
 			elseif p:GetAttribute("DownedUntil") then
 				id, hit, u = "Downed", 1, (now * 1.4) % 1
 			elseif p:GetAttribute("RevivingUntil") then
-				id, hit = "Revive", 1
+				id, hit, u = "Revive", 1, math.clamp(1 - (p:GetAttribute("RevivingUntil") - now) / 3, 0, 1)
 			elseif p:GetAttribute("CarryingUntil") then
 				id, hit = "Capture", 1
+			elseif (p:GetAttribute("GuardBreakEnd") or 0) > now then
+				id, hit, u = "GuardBreak", 1, 1 - (p:GetAttribute("GuardBreakEnd") - now) / 0.8
+			elseif (p:GetAttribute("ParryEnd") or 0) > now then
+				id, hit, u = "PerfectBlock", 1, 1 - (p:GetAttribute("ParryEnd") - now) / 0.15
 			elseif (p:GetAttribute("TrickUntil") or 0) > now then
 				id, hit = "Trick", 1
 			end
@@ -390,7 +407,11 @@ return function(players, run, reducedMotion)
 			if id == "" and guard ~= "" then
 				clipId = "Guard" .. guard
 			end
-			local override = clips[rig.r15 and "R15" or "R6"][clipId]
+			local bank = clips[rig.r15 and "R15" or "R6"]
+			if id == "Reload" and p:GetAttribute("EmptyReload") and bank.EmptyReload then
+				clipId = "EmptyReload"
+			end
+			local override = bank[clipId]
 			local stamp = p:GetAttribute("MotionStart")
 			if clipId ~= rig.id or (id ~= "" and stamp ~= rig.stamp) then
 				rig.id, rig.stamp = clipId, stamp
@@ -400,15 +421,24 @@ return function(players, run, reducedMotion)
 				end
 				local animator = c:FindFirstChildWhichIsA("Animator", true)
 				if override and animator then
-					local clip = Instance.new("Animation")
-					clip.AnimationId = "rbxassetid://" .. override
-					local track = animator:LoadAnimation(clip)
+					local track = rig.tracks[clipId]
+					if not track then
+						local clip = Instance.new("Animation")
+						clip.AnimationId = "rbxassetid://" .. override
+						track = animator:LoadAnimation(clip)
+						rig.tracks[clipId] = track
+						clip:Destroy()
+					end
 					local definition = manifest.Clips[clipId]
 					track.Priority = Enum.AnimationPriority[definition and definition.Priority or "Action"]
 					track.Looped = definition and definition.Loop or false
-					track:Play(0.05)
+					local speed = 1
+					if definition and p:GetAttribute("Pose") == id and not track.Looped then
+						speed = definition.Duration
+							/ math.max(0.01, p:GetAttribute("PoseDuration") or definition.Duration)
+					end
+					track:Play(0.05, 1, speed)
 					rig.track = track
-					clip:Destroy()
 				end
 			end
 			if rig.track and rig.track.IsPlaying then
@@ -422,6 +452,16 @@ return function(players, run, reducedMotion)
 			end
 			local move = Moves.List[id]
 			local pose = Body.pose(id, u, wind, hit, move and move.Side or "", guard, weapon, wall)
+			local take = takes[id]
+			if take and rig.r15 then
+				local sample = math.clamp(u, 0, 1) * (#take - 1)
+				local i = math.min(math.floor(sample) + 1, #take - 1)
+				local f = sample - i + 1
+				for joint, a in take[i] do
+					local b = take[i + 1][joint]
+					pose[joint] = { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f }
+				end
+			end
 			if id == "" and guard == "" then
 				for _, arm in { "Left", "Right" } do
 					local angles = pose[arm .. "Shoulder"]
@@ -760,15 +800,25 @@ function Audio.configure(value)
 		ambient.Volume = config.Assets.LobbyVent.Volume * volumes.Music
 	end
 end
+local function assetId(name, spec)
+	local bank = game:GetService("ReplicatedStorage"):FindFirstChild("DeadshiftSounds")
+	local value = bank and bank:IsA("Folder") and bank:GetAttribute("DeadshiftManaged") and bank:GetAttribute(name)
+	if type(value) == "string" and value:match("^[1-9]%d*$") then
+		return value
+	end
+	if spec and type(spec.Id) == "number" and spec.Id > 0 and spec.Id % 1 == 0 then
+		return tostring(spec.Id)
+	end
+	return nil
+end
 function Audio.play(cue)
-	local spec = config.Assets[config.Aliases[cue] or cue]
-	if
-		type(spec) ~= "table"
-		or type(spec.Id) ~= "number"
-		or spec.Id <= 0
-		or spec.Id % 1 ~= 0
-		or not config.Channels[spec.Channel]
-	then
+	local name = config.Aliases[cue] or cue
+	local spec = config.Assets[name]
+	if not spec or not config.Channels[spec.Channel] then
+		return
+	end
+	local id = assetId(name, spec)
+	if not id then
 		return
 	end
 	for i = #voices, 1, -1 do
@@ -780,7 +830,7 @@ function Audio.play(cue)
 		return
 	end
 	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. spec.Id
+	sound.SoundId = "rbxassetid://" .. id
 	sound.Volume = math.clamp(spec.Volume or 0.5, 0, 1) * (volumes[spec.Channel] or 0.65)
 	sound.Parent = SoundService
 	table.insert(voices, sound)
@@ -799,12 +849,13 @@ function Audio.lobby(active)
 		return
 	end
 	local spec = config.Assets.LobbyVent
-	if not active or type(spec.Id) ~= "number" or spec.Id <= 0 or spec.Id % 1 ~= 0 then
+	local id = assetId("LobbyVent", spec)
+	if not active or not id then
 		return
 	end
 	ambient = Instance.new("Sound")
 	ambient.Looped = true
-	ambient.SoundId = "rbxassetid://" .. spec.Id
+	ambient.SoundId = "rbxassetid://" .. id
 	ambient.Volume = spec.Volume * (volumes.Music or 0.65)
 	ambient.Parent = SoundService
 	ambient:Play()
@@ -991,6 +1042,149 @@ end
 return Body
 ]====]
 moduleBodyMotion.Parent = root
+local moduleBodyTakes = Instance.new("ModuleScript")
+moduleBodyTakes.Name = "BodyTakes"
+moduleBodyTakes.Source = [====[
+-- Generated by art/body/author.py. Local joint angles in degrees.
+return {
+Uppercut={
+{Waist={5.000,-12.000,0.000},Neck={-5.000,10.000,0.000},LeftShoulder={61.000,16.000,-13.000},LeftElbow={64.000,-0.000,0.000},LeftHip={12.000,-8.000,0.000},LeftKnee={8.000,-0.000,0.000},RightShoulder={54.000,-8.000,10.000},RightElbow={55.000,-0.000,0.000},RightHip={-9.000,8.000,-0.000},RightKnee={15.000,-0.000,0.000}},
+{Waist={6.936,-14.840,-1.420},Neck={-5.904,11.807,1.033},LeftShoulder={62.678,16.387,-13.387},LeftElbow={63.355,-0.000,0.000},LeftHip={13.807,-8.516,-0.000},LeftKnee={9.936,-0.000,0.000},RightShoulder={49.353,-10.453,11.420},RightElbow={58.615,-0.000,0.000},RightHip={-11.453,9.291,0.000},RightKnee={18.098,-0.000,0.000}},
+{Waist={11.379,-21.355,-4.678},Neck={-7.977,15.953,3.402},LeftShoulder={66.528,17.276,-14.276},LeftElbow={61.874,-0.000,0.000},LeftHip={17.953,-9.701,-0.000},LeftKnee={14.379,-0.000,0.000},RightShoulder={38.691,-16.080,14.678},RightElbow={66.907,-0.000,0.000},RightHip={-17.080,12.252,0.000},RightKnee={25.206,-0.000,0.000}},
+{Waist={16.277,-28.539,-8.270},Neck={-10.262,20.525,6.014},LeftShoulder={70.773,18.255,-15.255},LeftElbow={60.241,-0.000,0.000},LeftHip={22.525,-11.007,-0.000},LeftKnee={19.277,-0.000,0.000},RightShoulder={26.936,-22.284,18.270},RightElbow={76.050,-0.000,0.000},RightHip={-23.284,15.518,0.000},RightKnee={33.043,-0.000,0.000}},
+{Waist={19.580,-33.384,-10.692},Neck={-11.804,23.608,7.776},LeftShoulder={73.636,18.916,-15.916},LeftElbow={59.140,-0.000,0.000},LeftHip={25.608,-11.888,-0.000},LeftKnee={22.580,-0.000,0.000},RightShoulder={19.008,-26.468,20.692},RightElbow={82.216,-0.000,0.000},RightHip={-27.468,17.720,0.000},RightKnee={38.328,-0.000,0.000}},
+{Waist={19.234,-32.323,-10.422},Neck={-11.422,22.786,7.576},LeftShoulder={73.645,18.734,-16.000},LeftElbow={59.485,-0.000,0.000},LeftHip={24.966,-11.301,0.000},LeftKnee={22.900,-0.000,0.000},RightShoulder={20.574,-26.087,20.455},RightElbow={81.879,-0.000,0.000},RightHip={-26.933,17.329,-0.000},RightKnee={38.147,-0.000,0.000}},
+{Waist={14.662,-22.445,-7.044},Neck={-8.044,15.727,5.122},LeftShoulder={71.499,17.136,-16.000},LeftElbow={62.289,-0.000,0.000},LeftHip={18.911,-7.222,0.000},LeftKnee={22.307,-0.000,0.000},RightShoulder={35.914,-20.733,17.299},RightElbow={75.393,-0.000,0.000},RightHip={-20.656,13.378,-0.000},RightKnee={33.144,-0.000,0.000}},
+{Waist={7.401,-7.118,-1.873},Neck={-2.873,5.029,1.437},LeftShoulder={68.004,14.571,-16.000},LeftElbow={66.500,-0.000,0.000},LeftHip={9.622,-0.998,0.000},LeftKnee={21.382,-0.000,0.000},RightShoulder={60.237,-12.497,12.562},RightElbow={65.656,-0.000,0.000},RightHip={-10.933,7.247,-0.000},RightKnee={25.434,-0.000,0.000}},
+{Waist={-0.889,9.704,3.667},Neck={2.667,-6.222,-2.370},LeftShoulder={63.852,11.593,-16.000},LeftElbow={70.852,-0.000,0.000},LeftHip={-0.370,5.630,0.000},LeftKnee={20.356,-0.000,0.000},RightShoulder={87.926,-3.593,7.667},RightElbow={55.593,-0.000,0.000},RightHip={-0.296,0.519,-0.000},RightKnee={17.074,-0.000,0.000}},
+{Waist={-8.546,24.064,8.152},Neck={7.152,-14.942,-5.194},LeftShoulder={59.735,8.755,-16.000},LeftElbow={74.078,-0.000,0.000},LeftHip={-8.534,10.922,0.000},LeftKnee={19.459,-0.000,0.000},RightShoulder={113.365,3.765,4.037},RightElbow={48.131,-0.000,0.000},RightHip={8.723,-5.226,-0.000},RightKnee={10.120,-0.000,0.000}},
+{Waist={-13.919,32.149,10.230},Neck={9.230,-18.230,-6.000},LeftShoulder={56.344,6.611,-15.986},LeftElbow={74.959,-0.000,0.000},LeftHip={-12.459,13.230,0.000},LeftKnee={18.923,-0.000,0.000},RightShoulder={130.987,7.459,3.001},RightElbow={46.044,-0.000,0.000},RightHip={13.689,-8.459,-0.000},RightKnee={6.541,-0.000,0.000}},
+{Waist={-16.364,35.205,10.841},Neck={9.841,-18.841,-6.000},LeftShoulder={54.140,5.452,-15.669},LeftElbow={74.007,-0.000,0.000},LeftHip={-13.682,13.841,0.000},LeftKnee={18.733,-0.000,0.000},RightShoulder={138.934,8.682,3.101},RightElbow={47.132,-0.000,0.000},RightHip={15.523,-9.682,-0.000},RightKnee={5.318,-0.000,0.000}},
+{Waist={-16.981,35.977,10.995},Neck={9.995,-18.995,-6.000},LeftShoulder={53.105,5.032,-15.183},LeftElbow={72.548,-0.000,0.000},LeftHip={-13.991,13.995,0.000},LeftKnee={18.370,-0.000,0.000},RightShoulder={140.940,8.991,3.583},RightElbow={49.074,-0.000,0.000},RightHip={15.986,-9.991,-0.000},RightKnee={5.009,-0.000,0.000}},
+{Waist={-16.055,33.937,10.527},Neck={9.355,-17.754,-5.742},LeftShoulder={53.344,5.473,-14.847},LeftElbow={71.536,-0.000,0.000},LeftHip={-12.883,13.055,-0.000},LeftKnee={17.274,-0.000,0.000},RightShoulder={138.626,8.270,4.730},RightElbow={51.082,-0.000,0.000},RightHip={14.926,-9.227,0.000},RightKnee={5.430,-0.000,0.000}},
+{Waist={-10.801,22.476,7.901},Neck={5.774,-10.829,-4.309},LeftShoulder={55.254,8.099,-14.683},LeftElbow={70.964,-0.000,0.000},LeftHip={-6.674,7.801,-0.000},LeftKnee={15.350,-0.000,0.000},RightShoulder={124.433,4.210,6.421},RightElbow={52.749,-0.000,0.000},RightHip={8.956,-4.928,0.000},RightKnee={7.818,-0.000,0.000}},
+{Waist={-3.544,6.640,4.272},Neck={0.825,-1.262,-2.330},LeftShoulder={57.893,11.728,-14.458},LeftElbow={69.992,-0.000,0.000},LeftHip={1.903,0.544,-0.000},LeftKnee={12.906,-0.000,0.000},RightShoulder={101.806,-1.398,8.183},RightElbow={54.000,-0.000,0.000},RightHip={0.709,1.010,0.000},RightKnee={11.117,-0.000,0.000}},
+{Waist={2.712,-7.008,1.144},Neck={-3.440,6.984,-0.624},LeftShoulder={60.168,14.856,-13.926},LeftElbow={67.754,-0.000,0.000},LeftHip={9.296,-5.712,-0.000},LeftKnee={10.261,-0.000,0.000},RightShoulder={75.820,-6.232,9.534},RightElbow={54.770,-0.000,0.000},RightHip={-6.400,6.128,0.000},RightKnee={13.960,-0.000,0.000}},
+{Waist={4.996,-11.991,-0.000},Neck={-4.996,9.993,0.000},LeftShoulder={60.956,15.988,-12.845},LeftElbow={63.372,-0.000,0.000},LeftHip={11.991,-7.994,0.000},LeftKnee={7.735,-0.000,0.000},RightShoulder={51.544,-7.994,9.993},RightElbow={54.960,-0.000,0.000},RightHip={-8.993,7.994,-0.000},RightKnee={14.989,-0.000,0.000}},
+{Waist={4.672,-11.213,-0.000},Neck={-4.672,9.344,0.000},LeftShoulder={56.998,14.950,-11.079},LeftElbow={55.529,-0.000,0.000},LeftHip={11.213,-7.475,0.000},LeftKnee={5.572,-0.000,0.000},RightShoulder={32.698,-7.475,9.344},RightElbow={51.391,-0.000,0.000},RightHip={-8.409,7.475,-0.000},RightKnee={14.016,-0.000,0.000}},
+{Waist={3.940,-9.455,-0.000},Neck={-3.940,7.879,0.000},LeftShoulder={48.063,12.607,-8.834},LeftElbow={44.791,-0.000,0.000},LeftHip={9.455,-6.303,0.000},LeftKnee={3.792,-0.000,0.000},RightShoulder={19.117,-6.303,7.879},RightElbow={43.336,-0.000,0.000},RightHip={-7.091,6.303,-0.000},RightKnee={11.819,-0.000,0.000}},
+{Waist={2.966,-7.119,-0.000},Neck={-2.966,5.933,0.000},LeftShoulder={36.189,9.492,-6.383},LeftElbow={32.653,-0.000,0.000},LeftHip={7.119,-4.746,0.000},LeftKnee={2.378,-0.000,0.000},RightShoulder={9.937,-4.746,5.933},RightElbow={32.629,-0.000,0.000},RightHip={-5.339,4.746,-0.000},RightKnee={8.899,-0.000,0.000}},
+{Waist={1.919,-4.605,-0.000},Neck={-1.919,3.838,0.000},LeftShoulder={23.410,6.140,-4.001},LeftElbow={20.610,-0.000,0.000},LeftHip={4.605,-3.070,0.000},LeftKnee={1.310,-0.000,0.000},RightShoulder={4.297,-3.070,3.838},RightElbow={21.107,-0.000,0.000},RightHip={-3.454,3.070,-0.000},RightKnee={5.756,-0.000,0.000}},
+{Waist={0.964,-2.314,-0.000},Neck={-0.964,1.928,0.000},LeftShoulder={11.761,3.085,-1.961},LeftElbow={10.157,-0.000,0.000},LeftHip={2.314,-1.542,0.000},LeftKnee={0.570,-0.000,0.000},RightShoulder={1.335,-1.542,1.928},RightElbow={10.605,-0.000,0.000},RightHip={-1.735,1.542,-0.000},RightKnee={2.892,-0.000,0.000}},
+{Waist={0.269,-0.645,-0.000},Neck={-0.269,0.538,0.000},LeftShoulder={3.280,0.860,-0.536},LeftElbow={2.788,-0.000,0.000},LeftHip={0.645,-0.430,0.000},LeftKnee={0.139,-0.000,0.000},RightShoulder={0.190,-0.430,0.538},RightElbow={2.957,-0.000,0.000},RightHip={-0.484,0.430,-0.000},RightKnee={0.806,-0.000,0.000}},
+{Waist={0.000,-0.000,0.000},Neck={0.000,-0.000,0.000},LeftShoulder={0.000,-0.000,0.000},LeftElbow={0.000,-0.000,0.000},LeftHip={0.000,-0.000,0.000},LeftKnee={0.000,-0.000,0.000},RightShoulder={0.000,-0.000,0.000},RightElbow={0.000,-0.000,0.000},RightHip={0.000,-0.000,0.000},RightKnee={0.000,-0.000,0.000}},
+},
+GuardBreak={
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={2.592,-10.168,-1.152},Neck={-4.016,10.067,0.864},LeftShoulder={82.744,18.237,-25.458},LeftElbow={61.083,-0.000,0.000},LeftHip={18.949,-12.000,-0.000},LeftKnee={13.035,-0.000,0.000},RightShoulder={76.270,-23.339,29.696},RightElbow={58.608,-0.000,0.000},RightHip={-17.475,8.728,0.000},RightKnee={26.085,-0.000,0.000}},
+{Waist={-9.772,4.944,4.343},Neck={5.600,-1.381,-3.257},LeftShoulder={64.885,18.695,-35.991},LeftElbow={40.018,-0.000,0.000},LeftHip={20.781,-12.000,-0.000},LeftKnee={20.819,-0.000,0.000},RightShoulder={57.494,-20.133,40.686},RightElbow={36.628,-0.000,0.000},RightHip={-18.391,0.485,0.000},RightKnee={32.038,-0.000,0.000}},
+{Waist={-17.804,14.761,7.913},Neck={11.848,-8.819,-5.935},LeftShoulder={53.283,18.993,-42.833},LeftElbow={26.334,-0.000,0.000},LeftHip={21.971,-12.000,-0.000},LeftKnee={25.877,-0.000,0.000},RightShoulder={45.297,-18.051,47.826},RightElbow={22.348,-0.000,0.000},RightHip={-18.986,-4.870,0.000},RightKnee={35.906,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-18.000,15.000,8.000},Neck={12.000,-9.000,-6.000},LeftShoulder={53.000,19.000,-43.000},LeftElbow={26.000,-0.000,0.000},LeftHip={22.000,-12.000,-0.000},LeftKnee={26.000,-0.000,0.000},RightShoulder={45.000,-18.000,48.000},RightElbow={22.000,-0.000,0.000},RightHip={-19.000,-5.000,0.000},RightKnee={36.000,-0.000,0.000}},
+{Waist={-17.683,14.627,7.890},Neck={11.765,-8.738,-5.917},LeftShoulder={53.110,18.999,-42.732},LeftElbow={26.524,-0.000,0.000},LeftHip={21.940,-11.988,0.000},LeftKnee={25.840,-0.000,0.000},RightShoulder={45.124,-17.925,47.623},RightElbow={22.455,-0.000,0.000},RightHip={-18.929,-4.821,-0.000},RightKnee={35.835,-0.000,0.000}},
+{Waist={-15.577,12.156,7.157},Neck={10.209,-6.999,-5.368},LeftShoulder={53.843,18.975,-40.896},LeftElbow={30.003,-0.000,0.000},LeftHip={21.511,-11.893,0.000},LeftKnee={24.743,-0.000,0.000},RightShoulder={45.948,-17.400,45.057},RightElbow={25.476,-0.000,0.000},RightHip={-18.428,-3.631,-0.000},RightKnee={34.691,-0.000,0.000}},
+{Waist={-12.037,8.000,5.926},Neck={7.593,-4.074,-4.444},LeftShoulder={55.074,18.889,-37.639},LeftElbow={35.852,-0.000,0.000},LeftHip={20.698,-11.681,0.000},LeftKnee={22.796,-0.000,0.000},RightShoulder={47.333,-16.445,40.572},RightElbow={30.556,-0.000,0.000},RightHip={-17.508,-1.630,-0.000},RightKnee={32.620,-0.000,0.000}},
+{Waist={-7.696,2.904,4.416},Neck={4.384,-0.488,-3.312},LeftShoulder={56.584,18.698,-33.336},LeftElbow={43.024,-0.000,0.000},LeftHip={19.536,-11.331,0.000},LeftKnee={20.221,-0.000,0.000},RightShoulder={49.032,-15.141,34.764},RightElbow={36.784,-0.000,0.000},RightHip={-16.240,0.824,-0.000},RightKnee={29.818,-0.000,0.000}},
+{Waist={-3.188,-2.388,2.848},Neck={1.052,3.236,-2.136},LeftShoulder={58.152,18.361,-28.366},LeftElbow={50.472,-0.000,0.000},LeftHip={18.062,-10.817,0.000},LeftKnee={17.244,-0.000,0.000},RightShoulder={50.796,-13.572,28.230},RightElbow={43.252,-0.000,0.000},RightHip={-14.695,3.372,-0.000},RightKnee={26.480,-0.000,0.000}},
+{Waist={0.853,-7.131,1.443},Neck={-1.935,6.574,-1.082},LeftShoulder={59.557,17.837,-23.107},LeftElbow={57.148,-0.000,0.000},LeftHip={16.311,-10.118,0.000},LeftKnee={14.089,-0.000,0.000},RightShoulder={52.377,-11.820,21.565},RightElbow={49.049,-0.000,0.000},RightHip={-12.943,5.656,-0.000},RightKnee={22.800,-0.000,0.000}},
+{Waist={3.792,-10.582,0.420},Neck={-4.107,9.002,-0.315},LeftShoulder={60.580,17.084,-17.935},LeftElbow={62.005,-0.000,0.000},LeftHip={14.319,-9.209,0.000},LeftKnee={10.979,-0.000,0.000},RightShoulder={53.527,-9.967,15.366},RightElbow={53.267,-0.000,0.000},RightHip={-11.055,7.317,-0.000},RightKnee={18.973,-0.000,0.000}},
+{Waist={4.997,-11.996,0.001},Neck={-4.998,9.997,-0.001},LeftShoulder={60.999,16.062,-13.228},LeftElbow={63.995,-0.000,0.000},LeftHip={12.121,-8.067,0.000},LeftKnee={8.138,-0.000,0.000},RightShoulder={53.999,-8.097,10.230},RightElbow={54.995,-0.000,0.000},RightHip={-9.103,7.998,-0.000},RightKnee={15.194,-0.000,0.000}},
+{Waist={4.746,-11.391,-0.000},Neck={-4.746,9.493,0.000},LeftShoulder={57.906,14.349,-9.299},LeftElbow={60.754,-0.000,0.000},LeftHip={9.767,-6.690,0.000},LeftKnee={5.754,-0.000,0.000},RightShoulder={51.261,-6.289,6.442},RightElbow={52.211,-0.000,0.000},RightHip={-7.158,7.594,-0.000},RightKnee={11.641,-0.000,0.000}},
+{Waist={4.042,-9.700,-0.000},Neck={-4.042,8.083,0.000},LeftShoulder={49.309,11.736,-6.167},LeftElbow={51.734,-0.000,0.000},LeftHip={7.382,-5.176,0.000},LeftKnee={3.839,-0.000,0.000},RightShoulder={43.650,-4.603,3.728},RightElbow={44.459,-0.000,0.000},RightHip={-5.298,6.467,-0.000},RightKnee={8.416,-0.000,0.000}},
+{Waist={3.064,-7.353,-0.000},Neck={-3.064,6.128,0.000},LeftShoulder={37.379,8.644,-3.761},LeftElbow={39.217,-0.000,0.000},LeftHip={5.108,-3.652,0.000},LeftKnee={2.357,-0.000,0.000},RightShoulder={33.089,-3.097,1.909},RightElbow={33.702,-0.000,0.000},RightHip={-3.600,4.902,-0.000},RightKnee={5.598,-0.000,0.000}},
+{Waist={1.992,-4.780,-0.000},Neck={-1.992,3.984,0.000},LeftShoulder={24.300,5.500,-2.011},LeftElbow={25.495,-0.000,0.000},LeftHip={3.089,-2.245,0.000},LeftKnee={1.269,-0.000,0.000},RightShoulder={21.511,-1.827,0.805},RightElbow={21.910,-0.000,0.000},RightHip={-2.142,3.187,-0.000},RightKnee={3.269,-0.000,0.000}},
+{Waist={1.005,-2.411,-0.000},Neck={-1.005,2.009,0.000},LeftShoulder={12.255,2.728,-0.847},LeftElbow={12.858,-0.000,0.000},LeftHip={1.469,-1.083,0.000},LeftKnee={0.539,-0.000,0.000},RightShoulder={10.849,-0.850,0.239},RightElbow={11.050,-0.000,0.000},RightHip={-1.004,1.607,-0.000},RightKnee={1.506,-0.000,0.000}},
+{Waist={0.281,-0.674,-0.000},Neck={-0.281,0.562,0.000},LeftShoulder={3.428,0.753,-0.200},LeftElbow={3.596,-0.000,0.000},LeftHip={0.391,-0.292,0.000},LeftKnee={0.129,-0.000,0.000},RightShoulder={3.034,-0.222,0.030},RightElbow={3.091,-0.000,0.000},RightHip={-0.264,0.450,-0.000},RightKnee={0.390,-0.000,0.000}},
+{Waist={0.000,-0.000,0.000},Neck={0.000,-0.000,0.000},LeftShoulder={0.000,-0.000,0.000},LeftElbow={0.000,-0.000,0.000},LeftHip={0.000,-0.000,0.000},LeftKnee={0.000,-0.000,0.000},RightShoulder={0.000,-0.000,0.000},RightElbow={0.000,-0.000,0.000},RightHip={0.000,-0.000,0.000},RightKnee={0.000,-0.000,0.000}},
+},
+PerfectBlock={
+{Waist={5.000,-12.000,0.000},Neck={-5.000,10.000,0.000},LeftShoulder={61.000,16.000,-13.000},LeftElbow={64.000,-0.000,0.000},LeftHip={12.000,-8.000,0.000},LeftKnee={8.000,-0.000,0.000},RightShoulder={54.000,-8.000,10.000},RightElbow={55.000,-0.000,0.000},RightHip={-9.000,8.000,-0.000},RightKnee={15.000,-0.000,0.000}},
+{Waist={5.230,-12.346,-0.230},Neck={-5.230,10.346,0.173},LeftShoulder={62.786,16.115,-13.403},LeftElbow={64.461,-0.000,0.000},LeftHip={12.346,-8.230,-0.000},LeftKnee={8.058,-0.000,0.000},RightShoulder={55.843,-8.979,10.806},RightElbow={55.864,-0.000,0.000},RightHip={-9.461,8.288,0.000},RightKnee={15.461,-0.000,0.000}},
+{Waist={5.822,-13.234,-0.822},Neck={-5.822,11.234,0.617},LeftShoulder={67.373,16.411,-14.439},LeftElbow={65.645,-0.000,0.000},LeftHip={13.234,-8.822,-0.000},LeftKnee={8.206,-0.000,0.000},RightShoulder={60.579,-11.495,12.878},RightElbow={58.084,-0.000,0.000},RightHip={-10.645,9.028,0.000},RightKnee={16.645,-0.000,0.000}},
+{Waist={6.627,-14.440,-1.627},Neck={-6.627,12.440,1.220},LeftShoulder={73.609,16.813,-15.847},LeftElbow={67.254,-0.000,0.000},LeftHip={14.440,-9.627,-0.000},LeftKnee={8.407,-0.000,0.000},RightShoulder={67.016,-14.915,15.694},RightElbow={61.101,-0.000,0.000},RightHip={-12.254,10.034,0.000},RightKnee={18.254,-0.000,0.000}},
+{Waist={7.495,-15.743,-2.495},Neck={-7.495,13.743,1.872},LeftShoulder={80.339,17.248,-17.367},LeftElbow={68.991,-0.000,0.000},LeftHip={15.743,-10.495,-0.000},LeftKnee={8.624,-0.000,0.000},RightShoulder={73.963,-18.605,18.734},RightElbow={64.358,-0.000,0.000},RightHip={-13.991,11.119,0.000},RightKnee={19.991,-0.000,0.000}},
+{Waist={8.279,-16.918,-3.279},Neck={-8.279,14.918,2.459},LeftShoulder={86.410,17.639,-18.738},LeftElbow={70.557,-0.000,0.000},LeftHip={16.918,-11.279,-0.000},LeftKnee={8.820,-0.000,0.000},RightShoulder={80.230,-21.935,21.476},RightElbow={67.295,-0.000,0.000},RightHip={-15.557,12.098,0.000},RightKnee={21.557,-0.000,0.000}},
+{Waist={8.828,-17.742,-3.828},Neck={-8.828,15.742,2.871},LeftShoulder={90.668,17.914,-19.699},LeftElbow={71.656,-0.000,0.000},LeftHip={17.742,-11.828,-0.000},LeftKnee={8.957,-0.000,0.000},RightShoulder={84.625,-24.270,23.398},RightElbow={69.355,-0.000,0.000},RightHip={-16.656,12.785,0.000},RightKnee={22.656,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={9.000,-18.000,-4.000},Neck={-9.000,16.000,3.000},LeftShoulder={92.000,18.000,-20.000},LeftElbow={72.000,-0.000,0.000},LeftHip={18.000,-12.000,0.000},LeftKnee={9.000,-0.000,0.000},RightShoulder={86.000,-25.000,24.000},RightElbow={70.000,-0.000,0.000},RightHip={-17.000,13.000,-0.000},RightKnee={23.000,-0.000,0.000}},
+{Waist={8.991,-17.986,-3.991},Neck={-8.991,15.986,2.993},LeftShoulder={91.930,17.995,-19.984},LeftElbow={71.982,-0.000,0.000},LeftHip={17.986,-11.991,0.000},LeftKnee={8.998,-0.000,0.000},RightShoulder={85.927,-24.961,23.968},RightElbow={69.966,-0.000,0.000},RightHip={-16.982,12.989,-0.000},RightKnee={22.982,-0.000,0.000}},
+{Waist={8.828,-17.742,-3.828},Neck={-8.828,15.742,2.871},LeftShoulder={90.668,17.914,-19.699},LeftElbow={71.656,-0.000,0.000},LeftHip={17.742,-11.828,0.000},LeftKnee={8.957,-0.000,0.000},RightShoulder={84.625,-24.270,23.398},RightElbow={69.355,-0.000,0.000},RightHip={-16.656,12.785,-0.000},RightKnee={22.656,-0.000,0.000}},
+{Waist={8.495,-17.243,-3.495},Neck={-8.495,15.243,2.621},LeftShoulder={88.088,17.748,-19.117},LeftElbow={70.990,-0.000,0.000},LeftHip={17.243,-11.495,0.000},LeftKnee={8.874,-0.000,0.000},RightShoulder={81.962,-22.855,22.233},RightElbow={68.107,-0.000,0.000},RightHip={-15.990,12.369,-0.000},RightKnee={21.990,-0.000,0.000}},
+{Waist={8.036,-16.554,-3.036},Neck={-8.036,14.554,2.277},LeftShoulder={84.531,17.518,-18.313},LeftElbow={70.072,-0.000,0.000},LeftHip={16.554,-11.036,0.000},LeftKnee={8.759,-0.000,0.000},RightShoulder={78.290,-20.904,20.627},RightElbow={66.386,-0.000,0.000},RightHip={-15.072,11.795,-0.000},RightKnee={21.072,-0.000,0.000}},
+{Waist={7.495,-15.743,-2.495},Neck={-7.495,13.743,1.872},LeftShoulder={80.339,17.248,-17.367},LeftElbow={68.991,-0.000,0.000},LeftHip={15.743,-10.495,0.000},LeftKnee={8.624,-0.000,0.000},RightShoulder={73.963,-18.605,18.734},RightElbow={64.358,-0.000,0.000},RightHip={-13.991,11.119,-0.000},RightKnee={19.991,-0.000,0.000}},
+{Waist={6.917,-14.875,-1.917},Neck={-6.917,12.875,1.438},LeftShoulder={75.854,16.958,-16.354},LeftElbow={67.833,-0.000,0.000},LeftHip={14.875,-9.917,0.000},LeftKnee={8.479,-0.000,0.000},RightShoulder={69.334,-16.146,16.708},RightElbow={62.188,-0.000,0.000},RightHip={-12.833,10.396,-0.000},RightKnee={18.833,-0.000,0.000}},
+{Waist={6.344,-14.016,-1.344},Neck={-6.344,12.016,1.008},LeftShoulder={71.418,16.672,-15.353},LeftElbow={66.689,-0.000,0.000},LeftHip={14.016,-9.344,0.000},LeftKnee={8.336,-0.000,0.000},RightShoulder={64.754,-13.713,14.705},RightElbow={60.041,-0.000,0.000},RightHip={-11.689,9.680,-0.000},RightKnee={17.689,-0.000,0.000}},
+{Waist={5.822,-13.234,-0.822},Neck={-5.822,11.234,0.617},LeftShoulder={67.373,16.411,-14.439},LeftElbow={65.645,-0.000,0.000},LeftHip={13.234,-8.822,0.000},LeftKnee={8.206,-0.000,0.000},RightShoulder={60.579,-11.495,12.878},RightElbow={58.084,-0.000,0.000},RightHip={-10.645,9.028,-0.000},RightKnee={16.645,-0.000,0.000}},
+{Waist={5.395,-12.592,-0.395},Neck={-5.395,10.592,0.296},LeftShoulder={64.060,16.197,-13.691},LeftElbow={64.790,-0.000,0.000},LeftHip={12.592,-8.395,0.000},LeftKnee={8.099,-0.000,0.000},RightShoulder={57.159,-9.678,11.382},RightElbow={56.481,-0.000,0.000},RightHip={-9.790,8.494,-0.000},RightKnee={15.790,-0.000,0.000}},
+{Waist={5.106,-12.159,-0.106},Neck={-5.106,10.159,0.080},LeftShoulder={61.822,16.053,-13.186},LeftElbow={64.212,-0.000,0.000},LeftHip={12.159,-8.106,0.000},LeftKnee={8.027,-0.000,0.000},RightShoulder={54.849,-8.451,10.371},RightElbow={55.398,-0.000,0.000},RightHip={-9.212,8.133,-0.000},RightKnee={15.212,-0.000,0.000}},
+{Waist={5.000,-12.000,0.000},Neck={-5.000,10.000,0.000},LeftShoulder={61.000,16.000,-13.000},LeftElbow={64.000,-0.000,0.000},LeftHip={12.000,-8.000,0.000},LeftKnee={8.000,-0.000,0.000},RightShoulder={54.000,-8.000,10.000},RightElbow={55.000,-0.000,0.000},RightHip={-9.000,8.000,-0.000},RightKnee={15.000,-0.000,0.000}},
+},
+Feint={
+{Waist={5.000,-12.000,0.000},Neck={-5.000,10.000,0.000},LeftShoulder={61.000,16.000,-13.000},LeftElbow={64.000,-0.000,0.000},LeftHip={12.000,-8.000,0.000},LeftKnee={8.000,-0.000,0.000},RightShoulder={54.000,-8.000,10.000},RightElbow={55.000,-0.000,0.000},RightHip={-9.000,8.000,-0.000},RightKnee={15.000,-0.000,0.000}},
+{Waist={5.943,-13.384,-0.692},Neck={-5.440,10.880,0.503},LeftShoulder={61.818,16.189,-13.189},LeftElbow={63.686,-0.000,0.000},LeftHip={12.880,-8.252,-0.000},LeftKnee={8.943,-0.000,0.000},RightShoulder={51.736,-9.195,10.692},RightElbow={56.761,-0.000,0.000},RightHip={-10.195,8.629,0.000},RightKnee={16.509,-0.000,0.000}},
+{Waist={8.346,-16.907,-2.453},Neck={-6.561,13.123,1.784},LeftShoulder={63.899,16.669,-13.669},LeftElbow={62.885,-0.000,0.000},LeftHip={15.123,-8.892,-0.000},LeftKnee={11.346,-0.000,0.000},RightShoulder={45.971,-12.238,12.453},RightElbow={61.245,-0.000,0.000},RightHip={-13.238,10.230,0.000},RightKnee={20.353,-0.000,0.000}},
+{Waist={11.565,-21.628,-4.814},Neck={-8.064,16.127,3.501},LeftShoulder={66.689,17.313,-14.313},LeftElbow={61.812,-0.000,0.000},LeftHip={18.127,-9.751,-0.000},LeftKnee={14.565,-0.000,0.000},RightShoulder={38.245,-16.315,14.814},RightElbow={67.254,-0.000,0.000},RightHip={-17.315,12.376,0.000},RightKnee={25.503,-0.000,0.000}},
+{Waist={14.959,-26.606,-7.303},Neck={-9.647,19.295,5.311},LeftShoulder={69.631,17.992,-14.992},LeftElbow={60.680,-0.000,0.000},LeftHip={21.295,-10.656,-0.000},LeftKnee={17.959,-0.000,0.000},RightShoulder={30.099,-20.615,17.303},RightElbow={73.590,-0.000,0.000},RightHip={-21.615,14.639,0.000},RightKnee={30.934,-0.000,0.000}},
+{Waist={17.886,-30.900,-9.450},Neck={-11.014,22.027,6.873},LeftShoulder={72.168,18.577,-15.577},LeftElbow={59.705,-0.000,0.000},LeftHip={24.027,-11.436,-0.000},LeftKnee={20.886,-0.000,0.000},RightShoulder={23.073,-24.323,19.450},RightElbow={79.054,-0.000,0.000},RightHip={-25.323,16.591,0.000},RightKnee={35.618,-0.000,0.000}},
+{Waist={19.705,-33.567,-10.784},Neck={-11.862,23.725,7.843},LeftShoulder={73.744,18.941,-15.941},LeftElbow={59.098,-0.000,0.000},LeftHip={25.725,-11.921,-0.000},LeftKnee={22.705,-0.000,0.000},RightShoulder={18.708,-26.626,20.784},RightElbow={82.449,-0.000,0.000},RightHip={-27.626,17.803,0.000},RightKnee={38.528,-0.000,0.000}},
+{Waist={20.000,-34.000,-11.000},Neck={-12.000,24.000,8.000},LeftShoulder={74.000,19.000,-16.000},LeftElbow={59.000,-0.000,0.000},LeftHip={26.000,-12.000,0.000},LeftKnee={23.000,-0.000,0.000},RightShoulder={18.000,-27.000,21.000},RightElbow={83.000,-0.000,0.000},RightHip={-28.000,18.000,0.000},RightKnee={39.000,-0.000,0.000}},
+{Waist={20.000,-34.000,-11.000},Neck={-12.000,24.000,8.000},LeftShoulder={74.000,19.000,-16.000},LeftElbow={59.000,-0.000,0.000},LeftHip={26.000,-12.000,0.000},LeftKnee={23.000,-0.000,0.000},RightShoulder={18.000,-27.000,21.000},RightElbow={83.000,-0.000,0.000},RightHip={-28.000,18.000,0.000},RightKnee={39.000,-0.000,0.000}},
+{Waist={20.000,-34.000,-11.000},Neck={-12.000,24.000,8.000},LeftShoulder={74.000,19.000,-16.000},LeftElbow={59.000,-0.000,0.000},LeftHip={26.000,-12.000,0.000},LeftKnee={23.000,-0.000,0.000},RightShoulder={18.000,-27.000,21.000},RightElbow={83.000,-0.000,0.000},RightHip={-28.000,18.000,0.000},RightKnee={39.000,-0.000,0.000}},
+{Waist={20.000,-34.000,-11.000},Neck={-12.000,24.000,8.000},LeftShoulder={74.000,19.000,-16.000},LeftElbow={59.000,-0.000,0.000},LeftHip={26.000,-12.000,0.000},LeftKnee={23.000,-0.000,0.000},RightShoulder={18.000,-27.000,21.000},RightElbow={83.000,-0.000,0.000},RightHip={-28.000,18.000,0.000},RightKnee={39.000,-0.000,0.000}},
+{Waist={19.994,-33.992,-10.994},Neck={-11.998,23.995,7.995},LeftShoulder={74.000,19.000,-16.000},LeftElbow={59.003,-0.000,0.000},LeftHip={25.996,-11.999,0.000},LeftKnee={22.995,-0.000,0.000},RightShoulder={18.021,-26.993,20.997},RightElbow={82.996,-0.000,0.000},RightHip={-27.993,17.997,-0.000},RightKnee={38.992,-0.000,0.000}},
+{Waist={19.236,-32.961,-10.185},Neck={-11.690,23.380,7.407},LeftShoulder={73.940,18.986,-15.986},LeftElbow={59.370,-0.000,0.000},LeftHip={25.414,-11.912,0.000},LeftKnee={22.288,-0.000,0.000},RightShoulder={20.667,-26.061,20.550},RightElbow={82.367,-0.000,0.000},RightHip={-27.079,17.572,-0.000},RightKnee={37.899,-0.000,0.000}},
+{Waist={17.428,-30.470,-8.350},Neck={-10.938,21.877,6.072},LeftShoulder={73.576,18.902,-15.902},LeftElbow={60.205,-0.000,0.000},LeftHip={23.981,-11.661,0.000},LeftKnee={20.584,-0.000,0.000},RightShoulder={26.674,-23.828,19.443},RightElbow={80.577,-0.000,0.000},RightHip={-24.881,16.528,-0.000},RightKnee={35.249,-0.000,0.000}},
+{Waist={14.890,-26.917,-5.958},Neck={-9.851,19.701,4.333},LeftShoulder={72.631,18.684,-15.684},LeftElbow={61.292,-0.000,0.000},LeftHip={21.878,-11.226,0.000},LeftKnee={18.155,-0.000,0.000},RightShoulder={34.502,-20.674,17.811},RightElbow={77.492,-0.000,0.000},RightHip={-21.762,15.005,-0.000},RightKnee={31.441,-0.000,0.000}},
+{Waist={11.943,-22.696,-3.480},Neck={-8.533,17.066,2.531},LeftShoulder={70.826,18.268,-15.268},LeftElbow={62.418,-0.000,0.000},LeftHip={19.286,-10.584,0.000},LeftKnee={15.273,-0.000,0.000},RightShoulder={42.609,-16.978,15.788},RightElbow={72.978,-0.000,0.000},RightHip={-18.088,13.142,-0.000},RightKnee={26.878,-0.000,0.000}},
+{Waist={8.909,-18.204,-1.388},Neck={-7.093,14.187,1.010},LeftShoulder={67.883,17.588,-14.588},LeftElbow={63.369,-0.000,0.000},LeftHip={16.388,-9.715,0.000},LeftKnee={12.212,-0.000,0.000},RightShoulder={49.457,-13.120,13.505},RightElbow={66.902,-0.000,0.000},RightHip={-14.221,11.077,-0.000},RightKnee={21.961,-0.000,0.000}},
+{Waist={6.109,-13.837,-0.152},Neck={-5.638,11.276,0.110},LeftShoulder={63.525,16.583,-13.583},LeftElbow={63.931,-0.000,0.000},LeftHip={13.366,-8.596,0.000},LeftKnee={9.244,-0.000,0.000},RightShoulder={53.503,-9.480,11.099},RightElbow={59.130,-0.000,0.000},RightHip={-10.525,8.950,-0.000},RightKnee={17.090,-0.000,0.000}},
+{Waist={3.851,-9.978,-0.000},Neck={-4.271,8.543,0.000},LeftShoulder={57.069,15.055,-12.114},LeftElbow={62.741,-0.000,0.000},LeftHip={10.398,-7.212,0.000},LeftKnee={6.635,-0.000,0.000},RightShoulder={52.938,-6.425,8.700},RightElbow={49.559,-0.000,0.000},RightHip={-7.352,6.897,-0.000},RightKnee={12.657,-0.000,0.000}},
+{Waist={2.229,-6.796,-0.000},Neck={-3.055,6.111,0.000},LeftShoulder={47.031,12.505,-9.928},LeftElbow={54.981,-0.000,0.000},LeftHip={7.622,-5.633,0.000},LeftKnee={4.496,-0.000,0.000},RightShoulder={46.390,-4.083,6.421},RightElbow={38.673,-0.000,0.000},RightHip={-4.838,5.013,-0.000},RightKnee={8.856,-0.000,0.000}},
+{Waist={1.141,-4.264,-0.000},Neck={-2.013,4.025,0.000},LeftShoulder={34.835,9.316,-7.324},LeftElbow={42.491,-0.000,0.000},LeftHip={5.135,-4.004,0.000},LeftKnee={2.806,-0.000,0.000},RightShoulder={35.852,-2.370,4.352},RightElbow={27.475,-0.000,0.000},RightHip={-2.925,3.351,-0.000},RightKnee={5.711,-0.000,0.000}},
+{Waist={0.481,-2.350,-0.000},Neck={-1.164,2.328,0.000},LeftShoulder={22.259,5.978,-4.665},LeftElbow={28.009,-0.000,0.000},LeftHip={3.033,-2.477,0.000},LeftKnee={1.538,-0.000,0.000},RightShoulder={23.633,-1.197,2.584},RightElbow={16.987,-0.000,0.000},RightHip={-1.549,1.965,-0.000},RightKnee={3.236,-0.000,0.000}},
+{Waist={0.143,-1.023,-0.000},Neck={-0.532,1.063,0.000},LeftShoulder={11.077,2.985,-2.316},LeftElbow={14.274,-0.000,0.000},LeftHip={1.412,-1.201,0.000},LeftKnee={0.666,-0.000,0.000},RightShoulder={12.044,-0.471,1.209},RightElbow={8.231,-0.000,0.000},RightHip={-0.646,0.909,-0.000},RightKnee={1.449,-0.000,0.000}},
+{Waist={0.018,-0.250,-0.000},Neck={-0.136,0.273,0.000},LeftShoulder={3.065,0.828,-0.640},LeftElbow={4.025,-0.000,0.000},LeftHip={0.369,-0.325,0.000},LeftKnee={0.162,-0.000,0.000},RightShoulder={3.396,-0.103,0.317},RightElbow={2.228,-0.000,0.000},RightHip={-0.151,0.236,-0.000},RightKnee={0.365,-0.000,0.000}},
+{Waist={0.000,-0.000,0.000},Neck={0.000,-0.000,0.000},LeftShoulder={0.000,-0.000,0.000},LeftElbow={0.000,-0.000,0.000},LeftHip={0.000,-0.000,0.000},LeftKnee={0.000,-0.000,0.000},RightShoulder={0.000,-0.000,0.000},RightElbow={0.000,-0.000,0.000},RightHip={0.000,-0.000,0.000},RightKnee={0.000,-0.000,0.000}},
+},
+Revive={
+{Waist={33.000,-12.000,-6.000},Neck={-8.000,8.000,0.000},LeftShoulder={56.000,17.000,-9.000},LeftElbow={26.000,-0.000,0.000},LeftHip={24.000,-9.000,-0.000},LeftKnee={91.000,-0.000,0.000},RightShoulder={67.000,-8.000,10.000},RightElbow={25.000,-0.000,0.000},RightHip={52.000,7.000,0.000},RightKnee={74.000,-0.000,0.000}},
+{Waist={31.985,-10.247,-5.262},Neck={-7.908,6.708,0.092},LeftShoulder={57.200,16.169,-9.092},LeftElbow={27.938,-0.000,0.000},LeftHip={24.369,-8.908,-0.000},LeftKnee={90.815,-0.000,0.000},RightShoulder={65.893,-6.800,9.815},RightElbow={27.584,-0.000,0.000},RightHip={51.815,6.723,0.000},RightKnee={74.185,-0.000,0.000}},
+{Waist={29.520,-5.988,-3.469},Neck={-7.684,3.570,0.316},LeftShoulder={60.113,14.152,-9.316},LeftElbow={32.645,-0.000,0.000},LeftHip={25.266,-8.684,-0.000},LeftKnee={90.367,-0.000,0.000},RightShoulder={63.203,-3.887,9.367},RightElbow={33.859,-0.000,0.000},RightHip={51.367,6.051,0.000},RightKnee={74.633,-0.000,0.000}},
+{Waist={26.474,-0.728,-1.254},Neck={-7.407,-0.306,0.593},LeftShoulder={63.712,11.661,-9.593},LeftElbow={38.458,-0.000,0.000},LeftHip={26.373,-8.407,-0.000},LeftKnee={89.813,-0.000,0.000},RightShoulder={59.881,-0.288,8.813},RightElbow={41.611,-0.000,0.000},RightHip={50.813,5.220,0.000},RightKnee={75.187,-0.000,0.000}},
+{Waist={23.719,4.031,0.750},Neck={-7.156,-3.813,0.844},LeftShoulder={66.969,9.406,-9.844},LeftElbow={43.719,-0.000,0.000},LeftHip={27.375,-8.156,-0.000},LeftKnee={89.312,-0.000,0.000},RightShoulder={56.875,2.969,8.312},RightElbow={48.625,-0.000,0.000},RightHip={50.313,4.469,0.000},RightKnee={75.687,-0.000,0.000}},
+{Waist={22.124,6.787,1.910},Neck={-7.011,-5.843,0.989},LeftShoulder={68.854,8.101,-9.989},LeftElbow={46.764,-0.000,0.000},LeftHip={27.955,-8.011,-0.000},LeftKnee={89.022,-0.000,0.000},RightShoulder={55.135,4.854,8.022},RightElbow={52.686,-0.000,0.000},RightHip={50.022,4.034,0.000},RightKnee={75.978,-0.000,0.000}},
+{Waist={22.377,6.348,1.726},Neck={-7.034,-5.520,0.966},LeftShoulder={68.554,8.309,-9.966},LeftElbow={46.280,-0.000,0.000},LeftHip={27.863,-8.034,0.000},LeftKnee={89.069,-0.000,0.000},RightShoulder={55.412,4.554,8.069},RightElbow={52.040,-0.000,0.000},RightHip={50.069,4.103,-0.000},RightKnee={75.931,-0.000,0.000}},
+{Waist={24.075,3.416,0.491},Neck={-7.189,-3.359,0.811},LeftShoulder={66.548,9.698,-9.811},LeftElbow={43.039,-0.000,0.000},LeftHip={27.246,-8.189,0.000},LeftKnee={89.377,-0.000,0.000},RightShoulder={57.263,2.548,8.377},RightElbow={47.719,-0.000,0.000},RightHip={50.377,4.566,-0.000},RightKnee={75.623,-0.000,0.000}},
+{Waist={26.587,-0.923,-1.336},Neck={-7.417,-0.162,0.583},LeftShoulder={63.579,11.753,-9.583},LeftElbow={38.243,-0.000,0.000},LeftHip={26.332,-8.417,0.000},LeftKnee={89.834,-0.000,0.000},RightShoulder={60.004,-0.421,8.834},RightElbow={41.324,-0.000,0.000},RightHip={50.834,5.251,-0.000},RightKnee={75.166,-0.000,0.000}},
+{Waist={29.303,-5.615,-3.311},Neck={-7.664,3.295,0.336},LeftShoulder={60.369,13.975,-9.336},LeftElbow={33.058,-0.000,0.000},LeftHip={25.344,-8.664,0.000},LeftKnee={90.328,-0.000,0.000},RightShoulder={62.967,-3.631,9.328},RightElbow={34.410,-0.000,0.000},RightHip={51.328,5.992,-0.000},RightKnee={74.672,-0.000,0.000}},
+{Waist={31.612,-9.602,-4.990},Neck={-7.874,6.233,0.126},LeftShoulder={57.641,15.864,-9.126},LeftElbow={28.650,-0.000,0.000},LeftHip={24.505,-8.874,0.000},LeftKnee={90.748,-0.000,0.000},RightShoulder={65.486,-6.359,9.748},RightElbow={28.534,-0.000,0.000},RightHip={51.748,6.621,-0.000},RightKnee={74.252,-0.000,0.000}},
+{Waist={32.902,-11.831,-5.929},Neck={-7.991,7.875,0.009},LeftShoulder={56.116,16.920,-9.009},LeftElbow={26.187,-0.000,0.000},LeftHip={24.036,-8.991,0.000},LeftKnee={90.982,-0.000,0.000},RightShoulder={66.893,-7.884,9.982},RightElbow={25.250,-0.000,0.000},RightHip={51.982,6.973,-0.000},RightKnee={74.018,-0.000,0.000}},
+{Waist={32.706,-11.493,-5.786},Neck={-7.973,7.626,0.027},LeftShoulder={56.347,16.760,-9.027},LeftElbow={26.561,-0.000,0.000},LeftHip={24.107,-8.973,-0.000},LeftKnee={90.947,-0.000,0.000},RightShoulder={66.680,-7.653,9.947},RightElbow={25.748,-0.000,0.000},RightHip={51.947,6.920,0.000},RightKnee={74.053,-0.000,0.000}},
+{Waist={31.356,-9.161,-4.804},Neck={-7.851,5.908,0.149},LeftShoulder={57.943,15.655,-9.149},LeftElbow={29.138,-0.000,0.000},LeftHip={24.598,-8.851,-0.000},LeftKnee={90.701,-0.000,0.000},RightShoulder={65.207,-6.057,9.701},RightElbow={29.185,-0.000,0.000},RightHip={51.701,6.552,0.000},RightKnee={74.299,-0.000,0.000}},
+{Waist={29.282,-5.578,-3.296},Neck={-7.662,3.268,0.338},LeftShoulder={60.394,13.958,-9.338},LeftElbow={33.098,-0.000,0.000},LeftHip={25.352,-8.662,-0.000},LeftKnee={90.324,-0.000,0.000},RightShoulder={62.944,-3.606,9.324},RightElbow={34.464,-0.000,0.000},RightHip={51.324,5.986,0.000},RightKnee={74.676,-0.000,0.000}},
+{Waist={26.897,-1.459,-1.562},Neck={-7.445,0.233,0.555},LeftShoulder={63.212,12.007,-9.555},LeftElbow={37.650,-0.000,0.000},LeftHip={26.219,-8.445,-0.000},LeftKnee={89.890,-0.000,0.000},RightShoulder={60.343,-0.788,8.890},RightElbow={40.534,-0.000,0.000},RightHip={50.890,5.336,0.000},RightKnee={75.110,-0.000,0.000}},
+{Waist={24.616,2.481,0.097},Neck={-7.238,-2.670,0.762},LeftShoulder={65.908,10.141,-9.762},LeftElbow={42.005,-0.000,0.000},LeftHip={27.049,-8.238,-0.000},LeftKnee={89.476,-0.000,0.000},RightShoulder={57.854,1.908,8.476},RightElbow={46.340,-0.000,0.000},RightHip={50.476,4.714,0.000},RightKnee={75.524,-0.000,0.000}},
+{Waist={22.852,5.528,1.380},Neck={-7.077,-4.915,0.923},LeftShoulder={67.993,8.697,-9.923},LeftElbow={45.373,-0.000,0.000},LeftHip={27.690,-8.077,-0.000},LeftKnee={89.155,-0.000,0.000},RightShoulder={55.930,3.993,8.155},RightElbow={50.830,-0.000,0.000},RightHip={50.155,4.232,0.000},RightKnee={75.845,-0.000,0.000}},
+{Waist={22.019,6.967,1.986},Neck={-7.002,-5.975,0.998},LeftShoulder={68.977,8.016,-9.998},LeftElbow={46.963,-0.000,0.000},LeftHip={27.993,-8.002,-0.000},LeftKnee={89.004,-0.000,0.000},RightShoulder={55.021,4.977,8.004},RightElbow={52.951,-0.000,0.000},RightHip={50.004,4.005,0.000},RightKnee={75.996,-0.000,0.000}},
+{Waist={22.609,5.948,1.557},Neck={-7.055,-5.224,0.945},LeftShoulder={68.280,8.499,-9.945},LeftElbow={45.837,-0.000,0.000},LeftHip={27.778,-8.055,0.000},LeftKnee={89.111,-0.000,0.000},RightShoulder={55.665,4.280,8.111},RightElbow={51.449,-0.000,0.000},RightHip={50.111,4.166,-0.000},RightKnee={75.889,-0.000,0.000}},
+{Waist={24.577,2.549,0.126},Neck={-7.234,-2.721,0.766},LeftShoulder={65.955,10.108,-9.766},LeftElbow={42.081,-0.000,0.000},LeftHip={27.063,-8.234,0.000},LeftKnee={89.468,-0.000,0.000},RightShoulder={57.811,1.955,8.468},RightElbow={46.441,-0.000,0.000},RightHip={50.468,4.703,-0.000},RightKnee={75.532,-0.000,0.000}},
+{Waist={27.264,-2.093,-1.829},Neck={-7.479,0.700,0.521},LeftShoulder={62.778,12.307,-9.521},LeftElbow={36.950,-0.000,0.000},LeftHip={26.086,-8.479,0.000},LeftKnee={89.957,-0.000,0.000},RightShoulder={60.743,-1.222,8.957},RightElbow={39.600,-0.000,0.000},RightHip={50.957,5.436,-0.000},RightKnee={75.043,-0.000,0.000}},
+{Waist={30.007,-6.831,-3.824},Neck={-7.728,4.191,0.272},LeftShoulder={59.537,14.552,-9.272},LeftElbow={31.713,-0.000,0.000},LeftHip={25.088,-8.728,0.000},LeftKnee={90.456,-0.000,0.000},RightShoulder={63.735,-4.463,9.456},RightElbow={32.617,-0.000,0.000},RightHip={51.456,6.184,-0.000},RightKnee={74.544,-0.000,0.000}},
+{Waist={32.141,-10.516,-5.375},Neck={-7.922,6.907,0.078},LeftShoulder={57.015,16.297,-9.078},LeftElbow={27.640,-0.000,0.000},LeftHip={24.312,-8.922,0.000},LeftKnee={90.844,-0.000,0.000},RightShoulder={66.063,-6.985,9.844},RightElbow={27.186,-0.000,0.000},RightHip={51.844,6.766,-0.000},RightKnee={74.156,-0.000,0.000}},
+{Waist={33.000,-12.000,-6.000},Neck={-8.000,8.000,0.000},LeftShoulder={56.000,17.000,-9.000},LeftElbow={26.000,-0.000,0.000},LeftHip={24.000,-9.000,-0.000},LeftKnee={91.000,-0.000,0.000},RightShoulder={67.000,-8.000,10.000},RightElbow={25.000,-0.000,0.000},RightHip={52.000,7.000,0.000},RightKnee={74.000,-0.000,0.000}},
+},
+}
+]====]
+moduleBodyTakes.Parent = root
 local client = Instance.new("LocalScript")
 client.Name = "CombatAlphaClient"
 client.Source = [====[
@@ -1072,6 +1266,7 @@ local function melee()
 end
 local thirdPerson = false
 local originalMinZoom = p.CameraMinZoomDistance
+local lastPresentationShot = -math.huge
 local recoilPitch, recoilYaw = 0, 0
 local reducedMotion = false
 local baseFov = 75
@@ -1329,16 +1524,21 @@ local function bind(name, keys, fn, touch)
 	cosmeticPage:GetPropertyChangedSignal("Visible"):Connect(visibility)
 	root:GetAttributeChangedSignal("RoundActive"):Connect(visibility)
 	p:GetAttributeChangedSignal("InLobby"):Connect(visibility)
+	local heldTouch
 	button.InputBegan:Connect(function(input)
-		if input.UserInputType ~= Enum.UserInputType.Touch then
+		if heldTouch or input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
+		heldTouch = input
 		fn(Enum.UserInputState.Begin)
-		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+		local release
+		release = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
 			if
 				input.UserInputState == Enum.UserInputState.End
 				or input.UserInputState == Enum.UserInputState.Cancel
 			then
+				release:Disconnect()
+				heldTouch = nil
 				fn(Enum.UserInputState.End)
 			end
 		end)
@@ -1754,7 +1954,7 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 	if cam and not reducedMotion then
 		cam.CFrame *= CFrame.Angles(math.rad(recoilPitch), math.rad(recoilYaw), 0)
 	end
-	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion)
+	updateView(firstPerson, dt, zoom, recoilPitch, reducedMotion, os.clock() - lastPresentationShot)
 	local decay = math.exp(-dt * 19)
 	recoilPitch *= decay
 	recoilYaw *= decay
@@ -1856,7 +2056,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			and not preferences.flashes
 			and (cam.CFrame.Position - a).Magnitude <= (preferences.quality == "Low" and 45 or 95)
 		then
-			cosmeticEffects.play(workspace, a, b, false)
+			cosmeticEffects.play(workspace, a, b, UIS.TouchEnabled or preferences.quality == "Low")
 		end
 	elseif kind == "Streak" then
 		Audio.play("Streak")
@@ -1868,6 +2068,7 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 			end
 		end)
 	elseif kind == "Kick" then
+		lastPresentationShot = os.clock()
 		Audio.play(p:GetAttribute("Gun") or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
@@ -1879,33 +2080,12 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		if camera and (camera.CFrame.Position - a).Magnitude <= 80 then
 			Audio.play(b.Power)
 		end
-		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
-			return
-		end
-		local definition = require(root.Powers).Definitions[b.Power]
-		local cam = workspace.CurrentCamera
-		if not cam or (cam.CFrame.Position - a).Magnitude > 210 then
-			return
-		end
-		local part = Instance.new("Part")
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball
-		part.Size = b.Shape == "Warning" and Vector3.new(12, 0.12, 12)
-			or b.Shape == "Streak" and Vector3.new(0.3, 0.3, 9)
-			or Vector3.one * 4
-		part.Position = a
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.Color = Color3.fromRGB(table.unpack(definition.Color))
-		part.Material = Enum.Material.Neon
-		part.Transparency = 0.65
-		part.Parent = workspace
-		game:GetService("TweenService")
-			:Create(part, TweenInfo.new(b.Duration), { Transparency = 1, Size = part.Size * 1.4 })
-			:Play()
-		Debris:AddItem(part, b.Duration)
+		require(root.PowerEffects)(
+			a,
+			b,
+			UIS.TouchEnabled or preferences.quality == "Low",
+			reducedMotion or preferences.flashes
+		)
 	elseif kind == "Impact" then
 		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
 	elseif kind == "Notice" then
@@ -2210,9 +2390,11 @@ local function damage(p, v, amount, direction, impulse)
 		if vs.guardMeter == 0 then
 			setGuard(v, vs, nil)
 			vs.brokenUntil = now + 0.8
+			v:SetAttribute("GuardBreakEnd", workspace:GetServerTimeNow() + 0.8)
 			-- Restore enough stamina after the break to defend again.
 			remote:FireClient(v, "Notice", "GUARD BROKEN")
 		elseif perfect then
+			v:SetAttribute("ParryEnd", workspace:GetServerTimeNow() + 0.15)
 			remote:FireClient(v, "Notice", "PERFECT BLOCK")
 		else
 			remote:FireClient(v, "Notice", "BLOCKED")
@@ -2301,8 +2483,8 @@ end
 local function pose(p, id, startup, duration)
 	p:SetAttribute("PoseStartup", startup)
 	p:SetAttribute("PoseDuration", duration)
-	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 	p:SetAttribute("Pose", id)
+	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 end
 local function reset(p)
 	p:SetAttribute("SecondChanceMode", mode.SecondChance == true)
@@ -2344,6 +2526,8 @@ local function reset(p)
 	s.carryUntil = 0
 	p:SetAttribute("Sliding", false)
 	s.brokenUntil = 0
+	p:SetAttribute("ParryEnd", nil)
+	p:SetAttribute("GuardBreakEnd", nil)
 	s.recoveryUntil = 0
 	s.impulseUntil = 0
 	stop(p, s, os.clock())
@@ -3575,6 +3759,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "LockPower" and (not active or mode.Training) and participants[p] then
 		s.locked = true
 		p:SetAttribute("Locked", true)
+		remote:FireClient(p, "PowerConfirmed")
 		return
 	end
 	if
@@ -3780,6 +3965,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.weapon ~= "Gun" or s.stance or s.ammo >= g.Magazine or s.reserve <= 0 then
 			return
 		end
+		p:SetAttribute("EmptyReload", s.ammo == 0)
 		transition("Reload", s.ammo == 0 and g.Empty or g.Reload, function()
 			local transfer = math.min(g.Magazine - s.ammo, s.reserve)
 			s.ammo += transfer
@@ -6953,9 +7139,12 @@ function Cinema.play(gui, origin, deadline, reduced)
 			return
 		end
 		t = math.max(t, 0)
-		local position = origin:Lerp(high, math.clamp(t / 1.8, 0, 1))
+		local ascent = math.clamp(t / 1.8, 0, 1)
+		local position = origin:Lerp(high, 1 - (1 - ascent) ^ 2)
+		local charge = math.clamp((t - 1.5) / 0.55, 0, 1)
+		local quiet = reduced()
 		local size = t < 1.8 and 3
-			or t < 4.4 and 8 + (t - 1.8) * 9 + math.sin(t * 4) * 1.2
+			or t < 4.4 and 3 + (t - 1.8) * 11 + (quiet and 0 or math.sin((t - 1.8) * 4) * 1.2)
 			or t < 5 and 31 * (1 - (t - 4.4) / 0.6) + 2
 			or 4 + (t - 5) * 110
 		core.Position = position
@@ -6975,24 +7164,21 @@ function Cinema.play(gui, origin, deadline, reduced)
 			local radius = t < 5 and (size * 0.7 + index * 3) or math.max(1, (t - 5) * 90 - index * 9)
 			local angle = segment / segments * math.pi * 2 + t * 0.12
 			local tilt = CFrame.Angles(index * 0.6, 0, index * 0.35)
-			local point = tilt:PointToWorldSpace(Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius))
+
 			p.Size = Vector3.new(0.35, 0.35, math.max(0.4, radius * math.pi * 2 / segments))
-			p.CFrame = CFrame.new(high)
+			p.CFrame = CFrame.new(position)
 				* tilt
 				* CFrame.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 				* CFrame.Angles(0, -angle, 0)
-			p.Transparency = t >= 5 and math.clamp(0.5 + (t - 5) * 0.2, 0.5, 1) or 0.6
+			p.Transparency = t >= 5 and math.clamp(0.5 + (t - 5) * 0.2, 0.5, 1) or 1 - charge * 0.4
 		end
 		for i, p in sparks do
 			local angle = i * 2.399 + t * 0.4
 			local radius = t < 5 and 25 or 25 + (t - 5) * 35
-			p.Position = high + Vector3.new(
-				math.cos(angle) * radius,
-				math.sin(i * 3 + t) * radius * 0.6,
-				math.sin(angle) * radius
-			)
+			p.Position = high
+				+ Vector3.new(math.cos(angle) * radius, math.sin(i * 3 + t) * radius * 0.6, math.sin(angle) * radius)
 			p.Size = Vector3.one * (low and 0.6 or 1)
-			p.Transparency = math.clamp(0.35 + math.max(0, t - 5) * 0.26, 0, 1)
+			p.Transparency = math.max(1 - charge, math.clamp(0.35 + math.max(0, t - 5) * 0.26, 0, 1))
 		end
 		if t >= 5 and not played then
 			played = true
@@ -7354,7 +7540,7 @@ return function(gui, remote, root, training)
 		draw()
 	end)
 	remote.OnClientEvent:Connect(function(kind, id, build)
-		if kind == "OpenLocker" then
+		if kind == "OpenLocker" or kind == "PowerConfirmed" then
 			page.Visible = true
 			draw()
 		elseif kind == "Presets" then
@@ -7386,6 +7572,257 @@ return function(gui, remote, root, training)
 end
 ]====]
 moduleGunsmith.Parent = root
+local moduleHandlingTakes = Instance.new("ModuleScript")
+moduleHandlingTakes.Name = "HandlingTakes"
+moduleHandlingTakes.Source = [====[
+-- Generated by art/sample_handling.py. Reference takes retime to the equipped weapon.
+return {
+Fire={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00020,0.00310,0.02393,0.99999,-0.00379,0.00195,0.00382,0.99992,-0.01204,-0.00191,0.01205,0.99993),
+CFrame.new(-0.00059,0.00976,0.07656,0.99991,-0.01197,0.00657,0.01222,0.99919,-0.03846,-0.00611,0.03854,0.99924),
+CFrame.new(-0.00091,0.01618,0.12919,0.99973,-0.01990,0.01162,0.02062,0.99769,-0.06478,-0.01031,0.06500,0.99783),
+CFrame.new(-0.00103,0.01903,0.15310,0.99963,-0.02342,0.01406,0.02443,0.99676,-0.07670,-0.01221,0.07701,0.99696),
+CFrame.new(-0.00085,0.01882,0.15070,0.99967,-0.02198,0.01339,0.02293,0.99689,-0.07538,-0.01169,0.07566,0.99707),
+CFrame.new(-0.00039,0.01822,0.14406,0.99977,-0.01819,0.01164,0.01898,0.99724,-0.07174,-0.01031,0.07194,0.99736),
+CFrame.new(0.00026,0.01729,0.13404,0.99988,-0.01281,0.00922,0.01339,0.99771,-0.06624,-0.00835,0.06636,0.99776),
+CFrame.new(0.00102,0.01609,0.12151,0.99996,-0.00661,0.00651,0.00698,0.99821,-0.05936,-0.00611,0.05940,0.99822),
+CFrame.new(0.00179,0.01467,0.10731,0.99999,-0.00037,0.00389,0.00057,0.99867,-0.05158,-0.00386,0.05158,0.99866),
+CFrame.new(0.00247,0.01310,0.09232,0.99999,0.00510,0.00169,-0.00502,0.99905,-0.04340,-0.00191,0.04339,0.99906),
+CFrame.new(0.00295,0.01147,0.07739,0.99996,0.00898,0.00021,-0.00897,0.99934,-0.03534,-0.00052,0.03533,0.99938),
+CFrame.new(0.00314,0.00987,0.06338,0.99995,0.01047,-0.00029,-0.01047,0.99956,-0.02792,0.00000,0.02792,0.99961),
+CFrame.new(0.00308,0.00835,0.05098,0.99995,0.01026,-0.00022,-0.01027,0.99972,-0.02155,0.00000,0.02155,0.99977),
+CFrame.new(0.00291,0.00695,0.04026,0.99995,0.00969,-0.00016,-0.00970,0.99982,-0.01623,0.00000,0.01623,0.99987),
+CFrame.new(0.00265,0.00566,0.03109,0.99996,0.00883,-0.00010,-0.00884,0.99989,-0.01187,0.00000,0.01187,0.99993),
+CFrame.new(0.00233,0.00450,0.02336,0.99997,0.00776,-0.00006,-0.00776,0.99993,-0.00837,0.00000,0.00837,0.99996),
+CFrame.new(0.00196,0.00346,0.01697,0.99998,0.00653,-0.00004,-0.00653,0.99996,-0.00563,0.00000,0.00563,0.99998),
+CFrame.new(0.00157,0.00256,0.01179,0.99999,0.00524,-0.00002,-0.00524,0.99998,-0.00357,0.00000,0.00357,0.99999),
+CFrame.new(0.00118,0.00178,0.00772,0.99999,0.00394,-0.00001,-0.00394,0.99999,-0.00209,0.00000,0.00209,1.00000),
+CFrame.new(0.00081,0.00115,0.00464,1.00000,0.00271,-0.00000,-0.00271,1.00000,-0.00108,0.00000,0.00108,1.00000),
+CFrame.new(0.00049,0.00065,0.00244,1.00000,0.00164,-0.00000,-0.00164,1.00000,-0.00047,0.00000,0.00047,1.00000),
+CFrame.new(0.00023,0.00029,0.00101,1.00000,0.00078,-0.00000,-0.00078,1.00000,-0.00014,0.00000,0.00014,1.00000),
+CFrame.new(0.00006,0.00007,0.00023,1.00000,0.00021,-0.00000,-0.00021,1.00000,-0.00002,0.00000,0.00002,1.00000),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Reload={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01320,0.00727,0.01032,0.99900,0.04399,-0.00742,-0.04405,0.99899,-0.00884,0.00702,0.00916,0.99993),
+CFrame.new(0.03886,0.01979,0.03071,0.99128,0.12953,-0.02410,-0.13012,0.99119,-0.02469,0.02069,0.02761,0.99940),
+CFrame.new(0.05912,0.02818,0.04743,0.97960,0.19706,-0.03942,-0.19849,0.97942,-0.03651,0.03141,0.04359,0.99856),
+CFrame.new(0.07181,0.03275,0.05846,0.96963,0.23937,-0.05011,-0.24159,0.96937,-0.04430,0.03797,0.05506,0.99776),
+CFrame.new(0.07996,0.03541,0.06590,0.96211,0.26652,-0.05750,-0.26939,0.96174,-0.04977,0.04203,0.06337,0.99710),
+CFrame.new(0.08630,0.03733,0.07173,0.95562,0.28768,-0.06350,-0.29112,0.95517,-0.05376,0.04519,0.06986,0.99653),
+CFrame.new(0.09242,0.03905,0.07735,0.94883,0.30806,-0.06945,-0.31208,0.94833,-0.05725,0.04822,0.07599,0.99594),
+CFrame.new(0.09874,0.04070,0.08330,0.94123,0.32915,-0.07584,-0.33385,0.94066,-0.06089,0.05129,0.08264,0.99526),
+CFrame.new(0.10450,0.04209,0.08882,0.93379,0.34832,-0.08189,-0.35371,0.93315,-0.06419,0.05405,0.08891,0.99457),
+CFrame.new(0.10873,0.04303,0.09294,0.92799,0.36243,-0.08649,-0.36836,0.92729,-0.06658,0.05607,0.09364,0.99403),
+CFrame.new(0.11052,0.04341,0.09470,0.92545,0.36840,-0.08848,-0.37457,0.92473,-0.06758,0.05692,0.09568,0.99378),
+CFrame.new(0.10905,0.04310,0.09326,0.92754,0.36349,-0.08685,-0.36947,0.92684,-0.06678,0.05622,0.09403,0.99398),
+CFrame.new(0.10541,0.04230,0.08972,0.93256,0.35136,-0.08289,-0.35687,0.93191,-0.06476,0.05449,0.08998,0.99445),
+CFrame.new(0.10175,0.04144,0.08618,0.93740,0.33917,-0.07900,-0.34423,0.93679,-0.06265,0.05276,0.08593,0.99490),
+CFrame.new(0.09993,0.04100,0.08443,0.93973,0.33310,-0.07710,-0.33794,0.93915,-0.06158,0.05190,0.08392,0.99512),
+CFrame.new(0.09885,0.04073,0.08341,0.94110,0.32949,-0.07597,-0.33421,0.94052,-0.06098,0.05137,0.08278,0.99524),
+CFrame.new(0.09589,0.03998,0.08062,0.94473,0.31964,-0.07294,-0.32403,0.94419,-0.05931,0.04991,0.07967,0.99557),
+CFrame.new(0.08666,0.03743,0.07204,0.95524,0.28887,-0.06382,-0.29233,0.95480,-0.05390,0.04537,0.07015,0.99650),
+CFrame.new(0.06832,0.03154,0.05556,0.97258,0.22773,-0.04716,-0.22974,0.97231,-0.04273,0.03613,0.05239,0.99797),
+CFrame.new(0.05489,0.02652,0.04413,0.98246,0.18297,-0.03609,-0.18422,0.98226,-0.03493,0.02906,0.04097,0.99874),
+CFrame.new(0.03748,0.01916,0.02986,0.99190,0.12494,-0.02309,-0.12550,0.99179,-0.02474,0.01981,0.02744,0.99943),
+CFrame.new(0.01960,0.01059,0.01551,0.99780,0.06533,-0.01125,-0.06548,0.99776,-0.01344,0.01034,0.01415,0.99985),
+CFrame.new(0.00563,0.00317,0.00444,0.99982,0.01877,-0.00305,-0.01878,0.99982,-0.00397,0.00297,0.00403,0.99999),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+EmptyReload={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01686,0.00919,0.01320,0.99837,0.05619,-0.00961,-0.05630,0.99835,-0.01121,0.00897,0.01173,0.99989),
+CFrame.new(0.04609,0.02293,0.03658,0.98769,0.15362,-0.02934,-0.15446,0.98758,-0.02891,0.02453,0.03309,0.99915),
+CFrame.new(0.06573,0.03063,0.05310,0.97467,0.21910,-0.04487,-0.22091,0.97445,-0.04048,0.03486,0.04936,0.99817),
+CFrame.new(0.07718,0.03453,0.06333,0.96478,0.25725,-0.05493,-0.25989,0.96445,-0.04787,0.04066,0.06046,0.99734),
+CFrame.new(0.08490,0.03691,0.07044,0.95711,0.28299,-0.06215,-0.28630,0.95668,-0.05292,0.04448,0.06845,0.99666),
+CFrame.new(0.09194,0.03892,0.07690,0.94938,0.30645,-0.06897,-0.31043,0.94889,-0.05697,0.04799,0.07550,0.99599),
+CFrame.new(0.09922,0.04082,0.08375,0.94063,0.33073,-0.07633,-0.33549,0.94006,-0.06117,0.05152,0.08315,0.99520),
+CFrame.new(0.10564,0.04235,0.08993,0.93225,0.35214,-0.08312,-0.35767,0.93159,-0.06484,0.05460,0.09018,0.99443),
+CFrame.new(0.10976,0.04325,0.09395,0.92654,0.36585,-0.08763,-0.37193,0.92583,-0.06715,0.05656,0.09481,0.99389),
+CFrame.new(0.11012,0.04333,0.09431,0.92601,0.36708,-0.08804,-0.37320,0.92530,-0.06737,0.05673,0.09524,0.99384),
+CFrame.new(0.10663,0.04257,0.09090,0.93090,0.35544,-0.08421,-0.36110,0.93023,-0.06545,0.05507,0.09134,0.99430),
+CFrame.new(0.10223,0.04156,0.08664,0.93678,0.34076,-0.07950,-0.34588,0.93617,-0.06293,0.05298,0.08645,0.99485),
+CFrame.new(0.09993,0.04100,0.08443,0.93973,0.33310,-0.07710,-0.33794,0.93915,-0.06158,0.05190,0.08392,0.99512),
+CFrame.new(0.09858,0.04066,0.08315,0.94143,0.32860,-0.07570,-0.33329,0.94086,-0.06083,0.05123,0.08250,0.99527),
+CFrame.new(0.09419,0.03953,0.07902,0.94676,0.31397,-0.07122,-0.31818,0.94623,-0.05833,0.04908,0.07788,0.99575),
+CFrame.new(0.07686,0.03442,0.06315,0.96508,0.25619,-0.05468,-0.25882,0.96473,-0.04803,0.04045,0.06050,0.99735),
+CFrame.new(0.06136,0.02902,0.04956,0.97798,0.20455,-0.04131,-0.20613,0.97776,-0.03859,0.03250,0.04626,0.99840),
+CFrame.new(0.05932,0.02824,0.04780,0.97946,0.19772,-0.03965,-0.19919,0.97925,-0.03731,0.03145,0.04444,0.99852),
+CFrame.new(0.05792,0.02771,0.04661,0.98043,0.19306,-0.03851,-0.19445,0.98023,-0.03645,0.03072,0.04323,0.99859),
+CFrame.new(0.04861,0.02398,0.03875,0.98629,0.16202,-0.03123,-0.16297,0.98615,-0.03070,0.02582,0.03537,0.99904),
+CFrame.new(0.03313,0.01718,0.02602,0.99368,0.11043,-0.02011,-0.11085,0.99362,-0.02099,0.01767,0.02308,0.99958),
+CFrame.new(0.01723,0.00938,0.01337,0.99830,0.05745,-0.00987,-0.05755,0.99828,-0.01103,0.00922,0.01158,0.99989),
+CFrame.new(0.00493,0.00279,0.00380,0.99986,0.01644,-0.00270,-0.01645,0.99986,-0.00318,0.00265,0.00322,0.99999),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Inspect={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00722,-0.01194,-0.00059,0.99971,-0.02407,-0.00033,0.02407,0.99962,0.01375,-0.00000,-0.01376,0.99991),
+CFrame.new(-0.02208,-0.03729,0.00103,0.99728,-0.07360,-0.00310,0.07366,0.99640,0.04201,-0.00000,-0.04212,0.99911),
+CFrame.new(-0.03439,-0.05918,0.00999,0.99338,-0.11463,-0.00755,0.11488,0.99123,0.06531,-0.00000,-0.06574,0.99784),
+CFrame.new(-0.03527,-0.05983,0.03014,0.99380,-0.11111,-0.00349,0.11109,0.99138,0.06940,-0.00425,-0.06936,0.99758),
+CFrame.new(-0.02624,-0.03771,0.05604,0.99888,-0.03351,0.03341,0.03121,0.99724,0.06739,-0.03558,-0.06627,0.99717),
+CFrame.new(-0.01076,-0.00452,0.08423,0.99070,0.09828,0.09407,-0.10341,0.99331,0.05133,-0.08839,-0.06058,0.99424),
+CFrame.new(0.00746,0.02855,0.11227,0.95336,0.25576,0.16031,-0.26092,0.96529,0.01166,-0.15176,-0.05294,0.98700),
+CFrame.new(0.02413,0.05410,0.13767,0.88737,0.40849,0.21381,-0.40799,0.91170,-0.04855,-0.21476,-0.04415,0.97567),
+CFrame.new(0.03603,0.06974,0.15791,0.81231,0.52954,0.24440,-0.51858,0.84755,-0.11280,-0.26688,-0.03512,0.96309),
+CFrame.new(0.04220,0.07664,0.17048,0.75895,0.59959,0.25394,-0.57886,0.79986,-0.15855,-0.29818,-0.02667,0.95414),
+CFrame.new(0.04354,0.07724,0.17417,0.75013,0.61178,0.25106,-0.58776,0.79079,-0.17084,-0.30305,-0.01941,0.95278),
+CFrame.new(0.04390,0.07704,0.17580,0.75091,0.61241,0.24718,-0.58691,0.79043,-0.17536,-0.30277,-0.01339,0.95297),
+CFrame.new(0.04385,0.07728,0.17658,0.75392,0.60997,0.24400,-0.58362,0.79238,-0.17757,-0.30166,-0.00853,0.95338),
+CFrame.new(0.04318,0.07821,0.17618,0.76064,0.60259,0.24147,-0.57614,0.79803,-0.17665,-0.29915,-0.00475,0.95419),
+CFrame.new(0.04161,0.08004,0.17427,0.77241,0.58826,0.23943,-0.56262,0.80867,-0.17180,-0.29468,-0.00201,0.95559),
+CFrame.new(0.03884,0.08287,0.17053,0.79033,0.56477,0.23752,-0.54095,0.82525,-0.16230,-0.28768,-0.00022,0.95773),
+CFrame.new(0.03447,0.08668,0.16462,0.81501,0.52963,0.23508,-0.50866,0.84823,-0.14755,-0.27755,0.00068,0.96071),
+CFrame.new(0.02831,0.09012,0.15485,0.84782,0.47819,0.22920,-0.46139,0.87825,-0.12567,-0.26139,0.00080,0.96523),
+CFrame.new(0.02225,0.08487,0.13240,0.89391,0.39845,0.20533,-0.38816,0.91719,-0.08996,-0.22417,0.00071,0.97455),
+CFrame.new(0.01615,0.07049,0.10065,0.94043,0.29835,0.16306,-0.29386,0.95446,-0.05155,-0.17102,0.00056,0.98527),
+CFrame.new(0.01013,0.04959,0.06557,0.97524,0.19208,0.10957,-0.19084,0.98138,-0.02182,-0.11172,0.00037,0.99374),
+CFrame.new(0.00489,0.02662,0.03312,0.99380,0.09592,0.05624,-0.09575,0.99539,-0.00561,-0.05652,0.00019,0.99840),
+CFrame.new(0.00130,0.00777,0.00927,0.99952,0.02655,0.01583,-0.02655,0.99965,-0.00047,-0.01583,0.00005,0.99987),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Sprint={
+CFrame.new(0.10498,-0.16664,0.00608,0.93541,0.24994,0.25009,-0.29237,0.94453,0.14960,-0.19883,-0.21306,0.95660),
+CFrame.new(0.10651,-0.16936,0.00640,0.93479,0.24994,0.25237,-0.29324,0.94400,0.15127,-0.20043,-0.21541,0.95573),
+CFrame.new(0.11048,-0.17642,0.00722,0.93318,0.24990,0.25830,-0.29548,0.94259,0.15560,-0.20459,-0.22152,0.95345),
+CFrame.new(0.11594,-0.18619,0.00837,0.93092,0.24973,0.26650,-0.29857,0.94062,0.16153,-0.21034,-0.22994,0.95020),
+CFrame.new(0.12195,-0.19704,0.00966,0.92836,0.24939,0.27559,-0.30196,0.93839,0.16803,-0.21671,-0.23921,0.94648),
+CFrame.new(0.12760,-0.20734,0.01090,0.92589,0.24893,0.28419,-0.30516,0.93625,0.17412,-0.22273,-0.24794,0.94282),
+CFrame.new(0.13201,-0.21542,0.01189,0.92392,0.24846,0.29094,-0.30764,0.93454,0.17886,-0.22746,-0.25475,0.93988),
+CFrame.new(0.13430,-0.21965,0.01241,0.92287,0.24819,0.29446,-0.30893,0.93364,0.18131,-0.22992,-0.25830,0.93831),
+CFrame.new(0.13358,-0.21860,0.01219,0.92343,0.24790,0.29296,-0.30806,0.93406,0.18064,-0.22886,-0.25706,0.93891),
+CFrame.new(0.12972,-0.21273,0.01110,0.92616,0.24666,0.28529,-0.30382,0.93616,0.17690,-0.22345,-0.25051,0.94197),
+CFrame.new(0.12353,-0.20343,0.00939,0.93038,0.24449,0.27315,-0.29702,0.93947,0.17082,-0.21485,-0.24006,0.94668),
+CFrame.new(0.11587,-0.19210,0.00734,0.93538,0.24150,0.25835,-0.28864,0.94343,0.16315,-0.20434,-0.22718,0.95217),
+CFrame.new(0.10765,-0.18014,0.00521,0.94046,0.23792,0.24273,-0.27965,0.94755,0.15474,-0.19319,-0.21341,0.95767),
+CFrame.new(0.09980,-0.16892,0.00325,0.94505,0.23419,0.22810,-0.27111,0.95133,0.14654,-0.18268,-0.20033,0.96255),
+CFrame.new(0.09334,-0.15982,0.00169,0.94865,0.23087,0.21625,-0.26409,0.95433,0.13967,-0.17413,-0.18961,0.96630),
+CFrame.new(0.08930,-0.15419,0.00073,0.95081,0.22870,0.20893,-0.25972,0.95615,0.13533,-0.16882,-0.18294,0.96852),
+CFrame.new(0.08856,-0.15311,0.00056,0.95118,0.22836,0.20765,-0.25899,0.95647,0.13452,-0.16789,-0.18173,0.96891),
+CFrame.new(0.08965,-0.15398,0.00091,0.95022,0.22984,0.21039,-0.26119,0.95572,0.13559,-0.16991,-0.18379,0.96817),
+CFrame.new(0.09172,-0.15564,0.00158,0.94836,0.23264,0.21561,-0.26537,0.95428,0.13759,-0.17374,-0.18770,0.96674),
+CFrame.new(0.09440,-0.15782,0.00247,0.94589,0.23623,0.22244,-0.27080,0.95238,0.14013,-0.17874,-0.19279,0.96482),
+CFrame.new(0.09735,-0.16024,0.00345,0.94310,0.24011,0.23002,-0.27678,0.95026,0.14286,-0.18427,-0.19839,0.96264),
+CFrame.new(0.10020,-0.16261,0.00442,0.94030,0.24383,0.23746,-0.28260,0.94815,0.14544,-0.18968,-0.20386,0.96045),
+CFrame.new(0.10264,-0.16466,0.00526,0.93783,0.24697,0.24388,-0.28758,0.94632,0.14759,-0.19434,-0.20855,0.95851),
+CFrame.new(0.10434,-0.16610,0.00586,0.93608,0.24913,0.24839,-0.29106,0.94502,0.14905,-0.19760,-0.21182,0.95712),
+CFrame.new(0.10498,-0.16664,0.00608,0.93541,0.24994,0.25009,-0.29237,0.94453,0.14960,-0.19883,-0.21306,0.95660),
+},
+Slide={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01778,0.01167,0.00118,0.99941,0.01516,-0.03089,-0.01572,0.99971,-0.01817,0.03061,0.01865,0.99936),
+CFrame.new(0.05619,0.03716,0.00374,0.99382,0.04479,-0.10153,-0.05058,0.99720,-0.05517,0.09877,0.05996,0.99330),
+CFrame.new(0.09410,0.06290,0.00608,0.98189,0.06927,-0.17632,-0.08585,0.99240,-0.08821,0.16887,0.10175,0.98037),
+CFrame.new(0.11364,0.07648,0.00714,0.97296,0.07978,-0.21674,-0.10420,0.98914,-0.10369,0.20611,0.12347,0.97071),
+CFrame.new(0.11293,0.07558,0.00784,0.97317,0.07925,-0.21603,-0.10339,0.98931,-0.10285,0.20557,0.12243,0.97096),
+CFrame.new(0.10935,0.07174,0.00996,0.97445,0.07684,-0.21107,-0.09954,0.99009,-0.09910,0.20136,0.11758,0.97243),
+CFrame.new(0.10366,0.06581,0.01288,0.97644,0.07298,-0.20307,-0.09347,0.99125,-0.09319,0.19449,0.10997,0.97472),
+CFrame.new(0.09631,0.05839,0.01592,0.97893,0.06793,-0.19254,-0.08572,0.99264,-0.08558,0.18531,0.10028,0.97755),
+CFrame.new(0.08775,0.05011,0.01842,0.98171,0.06195,-0.18001,-0.07681,0.99409,-0.07677,0.17419,0.08920,0.98066),
+CFrame.new(0.07845,0.04160,0.01972,0.98458,0.05535,-0.16596,-0.06730,0.99546,-0.06729,0.16148,0.07742,0.98383),
+CFrame.new(0.06888,0.03349,0.01918,0.98737,0.04847,-0.15086,-0.05774,0.99666,-0.05770,0.14756,0.06568,0.98687),
+CFrame.new(0.05953,0.02639,0.01641,0.98995,0.04173,-0.13514,-0.04868,0.99763,-0.04860,0.13279,0.05469,0.98963),
+CFrame.new(0.05071,0.02038,0.01345,0.99225,0.03539,-0.11914,-0.04045,0.99837,-0.04034,0.11752,0.04484,0.99206),
+CFrame.new(0.04248,0.01536,0.01084,0.99423,0.02949,-0.10310,-0.03304,0.99891,-0.03291,0.10202,0.03613,0.99413),
+CFrame.new(0.03485,0.01122,0.00855,0.99589,0.02405,-0.08730,-0.02644,0.99930,-0.02630,0.08661,0.02850,0.99583),
+CFrame.new(0.02788,0.00790,0.00657,0.99722,0.01911,-0.07198,-0.02063,0.99958,-0.02048,0.07156,0.02191,0.99720),
+CFrame.new(0.02160,0.00531,0.00489,0.99824,0.01468,-0.05742,-0.01559,0.99976,-0.01543,0.05718,0.01630,0.99823),
+CFrame.new(0.01605,0.00335,0.00349,0.99898,0.01080,-0.04389,-0.01130,0.99987,-0.01114,0.04377,0.01162,0.99897),
+CFrame.new(0.01127,0.00194,0.00235,0.99947,0.00749,-0.03167,-0.00774,0.99994,-0.00758,0.03161,0.00782,0.99947),
+CFrame.new(0.00729,0.00100,0.00145,0.99977,0.00478,-0.02103,-0.00488,0.99998,-0.00475,0.02101,0.00485,0.99977),
+CFrame.new(0.00414,0.00042,0.00079,0.99992,0.00267,-0.01226,-0.00271,0.99999,-0.00260,0.01226,0.00264,0.99992),
+CFrame.new(0.00186,0.00013,0.00034,0.99998,0.00118,-0.00564,-0.00118,1.00000,-0.00113,0.00564,0.00113,0.99998),
+CFrame.new(0.00047,0.00002,0.00008,1.00000,0.00029,-0.00146,-0.00029,1.00000,-0.00027,0.00146,0.00027,1.00000),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Equip={
+CFrame.new(0.29542,-0.66672,0.43066,0.81009,0.58473,-0.04290,-0.54464,0.77760,0.31417,0.21706,-0.23114,0.94840),
+CFrame.new(0.29335,-0.66053,0.42478,0.81257,0.58124,-0.04363,-0.54127,0.78022,0.31349,0.21625,-0.23112,0.94859),
+CFrame.new(0.28740,-0.64288,0.40830,0.81963,0.57106,-0.04577,-0.53150,0.78781,0.31123,0.21379,-0.23077,0.94923),
+CFrame.new(0.27789,-0.61514,0.38294,0.83068,0.55458,-0.04919,-0.51579,0.79981,0.30704,0.20962,-0.22968,0.95042),
+CFrame.new(0.26516,-0.57876,0.35044,0.84498,0.53210,-0.05366,-0.49449,0.81556,0.30056,0.20370,-0.22743,0.95225),
+CFrame.new(0.24951,-0.53518,0.31251,0.86175,0.50392,-0.05886,-0.46797,0.83431,0.29144,0.19597,-0.22361,0.95478),
+CFrame.new(0.23127,-0.48588,0.27090,0.88016,0.47030,-0.06433,-0.43656,0.85522,0.27931,0.18637,-0.21775,0.95804),
+CFrame.new(0.21075,-0.43236,0.22734,0.89938,0.43160,-0.06952,-0.40067,0.87742,0.26382,0.17486,-0.20942,0.96206),
+CFrame.new(0.18832,-0.37611,0.18357,0.91860,0.38825,-0.07375,-0.36074,0.90000,0.24468,0.16137,-0.19815,0.96680),
+CFrame.new(0.16437,-0.31864,0.14135,0.93704,0.34079,-0.07627,-0.31731,0.92206,0.22161,0.14585,-0.18346,0.97215),
+CFrame.new(0.13935,-0.26142,0.10241,0.95400,0.28995,-0.07622,-0.27099,0.94274,0.19444,0.12824,-0.16484,0.97795),
+CFrame.new(0.11374,-0.20594,0.06852,0.96888,0.23659,-0.07272,-0.22248,0.96121,0.16305,0.10847,-0.14180,0.98393),
+CFrame.new(0.08813,-0.15366,0.04127,0.98117,0.18194,-0.06489,-0.17266,0.97668,0.12761,0.08660,-0.11400,0.98970),
+CFrame.new(0.06349,-0.10605,0.02070,0.99033,0.12837,-0.05260,-0.12331,0.98826,0.09017,0.06355,-0.08282,0.99454),
+CFrame.new(0.04093,-0.06438,0.00591,0.99621,0.07882,-0.03675,-0.07679,0.99560,0.05378,0.04083,-0.05075,0.99788),
+CFrame.new(0.02148,-0.02972,-0.00405,0.99917,0.03589,-0.01918,-0.03548,0.99915,0.02109,0.01992,-0.02039,0.99959),
+CFrame.new(0.00602,-0.00292,-0.01012,1.00000,0.00175,-0.00234,-0.00176,0.99998,-0.00566,0.00233,0.00567,0.99998),
+CFrame.new(-0.00467,0.01525,-0.01323,0.99970,-0.02186,0.01100,0.02212,0.99945,-0.02464,-0.01045,0.02488,0.99964),
+CFrame.new(-0.00988,0.02397,-0.01429,0.99928,-0.03338,0.01810,0.03399,0.99884,-0.03414,-0.01694,0.03473,0.99925),
+CFrame.new(-0.00991,0.02375,-0.01383,0.99929,-0.03304,0.01794,0.03363,0.99887,-0.03363,-0.01681,0.03421,0.99927),
+CFrame.new(-0.00820,0.01963,-0.01140,0.99952,-0.02733,0.01463,0.02773,0.99923,-0.02782,-0.01386,0.02821,0.99951),
+CFrame.new(-0.00567,0.01356,-0.00784,0.99977,-0.01890,0.00990,0.01909,0.99963,-0.01923,-0.00954,0.01942,0.99977),
+CFrame.new(-0.00300,0.00716,-0.00412,0.99994,-0.00998,0.00512,0.01004,0.99990,-0.01016,-0.00501,0.01021,0.99994),
+CFrame.new(-0.00087,0.00207,-0.00119,0.99999,-0.00289,0.00146,0.00290,0.99999,-0.00294,-0.00145,0.00295,0.99999),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Holster={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00046,0.00150,-0.00040,1.00000,-0.00225,0.00001,0.00225,0.99999,-0.00225,-0.00000,0.00225,1.00000),
+CFrame.new(-0.00156,0.00545,-0.00145,0.99997,-0.00818,0.00007,0.00818,0.99993,-0.00818,-0.00000,0.00818,0.99997),
+CFrame.new(-0.00282,0.01099,-0.00294,0.99986,-0.01656,0.00027,0.01657,0.99973,-0.01656,-0.00000,0.01657,0.99986),
+CFrame.new(-0.00379,0.01729,-0.00465,0.99966,-0.02617,0.00069,0.02618,0.99931,-0.02617,-0.00000,0.02618,0.99966),
+CFrame.new(-0.00401,0.02354,-0.00635,0.99936,-0.03576,0.00128,0.03579,0.99872,-0.03576,-0.00000,0.03579,0.99936),
+CFrame.new(-0.00304,0.02895,-0.00784,0.99902,-0.04412,0.00195,0.04416,0.99805,-0.04412,-0.00000,0.04416,0.99902),
+CFrame.new(-0.00041,0.03274,-0.00890,0.99874,-0.05003,0.00251,0.05009,0.99749,-0.05003,-0.00000,0.05009,0.99874),
+CFrame.new(0.00432,0.03418,-0.00930,0.99863,-0.05226,0.00274,0.05234,0.99726,-0.05226,-0.00000,0.05234,0.99863),
+CFrame.new(0.01330,0.02744,-0.00598,0.99904,-0.04383,0.00037,0.04380,0.99782,-0.04939,0.00180,0.04936,0.99878),
+CFrame.new(0.02785,0.00826,0.00339,0.99978,-0.01991,-0.00606,0.01964,0.99896,-0.04106,0.00687,0.04093,0.99914),
+CFrame.new(0.04716,-0.02192,0.01796,0.99973,0.01749,-0.01525,-0.01790,0.99946,-0.02757,0.01476,0.02784,0.99950),
+CFrame.new(0.07043,-0.06177,0.03685,0.99747,0.06628,-0.02566,-0.06654,0.99774,-0.00917,0.02499,0.01085,0.99963),
+CFrame.new(0.09682,-0.10998,0.05920,0.99161,0.12425,-0.03566,-0.12383,0.99221,0.01377,0.03709,-0.00924,0.99927),
+CFrame.new(0.12539,-0.16514,0.08416,0.98102,0.18891,-0.04373,-0.18719,0.98148,0.04060,0.05059,-0.03164,0.99822),
+CFrame.new(0.15517,-0.22575,0.11087,0.96503,0.25760,-0.04861,-0.25396,0.96465,0.07034,0.06501,-0.05554,0.99634),
+CFrame.new(0.18513,-0.29007,0.13847,0.94355,0.32750,-0.04946,-0.32144,0.94145,0.10176,0.07989,-0.08012,0.99358),
+CFrame.new(0.21424,-0.35615,0.16610,0.91717,0.39583,-0.04597,-0.38707,0.91235,0.13341,0.09475,-0.10457,0.98999),
+CFrame.new(0.24154,-0.42182,0.19292,0.88709,0.46000,-0.03842,-0.44852,0.87863,0.16383,0.10912,-0.12810,0.98574),
+CFrame.new(0.26619,-0.48468,0.21804,0.85508,0.51776,-0.02767,-0.50381,0.84228,0.19167,0.12254,-0.14995,0.98107),
+CFrame.new(0.28747,-0.54214,0.24059,0.82335,0.56734,-0.01505,-0.55135,0.80588,0.21579,0.13455,-0.16937,0.97632),
+CFrame.new(0.30479,-0.59153,0.25969,0.79439,0.60741,-0.00222,-0.58993,0.77239,0.23537,0.14468,-0.18567,0.97190),
+CFrame.new(0.31769,-0.63010,0.27444,0.77076,0.63706,0.00899,-0.61860,0.74491,0.24987,0.15248,-0.19815,0.96824),
+CFrame.new(0.32577,-0.65514,0.28395,0.75499,0.65552,0.01680,-0.63654,0.72650,0.25888,0.15750,-0.20614,0.96576),
+CFrame.new(0.32858,-0.66405,0.28731,0.74930,0.66193,0.01967,-0.64279,0.71985,0.26200,0.15927,-0.20896,0.96487),
+},
+ADS={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00238,0.00153,0.00195,1.00000,0.00147,0.00000,-0.00147,1.00000,0.00098,0.00000,-0.00098,1.00000),
+CFrame.new(-0.00919,0.00583,0.00723,0.99999,0.00545,0.00002,-0.00545,0.99998,0.00363,0.00000,-0.00363,0.99999),
+CFrame.new(-0.01994,0.01248,0.01502,0.99994,0.01131,0.00009,-0.01131,0.99991,0.00754,0.00000,-0.00754,0.99997),
+CFrame.new(-0.03414,0.02105,0.02447,0.99983,0.01843,0.00023,-0.01843,0.99975,0.01228,0.00000,-0.01229,0.99992),
+CFrame.new(-0.05130,0.03110,0.03476,0.99966,0.02617,0.00046,-0.02618,0.99951,0.01745,0.00000,-0.01745,0.99985),
+CFrame.new(-0.07093,0.04223,0.04505,0.99942,0.03391,0.00077,-0.03392,0.99917,0.02260,0.00000,-0.02262,0.99974),
+CFrame.new(-0.09254,0.05403,0.05451,0.99916,0.04102,0.00112,-0.04104,0.99878,0.02734,0.00000,-0.02736,0.99963),
+CFrame.new(-0.11563,0.06608,0.06230,0.99890,0.04687,0.00147,-0.04690,0.99841,0.03124,0.00000,-0.03127,0.99951),
+CFrame.new(-0.13972,0.07801,0.06758,0.99871,0.05084,0.00173,-0.05087,0.99813,0.03388,0.00000,-0.03392,0.99942),
+CFrame.new(-0.16431,0.08941,0.06953,0.99863,0.05230,0.00183,-0.05234,0.99802,0.03485,0.00000,-0.03490,0.99939),
+CFrame.new(-0.18873,0.09993,0.06822,0.99867,0.05154,0.00177,-0.05157,0.99808,0.03435,0.00000,-0.03439,0.99941),
+CFrame.new(-0.21252,0.10951,0.06457,0.99878,0.04941,0.00163,-0.04944,0.99823,0.03293,0.00000,-0.03297,0.99946),
+CFrame.new(-0.23548,0.11818,0.05896,0.99893,0.04614,0.00142,-0.04616,0.99846,0.03075,0.00000,-0.03078,0.99953),
+CFrame.new(-0.25743,0.12594,0.05178,0.99912,0.04195,0.00117,-0.04197,0.99873,0.02796,0.00000,-0.02798,0.99961),
+CFrame.new(-0.27818,0.13284,0.04343,0.99931,0.03707,0.00092,-0.03709,0.99901,0.02471,0.00000,-0.02473,0.99969),
+CFrame.new(-0.29755,0.13888,0.03429,0.99950,0.03174,0.00067,-0.03175,0.99927,0.02116,0.00000,-0.02117,0.99978),
+CFrame.new(-0.31534,0.14410,0.02476,0.99966,0.02617,0.00046,-0.02618,0.99951,0.01745,0.00000,-0.01745,0.99985),
+CFrame.new(-0.33136,0.14852,0.01524,0.99979,0.02060,0.00028,-0.02061,0.99969,0.01374,0.00000,-0.01374,0.99991),
+CFrame.new(-0.34544,0.15217,0.00610,0.99988,0.01526,0.00016,-0.01526,0.99983,0.01018,0.00000,-0.01018,0.99995),
+CFrame.new(-0.35738,0.15508,-0.00225,0.99995,0.01038,0.00007,-0.01038,0.99992,0.00692,0.00000,-0.00692,0.99998),
+CFrame.new(-0.36700,0.15728,-0.00943,0.99998,0.00618,0.00003,-0.00618,0.99997,0.00412,0.00000,-0.00412,0.99999),
+CFrame.new(-0.37409,0.15881,-0.01504,1.00000,0.00290,0.00001,-0.00290,0.99999,0.00193,0.00000,-0.00193,1.00000),
+CFrame.new(-0.37849,0.15971,-0.01869,1.00000,0.00076,0.00000,-0.00076,1.00000,0.00051,0.00000,-0.00051,1.00000),
+CFrame.new(-0.38000,0.16000,-0.02000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+}
+]====]
+moduleHandlingTakes.Parent = root
 local moduleInventory = Instance.new("ModuleScript")
 moduleInventory.Name = "Inventory"
 moduleInventory.Source = [====[
@@ -7677,11 +8114,11 @@ Cloth="232337",
 },
 Wasp={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-0.78000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.26000,-0.45000},BarrelStart={0.00000,0.35000,-0.98000},Tip={0.00000,0.35000,-1.33000},Meshes={
 {"Body","Ink",{0.00000,0.36375,-0.32500},{0.37800,0.41750,1.31000}},
-{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Graphite",{0.00000,0.21500,-0.20000},{0.34600,0.25000,0.89000}},
 {"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
 {"Shroud","Shell",{0.00000,0.36000,-0.79500},{0.33000,0.32000,0.37000}},
 {"Body","Brass",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
-{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.38600,0.28565,0.91500}},
+{"Body","Alloy",{0.00000,0.44750,-0.20650},{0.38600,0.30500,0.91500}},
 {"Shroud","Ink",{0.00000,0.32500,-0.83250},{0.35000,0.15400,0.13800}},
 {"Shroud","Brass",{0.00000,0.39800,-0.89000},{0.35200,0.17700,0.03600}},
 {"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
@@ -7706,11 +8143,11 @@ Wasp={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-0.78000},Si
 }},
 Raptor={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,-0.04800,-0.98700},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.41000,-0.45000},BarrelStart={0.00000,0.35000,-1.40000},Tip={0.00000,0.35000,-1.94000},Meshes={
 {"Body","Ink",{0.00000,0.36375,-0.53500},{0.37800,0.41750,1.73000}},
-{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Graphite",{0.00000,0.21500,-0.20000},{0.34600,0.25000,0.89000}},
 {"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
 {"Shroud","Shell",{0.00000,0.36000,-1.00500},{0.33000,0.32000,0.79000}},
 {"Body","Pulse",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
-{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.38600,0.28565,0.91500}},
+{"Body","Alloy",{0.00000,0.44750,-0.20650},{0.38600,0.30500,0.91500}},
 {"Shroud","Ink",{0.00000,0.32500,-1.00500},{0.35000,0.15400,0.48300}},
 {"Shroud","Pulse",{0.00000,0.39800,-1.31000},{0.35200,0.17700,0.03600}},
 {"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
@@ -7741,7 +8178,7 @@ Breach={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.32000},
 {"Body","Shell",{0.00000,0.38000,-0.28500},{0.40500,0.32000,1.19000}},
 {"Shroud","Shell",{0.00000,0.36000,-1.06500},{0.38000,0.32000,0.91000}},
 {"Body","Flame",{0.00000,0.30850,-0.07400},{0.44800,0.18900,0.46200}},
-{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.43600,0.28565,0.91500}},
+{"Body","Alloy",{0.00000,0.44750,-0.20650},{0.43600,0.30500,0.91500}},
 {"Shroud","Ink",{0.00000,0.32500,-1.06250},{0.40000,0.15400,0.59800}},
 {"Shroud","Flame",{0.00000,0.39800,-1.43000},{0.40200,0.17700,0.03600}},
 {"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
@@ -7772,7 +8209,7 @@ Atlas={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.46000},S
 {"Body","Shell",{0.00000,0.50150,-0.48500},{0.56400,0.56300,1.59000}},
 {"Shroud","Shell",{0.00000,0.36000,-1.13500},{0.48000,0.32000,1.05000}},
 {"Body","Viridian",{0.00000,0.53425,-0.42400},{0.59100,0.32250,0.89800}},
-{"Body","Alloy",{0.00000,0.45717,-0.20650},{0.53600,0.28565,0.91500}},
+{"Body","Alloy",{0.00000,0.44750,-0.20650},{0.53600,0.30500,0.91500}},
 {"Shroud","Ink",{0.00000,0.32500,-1.12000},{0.50000,0.15400,0.71300}},
 {"Shroud","Viridian",{0.00000,0.39800,-1.57000},{0.50200,0.17700,0.03600}},
 {"Grip","Ink",{0.00000,-0.09300,0.04250},{0.21000,0.50600,0.37800}},
@@ -7798,7 +8235,7 @@ Atlas={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.46000},S
 }},
 Longshot={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.35000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.25000,-0.45000},BarrelStart={0.00000,0.35000,-1.55000},Tip={0.00000,0.35000,-2.72000},Meshes={
 {"Body","Ink",{0.00000,0.36375,-0.61000},{0.37800,0.41750,1.88000}},
-{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Graphite",{0.00000,0.21500,-0.20000},{0.34600,0.25000,0.89000}},
 {"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
 {"Shroud","Shell",{0.00000,0.29125,-1.09550},{0.38000,0.45750,0.97100}},
 {"Body","Orchid",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
@@ -7831,7 +8268,7 @@ Longshot={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.35000
 }},
 Falcon={RightGrip={0.00000,0.00000,0.00000},LeftGrip={0.00000,0.07600,-1.22000},Sight={0.00000,0.79700,-0.12300},MagazineGrip={0.00000,-0.35000,-0.45000},BarrelStart={0.00000,0.35000,-1.42000},Tip={0.00000,0.35000,-2.29000},Meshes={
 {"Body","Ink",{0.00000,0.36375,-0.54500},{0.37800,0.41750,1.75000}},
-{"Body","Graphite",{0.00000,0.19000,-0.20000},{0.32500,0.20000,0.89000}},
+{"Body","Graphite",{0.00000,0.21500,-0.20000},{0.34600,0.25000,0.89000}},
 {"Body","Shell",{0.00000,0.38000,-0.28500},{0.35500,0.32000,1.19000}},
 {"Shroud","Shell",{0.00000,0.36000,-1.01500},{0.33000,0.32000,0.81000}},
 {"Body","Rose",{0.00000,0.38800,-0.13900},{0.39800,0.03000,0.32800}},
@@ -8279,8 +8716,12 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
 		part.Material = material == "Cloth" and Enum.Material.Fabric or Enum.Material.Metal
 		part.Color = color
 		if surface and surface:IsA("SurfaceAppearance") and (material == "Shell" or role == "Blade") then
-			surface:Clone().Parent = part
-			part.Color = Color3.new(1, 1, 1)
+			local finishSurface = surface:Clone()
+			if finishSurface then
+				finishSurface:ClearAllChildren()
+				finishSurface.Parent = part
+				part.Color = Color3.new(1, 1, 1)
+			end
 		end
 		part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(vector(row[3]) * scale + offset)
 		if hand then
@@ -8624,6 +9065,11 @@ function Motion.inspect(shape, sign, u, reduced)
 		return 0, 0, sign * math.pi * 2 * phase
 	end
 	return 0, 0, 0
+end
+function Motion.frames(frames, progress)
+	local sample = math.clamp(progress, 0, 1) * (#frames - 1)
+	local index = math.min(math.floor(sample) + 1, #frames - 1)
+	return frames[index]:Lerp(frames[index + 1], sample - index + 1)
 end
 return Motion
 ]====]
@@ -8986,6 +9432,109 @@ return function(store, prefix, deliver)
 end
 ]====]
 modulePendingDelivery.Parent = root
+local modulePowerEffects = Instance.new("ModuleScript")
+modulePowerEffects.Name = "PowerEffects"
+modulePowerEffects.Source = [====[
+-- Thin local silhouettes preserve sightlines. Warning markers always render.
+local Tween = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Powers = require(script.Parent.Powers)
+local active = 0
+local shapes = {
+	Vector = { 3, Vector3.new(0.11, 0.12, 1.6) },
+	Voltage = { 4, Vector3.new(0.08, 0.08, 1.2) },
+	Rupture = { 5, Vector3.new(0.23, 0.48, 0.25) },
+	Singularity = { 7, Vector3.new(0.12, 0.14, 0.76) },
+	Sever = { 2, Vector3.new(0.075, 0.14, 2.6) },
+	Inferno = { 5, Vector3.new(0.17, 0.85, 0.2) },
+	Glitch = { 4, Vector3.new(0.66, 0.13, 0.24) },
+	Resonance = { 8, Vector3.new(0.08, 0.1, 0.74) },
+}
+local function mark(frame, size, color, form)
+	local p = Instance.new("Part")
+	p.Name = "PowerTrace"
+	p.Shape = form
+	p.Size = size
+	p.CFrame = frame
+	p.Color = color
+	p.Anchored = true
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CanCollide = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Transparency = 0.55
+	p.Parent = workspace
+	return p
+end
+return function(origin, event, low, reduced)
+	local camera = workspace.CurrentCamera
+	local style = event.Power
+	local shape = shapes[style]
+	if not camera or not shape or (camera.CFrame.Position - origin).Magnitude > 210 then
+		return
+	end
+	local color = Color3.fromRGB(table.unpack(Powers.Definitions[style].Color))
+	local duration = math.clamp(event.Duration, 0.08, 6)
+	if event.Shape == "Warning" then
+		local radius = event.Radius or 7
+		local marker = mark(
+			CFrame.new(origin) * CFrame.Angles(0, 0, math.pi / 2),
+			Vector3.new(0.07, radius * 2, radius * 2),
+			color,
+			Enum.PartType.Cylinder
+		)
+		marker.Transparency = 0.8
+		Debris:AddItem(marker, duration)
+		return
+	end
+	local count = (low or reduced) and 2 or shape[1]
+	if active + count > 48 then
+		return
+	end
+	active += count
+	local direction = event.Direction or Vector3.zAxis
+	local up = math.abs(direction.Y) > 0.98 and Vector3.xAxis or Vector3.yAxis
+	local basis = CFrame.lookAt(origin, origin + direction, up)
+	for i = 1, count do
+		local angle = (i - 1) * 2 * math.pi / count
+		local x, y = math.cos(angle), math.sin(angle)
+		local start, finish
+		if style == "Vector" then
+			start = CFrame.new(x * 0.45, y * 0.45, 0.8)
+			finish = CFrame.new(x * 0.65, y * 0.65, -1.6)
+		elseif style == "Voltage" then
+			start = CFrame.new((i % 2 - 0.5) * 0.44, 0, -i * 0.65) * CFrame.Angles(0, (i % 2 - 0.5) * 0.8, 0)
+			finish = start * CFrame.new(0, 0, -0.45)
+		elseif style == "Sever" then
+			start = CFrame.Angles(0, 0, angle) * CFrame.Angles(0.9, 0, 0)
+			finish = start * CFrame.new(0, 0.5, -0.8)
+		elseif style == "Glitch" then
+			start = CFrame.new(x * 0.6, y * 0.65, 0)
+			finish = start * CFrame.new(x * 0.55, 0.18, -0.7)
+		elseif style == "Inferno" or style == "Rupture" then
+			start = CFrame.new(x * 0.4, 0, y * 0.4) * CFrame.Angles(x * 0.4, 0, y * 0.4)
+			finish = start * CFrame.new(x * 0.9, style == "Inferno" and 1.6 or 0.5, y * 0.9)
+		else
+			local inward = style == "Singularity"
+			local r = inward and 1.7 or 0.65
+			start = CFrame.new(x * r, y * r, 0) * CFrame.Angles(0, math.pi / 2, angle)
+			r = inward and 0.45 or 1.7
+			finish = CFrame.new(x * r, y * r, -0.3) * start.Rotation
+		end
+		local p = mark(basis * start, shape[2], color, Enum.PartType.Block)
+		Tween:Create(p, TweenInfo.new(duration, Enum.EasingStyle.Quad), {
+			CFrame = reduced and p.CFrame or basis * finish,
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(p, duration)
+	end
+	task.delay(duration, function()
+		active -= count
+	end)
+end
+]====]
+modulePowerEffects.Parent = root
 local modulePowerMenu = Instance.new("ModuleScript")
 modulePowerMenu.Name = "PowerMenu"
 modulePowerMenu.Source = [====[
@@ -8993,16 +9542,21 @@ local P = require(script.Parent.Powers)
 local Players = game:GetService("Players")
 return function(gui, remote, root, training)
 	local player = Players.LocalPlayer
-	local panel = Instance.new("Frame")
+	local panel = Instance.new("ScrollingFrame")
+	panel.ScrollBarThickness = 4
+	panel.CanvasSize = UDim2.fromOffset(0, 326)
+	panel.BorderSizePixel = 0
 	panel.Size = UDim2.fromScale(0.38, 0.65)
 	panel.Position = UDim2.fromScale(0.02, 0.15)
 	panel.BackgroundColor3 = Color3.fromRGB(20, 25, 34)
 	panel.ZIndex = 8
 	panel.Parent = gui
-	local function button(text, y, fn)
+	local function button(text, y, fn, column)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 32)
-		b.Position = UDim2.new(0, 8, 0, y)
+		b.Size = UDim2.new(column and 0.5 or 1, column and -12 or -16, 0, 38)
+		b.Position = UDim2.new(column and column * 0.5 or 0, 8, 0, y)
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.GothamMedium
 		b.Text = text
 		b.TextScaled = true
 		b.TextColor3 = Color3.new(1, 1, 1)
@@ -9013,27 +9567,37 @@ return function(gui, remote, root, training)
 	end
 	local labels = {}
 	for i, id in P.Order do
-		labels[id] = button(id, (i - 1) * 35, function()
+		labels[id] = button(id, 8 + math.floor((i - 1) / 2) * 42, function()
 			remote:FireServer("PowerSelect", id)
-		end)
+		end, (i - 1) % 2)
 		labels[id].BackgroundColor3 = Color3.fromRGB(table.unpack(P.Definitions[id].Color)):Lerp(Color3.new(), 0.65)
 	end
 	local details = Instance.new("TextLabel")
 	details.Size = UDim2.new(1, -16, 0, 90)
-	details.Position = UDim2.fromOffset(8, 285)
+	details.Position = UDim2.fromOffset(8, 180)
+	details.Font = Enum.Font.Gotham
 	details.TextWrapped = true
 	details.TextSize = 14
 	details.TextColor3 = Color3.new(1, 1, 1)
 	details.BackgroundTransparency = 1
 	details.Parent = panel
-	button("LOCK POWER → WEAPON", 380, function()
+	local lock = button("Choose weapon →", 278, function()
 		remote:FireServer("LockPower")
-		panel.Visible = false
+	end)
+	lock.BackgroundColor3 = Color3.fromRGB(122, 56, 41)
+	remote.OnClientEvent:Connect(function(kind)
+		if kind == "PowerConfirmed" then
+			panel.Visible = false
+		end
 	end)
 	local open = Instance.new("TextButton")
 	open.Size = UDim2.fromOffset(140, 32)
 	open.Position = UDim2.fromOffset(12, 62)
 	open.Text = "POWERS [P]"
+	open.BackgroundColor3 = Color3.fromRGB(38, 43, 51)
+	open.TextColor3 = Color3.fromRGB(244, 236, 225)
+	open.Font = Enum.Font.GothamMedium
+	open.BorderSizePixel = 0
 	open.Parent = gui
 	local function toggle()
 		if
@@ -9077,20 +9641,21 @@ return function(gui, remote, root, training)
 			.. d.V.Name
 			.. "\n"
 			.. (player:GetAttribute("Storage") or "Loading presets")
-		for id, label in labels do
-			local owner
-			for _, other in Players:GetPlayers() do
-				if
-					not root:GetAttribute("SoloMode")
-					and other ~= player
-					and other.Team == player.Team
-					and other:GetAttribute("Power") == id
-				then
-					owner = other.DisplayName
-				end
+		local owners = {}
+		for _, other in Players:GetPlayers() do
+			if
+				not root:GetAttribute("SoloMode")
+				and other ~= player
+				and other.Team == player.Team
+				and other:GetAttribute("Power")
+			then
+				owners[other:GetAttribute("Power")] = other.DisplayName
 			end
+		end
+		for id, label in labels do
+			local owner = owners[id]
 			label.Text = id .. (owner and " • " .. owner or chosen == id and " • SELECTED" or "")
-			label.Active = not owner
+			label.Interactable = not owner
 		end
 	end)
 end
@@ -9162,11 +9727,13 @@ return function(api)
 			return api.ready(p) and p.Character == c and s.power == power
 		end
 		local function fx(position, shape, duration)
-			api.remote:FireAllClients(
-				"AbilityFX",
-				position,
-				{ Power = power, Shape = shape, Duration = duration or 0.3 }
-			)
+			api.remote:FireAllClients("AbilityFX", position, {
+				Power = power,
+				Shape = shape,
+				Duration = duration or 0.3,
+				Direction = dir,
+				Radius = (kind == "Well" or kind == "Float") and 8 or kind == "Echo" and 4 or 7,
+			})
 		end
 		if kind == "Step" then
 			move(p, point(p, dir, ability.Range))
@@ -10390,6 +10957,15 @@ function Settings.clean(value)
 	if value.flashes ~= nil and type(value.flashes) ~= "boolean" then
 		return nil
 	end
+	if
+		value.touchLayout ~= nil
+		and value.touchLayout ~= "Right"
+		and value.touchLayout ~= "Left"
+		and value.touchLayout ~= "Raised"
+	then
+		return nil
+	end
+	out.touchLayout = value.touchLayout or "Right"
 	out.flashes = value.flashes == true
 	if value.quality ~= nil and value.quality ~= "Low" and value.quality ~= "High" then
 		return nil
@@ -11272,6 +11848,7 @@ moduleViewRig.Source = [====[
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
+local takes = require(script.Parent.HandlingTakes)
 local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
@@ -11374,7 +11951,7 @@ local function around(point, angle)
 	return CFrame.new(point) * CFrame.Angles(angle, 0, 0) * CFrame.new(-point)
 end
 
-local function draw(rig, p, now, zoom, kick, reduced, dt)
+local function draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	local id, u, wind, strike = Motion.sample(p, now)
 	local amount = reduced and 0.2 or 1
 	local blend = 1 - math.exp(-dt * 22)
@@ -11399,21 +11976,42 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 		if id == "Reload" then
 			reach, drop = Motion.reload(u)
 		end
-		local pose = CFrame.new(0.52 - 0.26 * inspect, -0.64 - sprint * 0.157 + 0.12 * reload, -1.56)
-			* CFrame.Angles(
-				-sprint * (0.17 + 0.018 * rig.weight) + 0.12 * inspect,
-				0.66 * inspect - 0.21 * sprint,
-				-0.49 * reload + 0.32 * inspect
-			)
+		local pose = CFrame.new(0.52, -0.64 - sprint * 0.157 + 0.12 * reload, -1.56)
+			* CFrame.Angles(-sprint * (0.17 + 0.018 * rig.weight) + 0.12 * inspect, -0.21 * sprint, 0)
+		local take = CFrame.identity
+		if id == "Reload" then
+			take = Motion.frames(p:GetAttribute("EmptyReload") and takes.EmptyReload or takes.Reload, u)
+		elseif id == "Inspect" then
+			take = Motion.frames(takes.Inspect, u)
+		elseif id == "Equip" then
+			take = Motion.frames(takes.Holster, u)
+		elseif now - rig.created < 0.14 then
+			take = Motion.frames(takes.Equip, (now - rig.created) / 0.14)
+		elseif sprint > 0.01 then
+			take = CFrame.identity:Lerp(Motion.frames(takes.Sprint, (now / (0.51 + 0.012 * rig.weight)) % 1), sprint)
+		elseif slide > 0.01 then
+			take = Motion.frames(takes.Slide, 0.32):Lerp(CFrame.identity, 1 - slide)
+		end
+		pose *= CFrame.identity:Lerp(take, amount)
+		-- Retain the authored entry arc, then settle exactly on the installed sight.
+		pose *= CFrame.identity:Lerp(Motion.frames(takes.ADS, zoom), amount * math.sin(math.pi * zoom))
 		local aim = CFrame.new(0, -mounts.Sight, -1.65)
 		local frame = (base * pose):Lerp(aim, Motion.ease(zoom))
 			* CFrame.new(0, 0, kick * 0.047 * amount)
 			* CFrame.Angles(kick * 0.008 * amount, 0, 0)
+		if fireAge and fireAge >= 0 and fireAge < 0.125 then
+			frame *= CFrame.identity:Lerp(Motion.frames(takes.Fire, fireAge / 0.125), amount)
+		end
 		if (p:GetAttribute("TrickUntil") or 0) > now then
 			frame = CFrame.new(0, -1.05, -0.9) * CFrame.Angles(0.5, 0, 0) * frame
 		end
 		if p:GetAttribute("DownedUntil") then
 			frame *= CFrame.new(0, -3, 0)
+		end
+		-- Rack after the fresh magazine seats on an empty reload.
+		if id == "Reload" and p:GetAttribute("EmptyReload") then
+			local rack = math.sin(math.pi * math.clamp((u - 0.77) / 0.23, 0, 1)) ^ 2
+			frame *= CFrame.new(0, -0.028 * rack, 0.095 * rack) * CFrame.Angles(0.047 * rack, 0, -0.055 * rack)
 		end
 		local lower = CFrame.new(-drop * 0.176, -drop * 0.49, drop * 0.18)
 		rig.gun:PivotTo(frame)
@@ -11466,9 +12064,7 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 				local flick, flip, spin = Motion.inspect(rig.shape, sign, u, reduced)
 				if p:GetAttribute("Cosmetic_KnifeInspect") == "sovereignKnifeInspect" then
 					local frames = sign == 1 and crown.R or crown.L
-					local sample = u * (#frames - 1)
-					local index = math.min(math.floor(sample) + 1, #frames - 1)
-					local offset = frames[index]:Lerp(frames[index + 1], sample - index + 1)
+					local offset = Motion.frames(frames, u)
 					frame *= CFrame.identity:Lerp(offset, amount)
 				elseif rig.shape == 2 then
 					hinge = flip
@@ -11530,7 +12126,7 @@ return function(gui, p)
 	gui.Destroying:Connect(function()
 		screen:Destroy()
 	end)
-	return function(visible, dt, zoom, kick, reduced)
+	return function(visible, dt, zoom, kick, reduced, fireAge)
 		screen.Enabled = visible
 		if not visible then
 			return
@@ -11554,7 +12150,7 @@ return function(gui, p)
 			rig.created = now
 			dirty = false
 		end
-		draw(rig, p, now, zoom, kick, reduced, dt)
+		draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	end
 end
 ]====]

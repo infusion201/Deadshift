@@ -7,7 +7,7 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
     state.loadstring(files[name], name, true)
     console.log('Compiled', name)
 }
-for (const helper of ['BakeR15','InstallMeshes','ApproveWeapon']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
+for (const helper of ['BakeR15','InstallMeshes','ApproveWeapon','InstallSounds']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
 const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Extinction','Motion','BodyMotion','MeshIndex'].map(name =>

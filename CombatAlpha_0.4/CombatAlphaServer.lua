@@ -277,9 +277,11 @@ local function damage(p, v, amount, direction, impulse)
 		if vs.guardMeter == 0 then
 			setGuard(v, vs, nil)
 			vs.brokenUntil = now + 0.8
+			v:SetAttribute("GuardBreakEnd", workspace:GetServerTimeNow() + 0.8)
 			-- Restore enough stamina after the break to defend again.
 			remote:FireClient(v, "Notice", "GUARD BROKEN")
 		elseif perfect then
+			v:SetAttribute("ParryEnd", workspace:GetServerTimeNow() + 0.15)
 			remote:FireClient(v, "Notice", "PERFECT BLOCK")
 		else
 			remote:FireClient(v, "Notice", "BLOCKED")
@@ -368,8 +370,8 @@ end
 local function pose(p, id, startup, duration)
 	p:SetAttribute("PoseStartup", startup)
 	p:SetAttribute("PoseDuration", duration)
-	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 	p:SetAttribute("Pose", id)
+	p:SetAttribute("MotionStart", workspace:GetServerTimeNow())
 end
 local function reset(p)
 	p:SetAttribute("SecondChanceMode", mode.SecondChance == true)
@@ -411,6 +413,8 @@ local function reset(p)
 	s.carryUntil = 0
 	p:SetAttribute("Sliding", false)
 	s.brokenUntil = 0
+	p:SetAttribute("ParryEnd", nil)
+	p:SetAttribute("GuardBreakEnd", nil)
 	s.recoveryUntil = 0
 	s.impulseUntil = 0
 	stop(p, s, os.clock())
@@ -1642,6 +1646,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if action == "LockPower" and (not active or mode.Training) and participants[p] then
 		s.locked = true
 		p:SetAttribute("Locked", true)
+		remote:FireClient(p, "PowerConfirmed")
 		return
 	end
 	if
@@ -1847,6 +1852,7 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if s.weapon ~= "Gun" or s.stance or s.ammo >= g.Magazine or s.reserve <= 0 then
 			return
 		end
+		p:SetAttribute("EmptyReload", s.ammo == 0)
 		transition("Reload", s.ammo == 0 and g.Empty or g.Reload, function()
 			local transfer = math.min(g.Magazine - s.ammo, s.reserve)
 			s.ammo += transfer
