@@ -37,3 +37,7 @@ Run `npm ci`, `python3 build.py`, `npm run lint`, and `npm test` from CombatAlph
 The Locker now defaults to owned cosmetics and supports name and rarity search. Toggle All items for catalog previews.
 
 Ranked results and match-earned crates now use persistent pending delivery records in gated test deployments. See the published testing guide for restart and duplicate-delivery checks.
+
+## Functional beta update
+
+Locker → Crates shows daily match and weekly elimination progress. Trade / Gift includes persistent request blocking. The Shop previews complete collections and can resolve approved direct offers in an isolated test deployment. Ranked includes timed surrender ballots, reconnect grace, conduct restrictions and seasonal reward eligibility. See the [ranked rules](CombatAlpha_0.4/RANKED.md), [release checklist](CombatAlpha_0.4/RELEASE.md) and [animation import manifest](CombatAlpha_0.4/ANIMATION_IMPORT.md). Professional art and audio remain a separate milestone.

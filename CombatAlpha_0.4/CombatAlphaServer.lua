@@ -1042,6 +1042,7 @@ local function runMatch(selected)
 	end
 	local round = 0
 	local rankedResult
+	local infrastructureFailure = false
 	local ranked = reservedMatch and reservedMatch.mode == "Ranked"
 	rankedStarted = ranked and os.clock() or nil
 	surrenderWinner = nil
@@ -1080,6 +1081,24 @@ local function runMatch(selected)
 		end
 		if not waitForRoundRoster(n * 2) then
 			break
+		end
+		-- Admission during preparation can replace a Player after the initial spawn loop.
+		-- Deploy missing characters only before combat opens.
+		local deployed = true
+		for i, p in ipairs(a) do
+			if participants[p] and not body(p) then
+				spawn(p, p.Team, (i - 1) % n + 1)
+				if not body(p) then
+					deployed = false
+				end
+			end
+		end
+		if not deployed then
+			infrastructureFailure = true
+			break
+		end
+		if not rosterPresent(n * 2) then
+			continue
 		end
 		for p in participants do
 			state(p).locked = true
@@ -1143,7 +1162,7 @@ local function runMatch(selected)
 	end
 	table.clear(reconnectSlots)
 	rankedStarted = nil
-	if ranked and not rankedResult and round >= 1 then
+	if ranked and not infrastructureFailure and not rankedResult and round >= 1 then
 		local counts = { Blue = 0, Red = 0 }
 		for p in participants do
 			if p.Parent == Players then

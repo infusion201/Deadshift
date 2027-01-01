@@ -1,5 +1,10 @@
 # Combat Alpha 0.3
 
+## Functional beta systems
+
+Added ranked surrender and conduct restrictions, leaderboard retry checks, durable seasonal eligibility, persistent trade blocking, cross-lobby recovery notices, UTC challenges, duplicate reward classification and gated direct shop offers. Added eight power exercises, local casual requeue, expired-job admission handling, manifest-driven animation imports and additional simulation coverage. Published-service flags remain disabled.
+
+
 ## Beta multiplayer and inventory integration
 
 - Connected Locker exchanges, gifts, confirmation revisions, history and recovery to cosmetic profiles. Equipped items transferred away revert to the category default.

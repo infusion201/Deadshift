@@ -1,6 +1,6 @@
 # Game modes and lobby
 
-The lobby has nine game-mode pillars, a Locker that opens Gunsmith, and an inactive Shop. Approach and press E or tap Interact. A second interaction leaves the queue. Joining a different queue replaces your previous selection. Signs report real local counts, including queued players waiting for the current match to finish. The server runs one match or Training session at a time.
+The lobby has game-mode pillars, a Locker with Gunsmith and transfers, and a preview Shop. Approach and press E or tap Interact. A second interaction leaves the queue. Joining a different queue replaces your previous selection. Signs report real local counts, including queued players waiting for the current match to finish. The server runs one match or Training session at a time.
 
 | Mode | Players | Arena | Rules |
 |---|---:|---|---|
@@ -16,4 +16,6 @@ The lobby has nine game-mode pillars, a Locker that opens Gunsmith, and an inact
 
 Hold the site prompt to plant or defuse. The server checks player, side, distance and deadline. In Kill Confirmed, walk over tags before they expire. Escort by staying near the vehicle. Defenders in range pause progress. Each leg lasts up to five minutes with a maximum of 15 seconds of overtime while attackers remain in range. Maps are procedural prototypes and encounter balance is pending.
 
-Build and power changes are allowed during initial preparation, elimination intermissions, or Training. Team modes reserve powers per team. Respawn modes restore round equipment on death and keep the active loadout. Roster loss cancels the current local match. Local party queues and disabled cross-server reservation/teleport adapters exist. Cross-server parties and mid-match reconnect remain incomplete; published verification is outstanding.
+Build and power changes are allowed during initial preparation, elimination intermissions, or Training. Team modes reserve powers per team. Respawn modes restore round equipment on death and keep the active loadout. Roster loss cancels the current local match. Local party queues and disabled cross-server reservation/teleport adapters exist. Friend invitations can rendezvous parties in a public lobby. Reserved rosters support reconnects while the match server survives. Published verification is outstanding.
+
+The 12-player variants use six per side for Team Elimination, Deathmatch, Kill Confirmed, Bomb Defusal and Payload; FFA uses individual scoring. Local casual finishers can opt into the previous mode from the lobby. Party members each opt in. Ranked returns to the lobby for a new queue.

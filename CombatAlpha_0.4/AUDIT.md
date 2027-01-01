@@ -20,7 +20,7 @@ Scope: tracked repository inventory, current and archived release layout, curren
 |---|---|
 | Trading/gifting | Locker sessions invoke the journal through the existing cosmetic entitlement store. Test multi-server recovery, PolicyService eligibility and DataStore budgets. Trading defaults off. |
 | Crates | The Locker tab and match-completion awards connect through CrateRuntime/CrateService. Rewards and duplicate receipts have simulations. Background discovery, shutdown-safe award retries, challenges/events and published failure tests remain. Keep Crates false. |
-| Ranked | Placement, seasonal soft seeding, result retry, Top 100, intact party queue and live-round inactivity warnings are connected. Published reconnects, operational scale, penalties and surrender remain open. |
+| Ranked | Placement, seasonal soft seeding, result retry, Top 100, intact party queue and live-round inactivity warnings are connected. Warning-based restrictions and unanimous surrender now enter the authoritative result flow; published reconnect and operational validation remain open. |
 | Transport | Friend invitations rendezvous in a public lobby. The reserved server retains slots while it is running. Full server loss, teleport failures and real network latency require published verification. |
 | Modes/maps | Local mode runtimes, 4v4/6v6 spawns and four maps are preserved. Headless rules tests are not objective interaction or twelve-client playtests. Spawn trapping, boundaries and performance remain unverified. |
 | Second Chance | Separate disabled experiment and Studio-only free respawn preview remain. No actual checkout/durable paid respawn fulfillment. |

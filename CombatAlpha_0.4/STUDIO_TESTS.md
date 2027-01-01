@@ -50,3 +50,12 @@ Open Locker and Shop on desktop and phone. Check default ownership filters, lite
 - Four clients: play Duos through a bleed-out, revive, team wipe and between-round loadout change. Test local party cancellation.
 - Eight and twelve clients: run each team mode at its configured roster size. In Kill Confirmed verify denied and collected tags. In Bomb Defusal interrupt holds by leaving range or breaking sight, then complete a valid plant and defuse on alternate sides. In Payload compare equal distance and full completions, contested escort and overtime. In FFA verify individual scoring. Disconnect during the EXTINCTION countdown and check that only one result is announced.
 - Repeat with simulated latency and the device emulator. Record frame time, peak memory, inbound/outbound network rates and delayed prompt behavior. Recheck on a physical mobile device. Studio alone cannot verify cross-server or policy behavior.
+
+## Functional milestone checks
+
+Run each case in Server & Clients and repeat touch interactions in the device emulator. Record the client count, build commit, device, network delay, observed result and server errors.
+
+- **One client:** complete Training Guide exercises for each power, toggle the moving dummy and block drill, compare combo damage after a pause longer than 1.2 seconds, and verify repeat dashes with knives equipped.
+- **Two and four clients:** run Duel and Duos to completion. Return to the lobby and opt in individually to the previous mode. Check party members who decline remain in the lobby. Exercise revive, finish, guard, capture and spectating under latency.
+- **Eight and twelve clients:** play both team sizes of Deathmatch, Elimination, Kill Confirmed, Bomb Defusal and Payload. Record a timer expiry, both objective victories, a contested checkpoint, a tag denial, simultaneous eliminations and a disconnect/rejoin during preparation. Test both FFA sizes and duplicate powers. Verify that only eligible casual modes accept EXTINCTION.
+- **Physical mobile:** record frame time and memory with every power active. Check hold/release and interrupted touch, surrender voting, blocking/unblocking a trade partner, bundle previews and reward reveal. Record visual or input overlap separately from server correctness.
