@@ -1,6 +1,7 @@
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
+local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
 local Catalog = require(script.Parent.Cosmetics)
@@ -192,7 +193,13 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 			local hinge = 0
 			if inspect > 0 then
 				local flick, flip, spin = Motion.inspect(rig.shape, sign, u, reduced)
-				if rig.shape == 2 then
+				if p:GetAttribute("Cosmetic_KnifeInspect") == "sovereignKnifeInspect" then
+					local frames = sign == 1 and crown.R or crown.L
+					local sample = u * (#frames - 1)
+					local index = math.min(math.floor(sample) + 1, #frames - 1)
+					local offset = frames[index]:Lerp(frames[index + 1], sample - index + 1)
+					frame *= CFrame.identity:Lerp(offset, amount)
+				elseif rig.shape == 2 then
 					hinge = flip
 					frame *= around(knife.pivot, flick)
 				elseif rig.shape == 3 and not reduced then
@@ -204,7 +211,12 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 			knife.model:PivotTo(frame)
 			knife.hinge:PivotTo(frame * around(knife.pivot, hinge))
 			hand = frame
-			if rig.shape == 3 and inspect > 0 and not reduced then
+			if
+				rig.shape == 3
+				and inspect > 0
+				and not reduced
+				and p:GetAttribute("Cosmetic_KnifeInspect") ~= "sovereignKnifeInspect"
+			then
 				-- Keep the index finger on the ring while the blade rotates.
 				hand = frame
 					* around(Vector3.new(0, 0, 0.448), -sign * math.pi * 2 * Motion.ease(u))

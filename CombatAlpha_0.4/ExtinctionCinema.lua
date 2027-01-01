@@ -1,6 +1,6 @@
 -- All geometry is local and cosmetic. Absolute server time drives every phase.
 local Cinema = {}
-Cinema.SoundId = "" -- Configure an experience-authorized deep explosion asset.
+local Audio = require(script.Parent.AudioCues)
 function Cinema.play(gui, origin, deadline, reduced)
 	local Run = game:GetService("RunService")
 	local folder = Instance.new("Folder", workspace)
@@ -115,12 +115,7 @@ function Cinema.play(gui, origin, deadline, reduced)
 		end
 		if t >= 5 and not played then
 			played = true
-			if Cinema.SoundId ~= "" then
-				local sound = Instance.new("Sound", folder)
-				sound.SoundId = Cinema.SoundId
-				sound.Volume = 0.5
-				sound:Play()
-			end
+			Audio.play("Extinction")
 		end
 	end)
 end

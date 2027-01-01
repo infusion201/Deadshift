@@ -173,7 +173,14 @@ remote.OnClientEvent:Connect(function(kind, data)
 	end
 	standings.Visible = true
 end)
+Audio.lobby(p:GetAttribute("InLobby"))
+root:GetAttributeChangedSignal("RoundActive"):Connect(function()
+	if root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby") then
+		Audio.play("RoundStart")
+	end
+end)
 p:GetAttributeChangedSignal("InLobby"):Connect(function()
+	Audio.lobby(p:GetAttribute("InLobby"))
 	if not p:GetAttribute("InLobby") then
 		standings.Visible = false
 	end
@@ -187,9 +194,20 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashReady")
 	end
 end)
-p:GetAttributeChangedSignal("Pose"):Connect(function()
-	local pose = p:GetAttribute("Pose") or ""
-	Audio.play(pose)
+p:GetAttributeChangedSignal("MotionStart"):Connect(function()
+	task.defer(function()
+		Audio.play(p:GetAttribute("Pose") or "")
+	end)
+end)
+p:GetAttributeChangedSignal("Sliding"):Connect(function()
+	if p:GetAttribute("Sliding") then
+		Audio.play("Slide")
+	end
+end)
+p:GetAttributeChangedSignal("WallSide"):Connect(function()
+	if (p:GetAttribute("WallSide") or 0) ~= 0 then
+		Audio.play("Wall")
+	end
 end)
 local hitUntil = 0
 local hitHead = false
@@ -202,6 +220,7 @@ local function toggleView()
 	if root:GetAttribute("CompetitiveCamera") then
 		return
 	end
+	Audio.play("Menu")
 	thirdPerson = not thirdPerson
 	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
 end
@@ -769,8 +788,12 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 		end
 	end
 end)
+local nextHudUpdate = 0
 Run.RenderStepped:Connect(function(dt)
-	update()
+	if os.clock() >= nextHudUpdate then
+		nextHudUpdate = os.clock() + 0.05
+		update()
+	end
 	local hit = os.clock() < hitUntil
 	dot.BackgroundColor3 = hit and (hitHead and Color3.fromRGB(255, 180, 80) or Color3.fromRGB(72, 255, 218))
 		or Color3.new(1, 1, 1)
@@ -782,7 +805,7 @@ Run.RenderStepped:Connect(function(dt)
 	end
 	local cam = workspace.CurrentCamera
 	local target = p:GetAttribute("Aiming") and 1 or 0
-	local step = dt / (p:GetAttribute("ADS") or 0.25)
+	local step = dt / math.max(0.01, p:GetAttribute("ADS") or 0.25)
 	zoom += math.clamp(target - zoom, -step, step)
 	if cam then
 		cam.FieldOfView = baseFov + ((baseFov - 15) / (p:GetAttribute("Zoom") or 1) - baseFov) * zoom
@@ -827,6 +850,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
+		local item = require(root.Cosmetics).Items[b]
+		if cam and item and item.Category == "Elimination" and (cam.CFrame.Position - a).Magnitude <= 60 then
+			Audio.play("Elimination")
+		end
 		if
 			cam
 			and not reducedMotion
@@ -852,12 +879,21 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		hitUntil = os.clock() + 0.13
 		hitHead = a == true
 	elseif kind == "AbilityFX" then
-		Audio.play(b.Power)
+		local camera = workspace.CurrentCamera
+		if camera and (camera.CFrame.Position - a).Magnitude <= 80 then
+			Audio.play(b.Power)
+		end
 		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
 			return
 		end
 		local definition = require(root.Powers).Definitions[b.Power]
+		local cam = workspace.CurrentCamera
+		if not cam or (cam.CFrame.Position - a).Magnitude > 210 then
+			return
+		end
 		local part = Instance.new("Part")
+		part.CanTouch = false
+		part.CastShadow = false
 		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball
 		part.Size = b.Shape == "Warning" and Vector3.new(12, 0.12, 12)
 			or b.Shape == "Streak" and Vector3.new(0.3, 0.3, 9)
@@ -877,6 +913,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "Impact" then
 		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
 	elseif kind == "Notice" then
+		local cue = ({ ["GUARD BROKEN"] = "GuardBreak", ["PERFECT BLOCK"] = "PerfectBlock", BLOCKED = "Block" })[a]
+		if cue then
+			Audio.play(cue)
+		end
 		notice.Text = a
 		notice.Visible = true
 		task.delay(0.65, function()

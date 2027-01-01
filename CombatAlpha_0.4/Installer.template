@@ -46,6 +46,13 @@ local function map(name,w,l,medium)
             add("Cover",Vector3.new(11,5,9),x,2.5,-25,palette.cover,Enum.Material.Metal)
         end
     end
+    -- Recessed hazard bands mark the upper limit of each runnable perimeter.
+    for _,side in ipairs({-1,1}) do
+        for _,station in ipairs({-.31,0,.31}) do
+            local band=add("Lane marker",Vector3.new(.09,.24,medium and 12 or 6),side*(w/2-2.05),13,station*l,Color3.fromRGB(196,146,77),Enum.Material.Metal)
+            band.CanCollide=false;band.CanQuery=false;band.CanTouch=false
+        end
+    end
     local sp=Instance.new("Folder");sp.Name="Spawns";sp.Parent=m
     for _,entry in ipairs({{"Blue",1},{"Red",-1}}) do
         for i=1,6 do

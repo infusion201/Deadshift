@@ -82,7 +82,29 @@ local function fit(role, data, parts, g)
 	return Vector3.new(x, y, z), Vector3.new(0, dy, dz)
 end
 
-local function draw(label, parent, hand, frame, tint, accent, parts, g)
+local patterns = {
+	gun1 = "Carbon",
+	blade1 = "Carbon",
+	gun17 = "Damascus",
+	gun6 = "Crimson",
+	blade3 = "Crimson",
+	gun11 = "Engraved",
+	blade4 = "Engraved",
+	gun8 = "Iridescent",
+	blade6 = "Iridescent",
+	gun10 = "Obsidian",
+	blade5 = "Obsidian",
+	gun14 = "Galaxy",
+	blade9 = "Galaxy",
+	gun9 = "Frost",
+	blade7 = "Frost",
+	gun13 = "Molten",
+	blade8 = "Molten",
+}
+local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
+	local patternsFolder = storage:FindFirstChild("DeadshiftFinishes")
+	local name = finish and (patterns[finish] or (finish:match("^sovereign") and "Sovereign"))
+	local surface = name and patternsFolder and patternsFolder:FindFirstChild(name)
 	local source = templates(label)
 	if not source then
 		return
@@ -128,6 +150,10 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g)
 		end
 		part.Material = material == "Cloth" and Enum.Material.Fabric or Enum.Material.Metal
 		part.Color = color
+		if surface and surface:IsA("SurfaceAppearance") and (material == "Shell" or role == "Blade") then
+			surface:Clone().Parent = part
+			part.Color = Color3.new(1, 1, 1)
+		end
 		part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(vector(row[3]) * scale + offset)
 		if hand then
 			local weld = Instance.new("WeldConstraint")
@@ -142,8 +168,8 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g)
 	return data, groups
 end
 
-function library.gun(parent, hand, frame, g, parts, color, accent)
-	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g)
+function library.gun(parent, hand, frame, g, parts, color, accent, finish)
+	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g, finish)
 	if not data then
 		return
 	end
@@ -156,9 +182,9 @@ function library.gun(parent, hand, frame, g, parts, color, accent)
 		Magazine = vector(data.MagazineGrip) * magScale + magOffset,
 	}
 end
-function library.knife(parent, hand, frame, look, side, color, accent)
+function library.knife(parent, hand, frame, look, side, color, accent, finish)
 	local style = look.Crown and "Sovereign" or styles[look.Shape]
-	local data = draw(style .. side, parent, hand, frame, color, accent, {})
+	local data = draw(style .. side, parent, hand, frame, color, accent, {}, nil, finish)
 	if data then
 		return vector(data.Pivot)
 	end

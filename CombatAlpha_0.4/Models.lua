@@ -50,7 +50,8 @@ function Models.gun(parent, hand, g, parts, skin)
 		g,
 		parts,
 		color,
-		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)),
+		finish.Id
 	)
 	if anchors then
 		return anchors
@@ -110,7 +111,8 @@ function Models.knife(parent, hand, frame, skin, style, side)
 		look,
 		side,
 		color,
-		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)),
+		finish.Id
 	)
 	if pivot then
 		return pivot

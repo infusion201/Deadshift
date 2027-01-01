@@ -45,6 +45,7 @@ function Lobby.build(parent, modes, onInteract)
 		local p = Instance.new("Part")
 		p.Name = name
 		p.Anchored = true
+		p.Material = Enum.Material.Metal
 		p.Position = center + offset
 		p.Size = size
 		p.Color = color
@@ -69,10 +70,25 @@ function Lobby.build(parent, modes, onInteract)
 		title.Parent = board
 		return title
 	end
-	part("Concrete floor", Vector3.new(0, -1, 0), Vector3.new(130, 2, 90), charcoal)
+	part("Concrete floor", Vector3.new(0, -1, 0), Vector3.new(130, 2, 90), charcoal).Material = Enum.Material.Concrete
 	for _, side in { -1, 1 } do
 		part("Metal wall", Vector3.new(side * 64, 7, 0), Vector3.new(2, 16, 90), charcoal)
 		part("End wall", Vector3.new(0, 7, side * 44), Vector3.new(130, 16, 2), charcoal)
+	end
+	for _, x in { -40, 0, 40 } do
+		local beam = part("Service gantry", Vector3.new(x, 17, 0), Vector3.new(1.2, 1.5, 88), charcoal)
+		beam.CanCollide = false
+		for _, z in { -24, 24 } do
+			local fixture =
+				part("Work light", Vector3.new(x, 16, z), Vector3.new(0.85, 0.18, 8), Color3.fromRGB(233, 213, 177))
+			fixture.Material = Enum.Material.Neon
+			fixture.CanCollide = false
+			local light = Instance.new("SurfaceLight", fixture)
+			light.Face = Enum.NormalId.Bottom
+			light.Range = 25
+			light.Brightness = 0.65
+			light.Color = fixture.Color
+		end
 	end
 	local platform = part("Arrival", Vector3.zero, Vector3.new(18, 1, 12), cyan)
 	label(platform, "DEADSHIFT", 300)

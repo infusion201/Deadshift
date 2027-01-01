@@ -46,6 +46,13 @@ local function map(name,w,l,medium)
             add("Cover",Vector3.new(11,5,9),x,2.5,-25,palette.cover,Enum.Material.Metal)
         end
     end
+    -- Recessed hazard bands mark the upper limit of each runnable perimeter.
+    for _,side in ipairs({-1,1}) do
+        for _,station in ipairs({-.31,0,.31}) do
+            local band=add("Lane marker",Vector3.new(.09,.24,medium and 12 or 6),side*(w/2-2.05),13,station*l,Color3.fromRGB(196,146,77),Enum.Material.Metal)
+            band.CanCollide=false;band.CanQuery=false;band.CanTouch=false
+        end
+    end
     local sp=Instance.new("Folder");sp.Name="Spawns";sp.Parent=m
     for _,entry in ipairs({{"Blue",1},{"Red",-1}}) do
         for i=1,6 do
@@ -683,7 +690,53 @@ moduleAudioConfig.Name = "AudioConfig"
 moduleAudioConfig.Source = [====[
 -- Only add experience-authorized uploaded IDs after permission verification.
 return {
-	Assets = {}, -- [cue] = {Id=verified numeric ID, Channel='Weapons', Volume=0.5}
+	Assets = {
+		LobbyVent = { Channel = "Music", Volume = 0.32 },
+		RoundStart = { Channel = "Announcements", Volume = 0.48 },
+		Atlas = { Channel = "Weapons", Volume = 0.55 },
+		Block = { Channel = "Combat", Volume = 0.55 },
+		Breach = { Channel = "Weapons", Volume = 0.55 },
+		Dash = { Channel = "Combat", Volume = 0.55 },
+		DashReady = { Channel = "UI", Volume = 0.55 },
+		Elimination = { Channel = "Combat", Volume = 0.55 },
+		Equip = { Channel = "Weapons", Volume = 0.55 },
+		Extinction = { Channel = "Announcements", Volume = 0.55 },
+		Falcon = { Channel = "Weapons", Volume = 0.55 },
+		Glitch = { Channel = "Combat", Volume = 0.55 },
+		GuardBreak = { Channel = "Combat", Volume = 0.55 },
+		Inferno = { Channel = "Combat", Volume = 0.55 },
+		Kick = { Channel = "Combat", Volume = 0.55 },
+		Longshot = { Channel = "Weapons", Volume = 0.55 },
+		Menu = { Channel = "UI", Volume = 0.55 },
+		PerfectBlock = { Channel = "Combat", Volume = 0.55 },
+		Punch = { Channel = "Combat", Volume = 0.55 },
+		Raptor = { Channel = "Weapons", Volume = 0.55 },
+		Reload = { Channel = "Weapons", Volume = 0.55 },
+		Resonance = { Channel = "Combat", Volume = 0.55 },
+		Rupture = { Channel = "Combat", Volume = 0.55 },
+		Sever = { Channel = "Combat", Volume = 0.55 },
+		Singularity = { Channel = "Combat", Volume = 0.55 },
+		Slash = { Channel = "Combat", Volume = 0.55 },
+		Slide = { Channel = "Combat", Volume = 0.55 },
+		Streak = { Channel = "Announcements", Volume = 0.55 },
+		Vector = { Channel = "Combat", Volume = 0.55 },
+		Voltage = { Channel = "Combat", Volume = 0.55 },
+		Wall = { Channel = "Combat", Volume = 0.55 },
+		Wasp = { Channel = "Weapons", Volume = 0.55 },
+	},
+	Aliases = {
+		Heavy = "Punch",
+		Retreat = "Punch",
+		Uppercut = "Punch",
+		LeftHook = "Punch",
+		RightHook = "Punch",
+		Roundhouse = "Kick",
+		Spin = "Kick",
+		Backflip = "Kick",
+		Reverse = "Slash",
+		Sweep = "Slash",
+		Cross = "Slash",
+	},
 	Channels = { Music = true, Weapons = true, Combat = true, UI = true, Announcements = true },
 	MaxVoices = 24,
 }
@@ -698,13 +751,17 @@ local Debris = game:GetService("Debris")
 local Audio = {}
 local volumes = {}
 local voices = {}
+local ambient
 function Audio.configure(value)
 	for channel in config.Channels do
 		volumes[channel] = math.clamp(value[channel] or 0.65, 0, 1)
 	end
+	if ambient then
+		ambient.Volume = config.Assets.LobbyVent.Volume * volumes.Music
+	end
 end
 function Audio.play(cue)
-	local spec = config.Assets[cue]
+	local spec = config.Assets[config.Aliases[cue] or cue]
 	if
 		type(spec) ~= "table"
 		or type(spec.Id) ~= "number"
@@ -732,6 +789,25 @@ function Audio.play(cue)
 	end)
 	sound:Play()
 	Debris:AddItem(sound, 8)
+end
+function Audio.lobby(active)
+	if ambient then
+		if not active then
+			ambient:Destroy()
+			ambient = nil
+		end
+		return
+	end
+	local spec = config.Assets.LobbyVent
+	if not active or type(spec.Id) ~= "number" or spec.Id <= 0 or spec.Id % 1 ~= 0 then
+		return
+	end
+	ambient = Instance.new("Sound")
+	ambient.Looped = true
+	ambient.SoundId = "rbxassetid://" .. spec.Id
+	ambient.Volume = spec.Volume * (volumes.Music or 0.65)
+	ambient.Parent = SoundService
+	ambient:Play()
 end
 return Audio
 ]====]
@@ -1093,7 +1169,14 @@ remote.OnClientEvent:Connect(function(kind, data)
 	end
 	standings.Visible = true
 end)
+Audio.lobby(p:GetAttribute("InLobby"))
+root:GetAttributeChangedSignal("RoundActive"):Connect(function()
+	if root:GetAttribute("RoundActive") and not p:GetAttribute("InLobby") then
+		Audio.play("RoundStart")
+	end
+end)
 p:GetAttributeChangedSignal("InLobby"):Connect(function()
+	Audio.lobby(p:GetAttribute("InLobby"))
 	if not p:GetAttribute("InLobby") then
 		standings.Visible = false
 	end
@@ -1107,9 +1190,20 @@ p:GetAttributeChangedSignal("DashStatus"):Connect(function()
 		Audio.play("DashReady")
 	end
 end)
-p:GetAttributeChangedSignal("Pose"):Connect(function()
-	local pose = p:GetAttribute("Pose") or ""
-	Audio.play(pose)
+p:GetAttributeChangedSignal("MotionStart"):Connect(function()
+	task.defer(function()
+		Audio.play(p:GetAttribute("Pose") or "")
+	end)
+end)
+p:GetAttributeChangedSignal("Sliding"):Connect(function()
+	if p:GetAttribute("Sliding") then
+		Audio.play("Slide")
+	end
+end)
+p:GetAttributeChangedSignal("WallSide"):Connect(function()
+	if (p:GetAttribute("WallSide") or 0) ~= 0 then
+		Audio.play("Wall")
+	end
 end)
 local hitUntil = 0
 local hitHead = false
@@ -1122,6 +1216,7 @@ local function toggleView()
 	if root:GetAttribute("CompetitiveCamera") then
 		return
 	end
+	Audio.play("Menu")
 	thirdPerson = not thirdPerson
 	cameraToggle.Text = thirdPerson and "THIRD PERSON [M]" or "FIRST PERSON [M]"
 end
@@ -1689,8 +1784,12 @@ Run:BindToRenderStep("DeadshiftAim", Enum.RenderPriority.Camera.Value + 1, funct
 		end
 	end
 end)
+local nextHudUpdate = 0
 Run.RenderStepped:Connect(function(dt)
-	update()
+	if os.clock() >= nextHudUpdate then
+		nextHudUpdate = os.clock() + 0.05
+		update()
+	end
 	local hit = os.clock() < hitUntil
 	dot.BackgroundColor3 = hit and (hitHead and Color3.fromRGB(255, 180, 80) or Color3.fromRGB(72, 255, 218))
 		or Color3.new(1, 1, 1)
@@ -1702,7 +1801,7 @@ Run.RenderStepped:Connect(function(dt)
 	end
 	local cam = workspace.CurrentCamera
 	local target = p:GetAttribute("Aiming") and 1 or 0
-	local step = dt / (p:GetAttribute("ADS") or 0.25)
+	local step = dt / math.max(0.01, p:GetAttribute("ADS") or 0.25)
 	zoom += math.clamp(target - zoom, -step, step)
 	if cam then
 		cam.FieldOfView = baseFov + ((baseFov - 15) / (p:GetAttribute("Zoom") or 1) - baseFov) * zoom
@@ -1747,6 +1846,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		motion.Text = reducedMotion and "REDUCED MOTION" or "MOTION ON"
 	elseif kind == "CosmeticFX" then
 		local cam = workspace.CurrentCamera
+		local item = require(root.Cosmetics).Items[b]
+		if cam and item and item.Category == "Elimination" and (cam.CFrame.Position - a).Magnitude <= 60 then
+			Audio.play("Elimination")
+		end
 		if
 			cam
 			and not reducedMotion
@@ -1772,12 +1875,21 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		hitUntil = os.clock() + 0.13
 		hitHead = a == true
 	elseif kind == "AbilityFX" then
-		Audio.play(b.Power)
+		local camera = workspace.CurrentCamera
+		if camera and (camera.CFrame.Position - a).Magnitude <= 80 then
+			Audio.play(b.Power)
+		end
 		if (reducedMotion or preferences.flashes or preferences.quality == "Low") and b.Shape ~= "Warning" then
 			return
 		end
 		local definition = require(root.Powers).Definitions[b.Power]
+		local cam = workspace.CurrentCamera
+		if not cam or (cam.CFrame.Position - a).Magnitude > 210 then
+			return
+		end
 		local part = Instance.new("Part")
+		part.CanTouch = false
+		part.CastShadow = false
 		part.Shape = b.Shape == "Streak" and Enum.PartType.Block or Enum.PartType.Ball
 		part.Size = b.Shape == "Warning" and Vector3.new(12, 0.12, 12)
 			or b.Shape == "Streak" and Vector3.new(0.3, 0.3, 9)
@@ -1797,6 +1909,10 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "Impact" then
 		fx(a, Color3.fromRGB(120, 255, 245), 1.2)
 	elseif kind == "Notice" then
+		local cue = ({ ["GUARD BROKEN"] = "GuardBreak", ["PERFECT BLOCK"] = "PerfectBlock", BLOCKED = "Block" })[a]
+		if cue then
+			Audio.play(cue)
+		end
 		notice.Text = a
 		notice.Visible = true
 		task.delay(0.65, function()
@@ -6449,6 +6565,68 @@ end
 return Cross
 ]====]
 moduleCrossServer.Parent = root
+local moduleCrownTake = Instance.new("ModuleScript")
+moduleCrownTake.Name = "CrownTake"
+moduleCrownTake.Source = [====[
+-- Generated by art/crown.py; grip-local samples of CrownFlourish.
+return {
+L={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.01257,-0.00615,0.00010,0.99972,0.02190,0.00875,-0.02200,0.99970,0.01104,-0.00850,-0.01123,0.99990),
+CFrame.new(-0.04192,-0.02034,0.00112,0.99700,0.07136,0.03009,-0.07244,0.99670,0.03664,-0.02738,-0.03871,0.99888),
+CFrame.new(-0.07515,-0.03614,0.00359,0.99066,0.12449,0.05571,-0.12803,0.98962,0.06527,-0.04701,-0.07179,0.99631),
+CFrame.new(-0.09855,-0.04711,0.00616,0.98428,0.16005,0.07462,-0.16620,0.98241,0.08516,-0.05968,-0.09622,0.99357),
+CFrame.new(-0.09603,-0.04477,0.00580,0.98573,0.15208,0.07221,-0.15777,0.98415,0.08095,-0.05876,-0.09119,0.99410),
+CFrame.new(-0.05405,-0.01695,0.00165,0.99784,0.05370,0.03793,-0.05487,0.99803,0.03057,-0.03621,-0.03259,0.99881),
+CFrame.new(0.01101,0.02752,0.00048,0.99249,-0.12224,-0.00448,0.12188,0.99133,-0.04907,0.01044,0.04816,0.99879),
+CFrame.new(0.08003,0.07579,0.00657,0.93983,-0.34021,-0.03116,0.33363,0.93363,-0.13047,0.07348,0.11222,0.99096),
+CFrame.new(0.13914,0.11490,0.01783,0.83443,-0.54994,-0.03600,0.53506,0.82404,-0.18618,0.13206,0.13609,0.98186),
+CFrame.new(0.18136,0.13602,0.02850,0.70480,-0.70873,-0.03103,0.68974,0.69483,-0.20362,0.16587,0.12211,0.97856),
+CFrame.new(0.20618,0.14566,0.03573,0.58547,-0.81035,-0.02374,0.79124,0.57755,-0.20093,0.17654,0.09886,0.97932),
+CFrame.new(0.21893,0.14890,0.03960,0.49338,-0.86963,-0.01794,0.85201,0.48733,-0.19128,0.17509,0.07909,0.98137),
+CFrame.new(0.22398,0.14896,0.04104,0.43647,-0.89960,-0.01463,0.88346,0.43160,-0.18228,0.17030,0.06663,0.98314),
+CFrame.new(0.22492,0.14848,0.04124,0.41744,-0.90860,-0.01358,0.89306,0.41297,-0.17859,0.16787,0.06242,0.98383),
+CFrame.new(0.21847,0.14848,0.03967,0.42021,-0.90738,-0.00926,0.89198,0.41491,-0.17953,0.16674,0.06718,0.98371),
+CFrame.new(0.20215,0.14798,0.03577,0.43549,-0.90019,0.00020,0.88510,0.42815,-0.18246,0.16417,0.07964,0.98321),
+CFrame.new(0.18045,0.14609,0.03077,0.47331,-0.88084,0.00942,0.86615,0.46342,-0.18715,0.16048,0.09674,0.98229),
+CFrame.new(0.15845,0.14101,0.02560,0.54828,-0.83622,0.01118,0.82189,0.53631,-0.19203,0.15458,0.11447,0.98133),
+CFrame.new(0.14047,0.12746,0.02016,0.68107,-0.73220,-0.00476,0.71833,0.66940,-0.18949,0.14193,0.12564,0.98187),
+CFrame.new(0.12109,0.10467,0.01405,0.82388,-0.56612,-0.02703,0.55444,0.81493,-0.16881,0.11759,0.12410,0.98528),
+CFrame.new(0.09422,0.07440,0.00774,0.93049,-0.36417,-0.03968,0.35680,0.92550,-0.12706,0.08299,0.10407,0.99110),
+CFrame.new(0.05653,0.04072,0.00257,0.98385,-0.17605,-0.03225,0.17341,0.98223,-0.07176,0.04431,0.06501,0.99690),
+CFrame.new(0.01781,0.01205,0.00024,0.99884,-0.04674,-0.01171,0.04648,0.99869,-0.02152,0.01270,0.02096,0.99970),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+R={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01980,-0.00966,0.00025,0.99932,-0.03429,-0.01388,0.03453,0.99925,0.01736,0.01328,-0.01783,0.99975),
+CFrame.new(0.06129,-0.02959,0.00239,0.99370,-0.10271,-0.04485,0.10505,0.99303,0.05338,0.03905,-0.05776,0.99757),
+CFrame.new(0.09634,-0.04608,0.00589,0.98495,-0.15677,-0.07281,0.16264,0.98316,0.08330,0.05853,-0.09388,0.99386),
+CFrame.new(0.09603,-0.04477,0.00580,0.98573,-0.15208,-0.07221,0.15777,0.98415,0.08095,0.05876,-0.09119,0.99410),
+CFrame.new(0.05405,-0.01695,0.00165,0.99784,-0.05370,-0.03793,0.05487,0.99803,0.03057,0.03621,-0.03259,0.99881),
+CFrame.new(-0.01101,0.02752,0.00048,0.99249,0.12224,0.00448,-0.12188,0.99133,-0.04907,-0.01044,0.04816,0.99879),
+CFrame.new(-0.08003,0.07579,0.00657,0.93983,0.34021,0.03116,-0.33363,0.93363,-0.13047,-0.07348,0.11222,0.99096),
+CFrame.new(-0.13914,0.11490,0.01783,0.83443,0.54994,0.03600,-0.53506,0.82404,-0.18618,-0.13206,0.13609,0.98186),
+CFrame.new(-0.18136,0.13602,0.02850,0.70480,0.70873,0.03103,-0.68974,0.69483,-0.20362,-0.16587,0.12211,0.97856),
+CFrame.new(-0.20618,0.14566,0.03573,0.58547,0.81035,0.02374,-0.79124,0.57755,-0.20093,-0.17654,0.09886,0.97932),
+CFrame.new(-0.21893,0.14890,0.03960,0.49338,0.86963,0.01794,-0.85201,0.48733,-0.19128,-0.17509,0.07909,0.98137),
+CFrame.new(-0.22398,0.14896,0.04104,0.43647,0.89960,0.01463,-0.88346,0.43160,-0.18228,-0.17030,0.06663,0.98314),
+CFrame.new(-0.22492,0.14848,0.04124,0.41744,0.90860,0.01358,-0.89306,0.41297,-0.17859,-0.16787,0.06242,0.98383),
+CFrame.new(-0.21887,0.14848,0.03977,0.42015,0.90740,0.00954,-0.89199,0.41490,-0.17948,-0.16682,0.06690,0.98372),
+CFrame.new(-0.20311,0.14796,0.03598,0.43535,0.90026,0.00049,-0.88513,0.42814,-0.18234,-0.16437,0.07895,0.98323),
+CFrame.new(-0.18118,0.14608,0.03091,0.47321,0.88090,-0.00891,-0.86618,0.46341,-0.18706,-0.16066,0.09623,0.98231),
+CFrame.new(-0.15737,0.14080,0.02537,0.54923,0.83559,-0.01164,-0.82134,0.53719,-0.19193,-0.15412,0.11497,0.98134),
+CFrame.new(-0.13710,0.12594,0.01941,0.68598,0.72761,0.00419,-0.71412,0.67434,-0.18789,-0.13954,0.12590,0.98218),
+CFrame.new(-0.11639,0.10191,0.01312,0.83003,0.55710,0.02620,-0.54605,0.82134,-0.16499,-0.11344,0.12264,0.98595),
+CFrame.new(-0.09124,0.07249,0.00729,0.93305,0.35766,0.03872,-0.35068,0.92825,-0.12398,-0.08028,0.10211,0.99153),
+CFrame.new(-0.06120,0.04376,0.00299,0.98189,0.18630,0.03456,-0.18324,0.98005,-0.07701,-0.04822,0.06928,0.99643),
+CFrame.new(-0.03124,0.02061,0.00073,0.99701,0.07457,0.02004,-0.07380,0.99660,-0.03673,-0.02271,0.03514,0.99912),
+CFrame.new(-0.00873,0.00543,0.00006,0.99985,0.01652,0.00591,-0.01646,0.99982,-0.00972,-0.00607,0.00962,0.99994),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+}
+]====]
+moduleCrownTake.Parent = root
 local moduleDash = Instance.new("ModuleScript")
 moduleDash.Name = "Dash"
 moduleDash.Source = [====[
@@ -6703,7 +6881,7 @@ moduleExtinctionCinema.Name = "ExtinctionCinema"
 moduleExtinctionCinema.Source = [====[
 -- All geometry is local and cosmetic. Absolute server time drives every phase.
 local Cinema = {}
-Cinema.SoundId = "" -- Configure an experience-authorized deep explosion asset.
+local Audio = require(script.Parent.AudioCues)
 function Cinema.play(gui, origin, deadline, reduced)
 	local Run = game:GetService("RunService")
 	local folder = Instance.new("Folder", workspace)
@@ -6818,12 +6996,7 @@ function Cinema.play(gui, origin, deadline, reduced)
 		end
 		if t >= 5 and not played then
 			played = true
-			if Cinema.SoundId ~= "" then
-				local sound = Instance.new("Sound", folder)
-				sound.SoundId = Cinema.SoundId
-				sound.Volume = 0.5
-				sound:Play()
-			end
+			Audio.play("Extinction")
 		end
 	end)
 end
@@ -6904,7 +7077,7 @@ local function take()
 	part.Transparency = 0.35
 	return part
 end
-local function add(frame, size, color, duration)
+local function add(frame, size, color, duration, velocity)
 	local p = take()
 	if not p then
 		return
@@ -6912,7 +7085,7 @@ local function add(frame, size, color, duration)
 	p.CFrame = frame
 	p.Size = size
 	p.Color = color
-	live[p] = { finish = os.clock() + duration, duration = duration }
+	live[p] = { finish = os.clock() + duration, duration = duration, velocity = velocity, start = frame }
 end
 Run.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -6922,6 +7095,11 @@ Run.RenderStepped:Connect(function()
 			p.Parent = nil
 			table.insert(free, p)
 		else
+			if e.velocity then
+				local age = now - (e.finish - e.duration)
+				p.CFrame = (e.start + e.velocity * age + Vector3.new(0, -18 * age * age, 0))
+					* CFrame.Angles(0, age * 14, age * 9)
+			end
 			p.Transparency = 0.4 + 0.6 * (1 - (e.finish - now) / e.duration)
 		end
 	end
@@ -6950,6 +7128,19 @@ function Effects.shot(origin, rays, reduced, mobile)
 		end
 	end
 	if not reduced then
+		if not mobile and rays[1] and (cam.CFrame.Position - origin).Magnitude < 24 then
+			local axis = rays[1].position - origin
+			if axis.Magnitude > 0.1 and math.abs(axis.Unit.Y) < 0.98 then
+				local ejection = CFrame.lookAt(origin, origin + axis)
+				add(
+					ejection * CFrame.new(0.24, -0.08, 0.38),
+					Vector3.new(0.055, 0.055, 0.13),
+					Color3.fromRGB(191, 153, 88),
+					0.25,
+					ejection.RightVector * 5 + Vector3.yAxis * 3
+				)
+			end
+		end
 		add(CFrame.new(origin), Vector3.one * 0.25, Color3.fromRGB(255, 210, 140), 0.04)
 	end
 end
@@ -7297,6 +7488,7 @@ function Lobby.build(parent, modes, onInteract)
 		local p = Instance.new("Part")
 		p.Name = name
 		p.Anchored = true
+		p.Material = Enum.Material.Metal
 		p.Position = center + offset
 		p.Size = size
 		p.Color = color
@@ -7321,10 +7513,25 @@ function Lobby.build(parent, modes, onInteract)
 		title.Parent = board
 		return title
 	end
-	part("Concrete floor", Vector3.new(0, -1, 0), Vector3.new(130, 2, 90), charcoal)
+	part("Concrete floor", Vector3.new(0, -1, 0), Vector3.new(130, 2, 90), charcoal).Material = Enum.Material.Concrete
 	for _, side in { -1, 1 } do
 		part("Metal wall", Vector3.new(side * 64, 7, 0), Vector3.new(2, 16, 90), charcoal)
 		part("End wall", Vector3.new(0, 7, side * 44), Vector3.new(130, 16, 2), charcoal)
+	end
+	for _, x in { -40, 0, 40 } do
+		local beam = part("Service gantry", Vector3.new(x, 17, 0), Vector3.new(1.2, 1.5, 88), charcoal)
+		beam.CanCollide = false
+		for _, z in { -24, 24 } do
+			local fixture =
+				part("Work light", Vector3.new(x, 16, z), Vector3.new(0.85, 0.18, 8), Color3.fromRGB(233, 213, 177))
+			fixture.Material = Enum.Material.Neon
+			fixture.CanCollide = false
+			local light = Instance.new("SurfaceLight", fixture)
+			light.Face = Enum.NormalId.Bottom
+			light.Range = 25
+			light.Brightness = 0.65
+			light.Color = fixture.Color
+		end
 	end
 	local platform = part("Arrival", Vector3.zero, Vector3.new(18, 1, 12), cyan)
 	label(platform, "DEADSHIFT", 300)
@@ -8003,7 +8210,29 @@ local function fit(role, data, parts, g)
 	return Vector3.new(x, y, z), Vector3.new(0, dy, dz)
 end
 
-local function draw(label, parent, hand, frame, tint, accent, parts, g)
+local patterns = {
+	gun1 = "Carbon",
+	blade1 = "Carbon",
+	gun17 = "Damascus",
+	gun6 = "Crimson",
+	blade3 = "Crimson",
+	gun11 = "Engraved",
+	blade4 = "Engraved",
+	gun8 = "Iridescent",
+	blade6 = "Iridescent",
+	gun10 = "Obsidian",
+	blade5 = "Obsidian",
+	gun14 = "Galaxy",
+	blade9 = "Galaxy",
+	gun9 = "Frost",
+	blade7 = "Frost",
+	gun13 = "Molten",
+	blade8 = "Molten",
+}
+local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
+	local patternsFolder = storage:FindFirstChild("DeadshiftFinishes")
+	local name = finish and (patterns[finish] or (finish:match("^sovereign") and "Sovereign"))
+	local surface = name and patternsFolder and patternsFolder:FindFirstChild(name)
 	local source = templates(label)
 	if not source then
 		return
@@ -8049,6 +8278,10 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g)
 		end
 		part.Material = material == "Cloth" and Enum.Material.Fabric or Enum.Material.Metal
 		part.Color = color
+		if surface and surface:IsA("SurfaceAppearance") and (material == "Shell" or role == "Blade") then
+			surface:Clone().Parent = part
+			part.Color = Color3.new(1, 1, 1)
+		end
 		part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(vector(row[3]) * scale + offset)
 		if hand then
 			local weld = Instance.new("WeldConstraint")
@@ -8063,8 +8296,8 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g)
 	return data, groups
 end
 
-function library.gun(parent, hand, frame, g, parts, color, accent)
-	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g)
+function library.gun(parent, hand, frame, g, parts, color, accent, finish)
+	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g, finish)
 	if not data then
 		return
 	end
@@ -8077,9 +8310,9 @@ function library.gun(parent, hand, frame, g, parts, color, accent)
 		Magazine = vector(data.MagazineGrip) * magScale + magOffset,
 	}
 end
-function library.knife(parent, hand, frame, look, side, color, accent)
+function library.knife(parent, hand, frame, look, side, color, accent, finish)
 	local style = look.Crown and "Sovereign" or styles[look.Shape]
-	local data = draw(style .. side, parent, hand, frame, color, accent, {})
+	local data = draw(style .. side, parent, hand, frame, color, accent, {}, nil, finish)
 	if data then
 		return vector(data.Pivot)
 	end
@@ -8150,7 +8383,8 @@ function Models.gun(parent, hand, g, parts, skin)
 		g,
 		parts,
 		color,
-		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)),
+		finish.Id
 	)
 	if anchors then
 		return anchors
@@ -8210,7 +8444,8 @@ function Models.knife(parent, hand, frame, skin, style, side)
 		look,
 		side,
 		color,
-		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent))
+		finish.Look.Accent and Color3.fromRGB(table.unpack(finish.Look.Accent)),
+		finish.Id
 	)
 	if pivot then
 		return pivot
@@ -11037,6 +11272,7 @@ moduleViewRig.Source = [====[
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
+local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
 local Catalog = require(script.Parent.Cosmetics)
@@ -11228,7 +11464,13 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 			local hinge = 0
 			if inspect > 0 then
 				local flick, flip, spin = Motion.inspect(rig.shape, sign, u, reduced)
-				if rig.shape == 2 then
+				if p:GetAttribute("Cosmetic_KnifeInspect") == "sovereignKnifeInspect" then
+					local frames = sign == 1 and crown.R or crown.L
+					local sample = u * (#frames - 1)
+					local index = math.min(math.floor(sample) + 1, #frames - 1)
+					local offset = frames[index]:Lerp(frames[index + 1], sample - index + 1)
+					frame *= CFrame.identity:Lerp(offset, amount)
+				elseif rig.shape == 2 then
 					hinge = flip
 					frame *= around(knife.pivot, flick)
 				elseif rig.shape == 3 and not reduced then
@@ -11240,7 +11482,12 @@ local function draw(rig, p, now, zoom, kick, reduced, dt)
 			knife.model:PivotTo(frame)
 			knife.hinge:PivotTo(frame * around(knife.pivot, hinge))
 			hand = frame
-			if rig.shape == 3 and inspect > 0 and not reduced then
+			if
+				rig.shape == 3
+				and inspect > 0
+				and not reduced
+				and p:GetAttribute("Cosmetic_KnifeInspect") ~= "sovereignKnifeInspect"
+			then
 				-- Keep the index finger on the ring while the blade rotates.
 				hand = frame
 					* around(Vector3.new(0, 0, 0.448), -sign * math.pi * 2 * Motion.ease(u))

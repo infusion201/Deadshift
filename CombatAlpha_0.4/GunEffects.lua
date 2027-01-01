@@ -23,7 +23,7 @@ local function take()
 	part.Transparency = 0.35
 	return part
 end
-local function add(frame, size, color, duration)
+local function add(frame, size, color, duration, velocity)
 	local p = take()
 	if not p then
 		return
@@ -31,7 +31,7 @@ local function add(frame, size, color, duration)
 	p.CFrame = frame
 	p.Size = size
 	p.Color = color
-	live[p] = { finish = os.clock() + duration, duration = duration }
+	live[p] = { finish = os.clock() + duration, duration = duration, velocity = velocity, start = frame }
 end
 Run.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -41,6 +41,11 @@ Run.RenderStepped:Connect(function()
 			p.Parent = nil
 			table.insert(free, p)
 		else
+			if e.velocity then
+				local age = now - (e.finish - e.duration)
+				p.CFrame = (e.start + e.velocity * age + Vector3.new(0, -18 * age * age, 0))
+					* CFrame.Angles(0, age * 14, age * 9)
+			end
 			p.Transparency = 0.4 + 0.6 * (1 - (e.finish - now) / e.duration)
 		end
 	end
@@ -69,6 +74,19 @@ function Effects.shot(origin, rays, reduced, mobile)
 		end
 	end
 	if not reduced then
+		if not mobile and rays[1] and (cam.CFrame.Position - origin).Magnitude < 24 then
+			local axis = rays[1].position - origin
+			if axis.Magnitude > 0.1 and math.abs(axis.Unit.Y) < 0.98 then
+				local ejection = CFrame.lookAt(origin, origin + axis)
+				add(
+					ejection * CFrame.new(0.24, -0.08, 0.38),
+					Vector3.new(0.055, 0.055, 0.13),
+					Color3.fromRGB(191, 153, 88),
+					0.25,
+					ejection.RightVector * 5 + Vector3.yAxis * 3
+				)
+			end
+		end
 		add(CFrame.new(origin), Vector3.one * 0.25, Color3.fromRGB(255, 210, 140), 0.04)
 	end
 end
