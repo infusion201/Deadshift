@@ -39,9 +39,10 @@ function Competitive.reward(user)
 	end
 	return nil
 end
-function Competitive.record(id, assignment, winner)
+local function deliver(id, payload)
+	local assignment, winner = payload.assignment, payload.winner
 	local season = assignment.season
-	if not Competitive.active() or season ~= Competitive.season() or (winner ~= "Blue" and winner ~= "Red") then
+	if winner ~= "Blue" and winner ~= "Red" then
 		return
 	end
 	local members, totals, counts = {}, { 0, 0 }, { 0, 0 }
@@ -53,6 +54,7 @@ function Competitive.record(id, assignment, winner)
 	if counts[1] ~= 4 or counts[2] ~= 4 then
 		return
 	end
+	local complete = true
 	local winnerSide = winner == "Blue" and 1 or 2
 	local leaderboard = Data:GetOrderedDataStore("DeadshiftRP_" .. season)
 	for _, member in ipairs(assignment.roster) do
@@ -66,26 +68,51 @@ function Competitive.record(id, assignment, winner)
 			score = member.side == winnerSide and 1 or 0,
 			opponent = totals[opposite] / counts[opposite],
 		}
-		for attempt = 1, 3 do
-			local ok, value = pcall(function()
-				return profiles:UpdateAsync(key(member.user, season), function(old)
-					return (Ranked.apply(old or Ranked.profile(season), result, member.user))
-				end)
-			end)
-			if ok then
-				if value and value.played >= Ranked.LeaderboardMinimum then
-					pcall(function()
-						leaderboard:SetAsync(tostring(member.user), value.rp)
-					end)
+		local ok, value = pcall(function()
+			return profiles:UpdateAsync(key(member.user, season), function(old)
+				local profile = old or Ranked.profile(season)
+				if profile.processed and profile.processed[id] then
+					return profile
 				end
-				break
-			end
-			if attempt < 3 then
-				task.wait(attempt)
-			end
+				return (Ranked.apply(profile, result, member.user))
+			end)
+		end)
+		if not ok or not value then
+			complete = false
+		elseif value.played >= Ranked.LeaderboardMinimum then
+			local published = pcall(function()
+				leaderboard:SetAsync(tostring(member.user), value.rp)
+			end)
+			complete = complete and published
 		end
 	end
+	return complete
 end
+local results =
+	require(script.Parent.PendingDelivery)(Data:GetDataStore("DeadshiftRankedDelivery_v1"), "rank:", deliver)
+if Ranked.Enabled then
+	results.start()
+end
+function Competitive.record(id, assignment, winner)
+	if
+		not Competitive.active()
+		or assignment.season ~= Competitive.season()
+		or (winner ~= "Blue" and winner ~= "Red")
+	then
+		return
+	end
+	local payload = { assignment = { season = assignment.season, roster = assignment.roster }, winner = winner }
+	for attempt = 1, 3 do
+		if results.submit(id, payload) then
+			task.defer(results.retry, "rank:" .. id)
+			return true
+		end
+		task.wait(attempt)
+	end
+	warn("Ranked result could not be journaled", id)
+	return false
+end
+
 function Competitive.top()
 	if not Competitive.active() then
 		return {}

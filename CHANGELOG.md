@@ -75,3 +75,7 @@ Final movement review also flattened the dash's facing fallback, preventing a ti
 # Locker beta polish
 
 Added owned-item filtering and literal name/rarity search to the existing Locker and Shop. Fixed empty-result preview and equip controls and refreshed filters from server profiles. Suppressed the unpublished Sovereign bundle price in the player-facing preview.
+
+# Persistent reward delivery
+
+Journaled completed ranked results and match-earned crate awards before distributing them. Added bounded retry workers and crate receipt recovery on player join. Existing profiles, season rules and feature gates remain in use.

@@ -1,5 +1,4 @@
 local Config = require(script.Parent.ReleaseConfig)
-local Catalog = require(script.Parent.Cosmetics)
 local Pools = require(script.Parent.Crates)
 return function(remote, cosmetics)
 	local enabled = Config.Crates
@@ -48,15 +47,42 @@ return function(remote, cosmetics)
 		busy[p] = nil
 		last[p] = nil
 	end)
+	local awards
+	if enabled then
+		awards = require(script.Parent.PendingDelivery)(
+			game:GetService("DataStoreService"):GetDataStore("DeadshiftCrateDelivery_v1"),
+			"crate:",
+			function(id, users)
+				local complete = true
+				for _, user in users do
+					if not service.award(user, id, "Industrial") then
+						complete = false
+					end
+				end
+				return complete
+			end
+		)
+		awards.start()
+		players.PlayerAdded:Connect(function(p)
+			task.defer(service.load, p.UserId)
+		end)
+	end
 	return function(participants)
 		if not enabled then
 			return
 		end
 		local event = game:GetService("HttpService"):GenerateGUID(false)
+		local users = {}
 		for player in participants do
-			task.spawn(function()
-				service.award(player.UserId, event, "Industrial")
-			end)
+			table.insert(users, player.UserId)
 		end
+		for attempt = 1, 3 do
+			if awards.submit(event, users) then
+				task.defer(awards.retry, "crate:" .. event)
+				return
+			end
+			task.wait(attempt)
+		end
+		warn("Crate award could not be journaled", event)
 	end
 end

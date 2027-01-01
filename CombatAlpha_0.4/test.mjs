@@ -50,3 +50,42 @@ assert(not matches("Arctic Steel", "Rare", "[", true, false))
 print("Passed Locker ownership, rarity and literal search filters")
 `,'locker',true)()
 locker.destroy()
+
+const delivery = await LuauState.createAsync()
+await delivery.loadstring('local newQueue=(function()\n'+files['PendingDelivery.lua']+'\nend)()\n'+`
+local records, grants = {}, {}
+local store = {}
+function store:UpdateAsync(key, change)
+ records[key] = change(records[key])
+ return records[key]
+end
+function store:GetAsync(key) return records[key] end
+local loseResponse = true
+function store:RemoveAsync(key)
+ if loseResponse then error("storage unavailable") end
+ records[key] = nil
+end
+local interrupted = true
+local function deliver(id, users)
+ for index, user in users do
+  if interrupted and index == 2 then return false end
+  grants[user] = grants[user] or id
+ end
+ return true
+end
+local first = newQueue(store, "rank:", deliver)
+assert(first.submit("match", {1,2}))
+assert(first.submit("match", {3}))
+assert(not first.retry("rank:match"))
+assert(grants[1] and not grants[2] and records["rank:match"])
+interrupted = false
+local restarted = newQueue(store, "rank:", deliver)
+assert(not restarted.retry("rank:match"))
+assert(grants[2] and not grants[3])
+loseResponse = false
+assert(restarted.retry("rank:match"))
+assert(not records["rank:match"])
+assert(restarted.retry("rank:match"))
+print("Passed pending delivery restart, immutable payload and cleanup retry")
+`,'delivery',true)()
+delivery.destroy()

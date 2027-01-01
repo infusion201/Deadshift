@@ -4164,9 +4164,10 @@ function Competitive.reward(user)
 	end
 	return nil
 end
-function Competitive.record(id, assignment, winner)
+local function deliver(id, payload)
+	local assignment, winner = payload.assignment, payload.winner
 	local season = assignment.season
-	if not Competitive.active() or season ~= Competitive.season() or (winner ~= "Blue" and winner ~= "Red") then
+	if winner ~= "Blue" and winner ~= "Red" then
 		return
 	end
 	local members, totals, counts = {}, { 0, 0 }, { 0, 0 }
@@ -4178,6 +4179,7 @@ function Competitive.record(id, assignment, winner)
 	if counts[1] ~= 4 or counts[2] ~= 4 then
 		return
 	end
+	local complete = true
 	local winnerSide = winner == "Blue" and 1 or 2
 	local leaderboard = Data:GetOrderedDataStore("DeadshiftRP_" .. season)
 	for _, member in ipairs(assignment.roster) do
@@ -4191,26 +4193,51 @@ function Competitive.record(id, assignment, winner)
 			score = member.side == winnerSide and 1 or 0,
 			opponent = totals[opposite] / counts[opposite],
 		}
-		for attempt = 1, 3 do
-			local ok, value = pcall(function()
-				return profiles:UpdateAsync(key(member.user, season), function(old)
-					return (Ranked.apply(old or Ranked.profile(season), result, member.user))
-				end)
-			end)
-			if ok then
-				if value and value.played >= Ranked.LeaderboardMinimum then
-					pcall(function()
-						leaderboard:SetAsync(tostring(member.user), value.rp)
-					end)
+		local ok, value = pcall(function()
+			return profiles:UpdateAsync(key(member.user, season), function(old)
+				local profile = old or Ranked.profile(season)
+				if profile.processed and profile.processed[id] then
+					return profile
 				end
-				break
-			end
-			if attempt < 3 then
-				task.wait(attempt)
-			end
+				return (Ranked.apply(profile, result, member.user))
+			end)
+		end)
+		if not ok or not value then
+			complete = false
+		elseif value.played >= Ranked.LeaderboardMinimum then
+			local published = pcall(function()
+				leaderboard:SetAsync(tostring(member.user), value.rp)
+			end)
+			complete = complete and published
 		end
 	end
+	return complete
 end
+local results =
+	require(script.Parent.PendingDelivery)(Data:GetDataStore("DeadshiftRankedDelivery_v1"), "rank:", deliver)
+if Ranked.Enabled then
+	results.start()
+end
+function Competitive.record(id, assignment, winner)
+	if
+		not Competitive.active()
+		or assignment.season ~= Competitive.season()
+		or (winner ~= "Blue" and winner ~= "Red")
+	then
+		return
+	end
+	local payload = { assignment = { season = assignment.season, roster = assignment.roster }, winner = winner }
+	for attempt = 1, 3 do
+		if results.submit(id, payload) then
+			task.defer(results.retry, "rank:" .. id)
+			return true
+		end
+		task.wait(attempt)
+	end
+	warn("Ranked result could not be journaled", id)
+	return false
+end
+
 function Competitive.top()
 	if not Competitive.active() then
 		return {}
@@ -5208,7 +5235,6 @@ local moduleCrateRuntime = Instance.new("ModuleScript")
 moduleCrateRuntime.Name = "CrateRuntime"
 moduleCrateRuntime.Source = [====[
 local Config = require(script.Parent.ReleaseConfig)
-local Catalog = require(script.Parent.Cosmetics)
 local Pools = require(script.Parent.Crates)
 return function(remote, cosmetics)
 	local enabled = Config.Crates
@@ -5257,16 +5283,43 @@ return function(remote, cosmetics)
 		busy[p] = nil
 		last[p] = nil
 	end)
+	local awards
+	if enabled then
+		awards = require(script.Parent.PendingDelivery)(
+			game:GetService("DataStoreService"):GetDataStore("DeadshiftCrateDelivery_v1"),
+			"crate:",
+			function(id, users)
+				local complete = true
+				for _, user in users do
+					if not service.award(user, id, "Industrial") then
+						complete = false
+					end
+				end
+				return complete
+			end
+		)
+		awards.start()
+		players.PlayerAdded:Connect(function(p)
+			task.defer(service.load, p.UserId)
+		end)
+	end
 	return function(participants)
 		if not enabled then
 			return
 		end
 		local event = game:GetService("HttpService"):GenerateGUID(false)
+		local users = {}
 		for player in participants do
-			task.spawn(function()
-				service.award(player.UserId, event, "Industrial")
-			end)
+			table.insert(users, player.UserId)
 		end
+		for attempt = 1, 3 do
+			if awards.submit(event, users) then
+				task.defer(awards.retry, "crate:" .. event)
+				return
+			end
+			task.wait(attempt)
+		end
+		warn("Crate award could not be journaled", event)
 	end
 end
 ]====]
@@ -7862,6 +7915,59 @@ return function(gui, remote, player)
 end
 ]====]
 modulePartyMenu.Parent = root
+local modulePendingDelivery = Instance.new("ModuleScript")
+modulePendingDelivery.Name = "PendingDelivery"
+modulePendingDelivery.Source = [====[
+-- Immutable delivery payloads. Consumers must tolerate replay after response loss.
+return function(store, prefix, deliver)
+	local queue = {}
+	function queue.submit(id, payload)
+		local key = prefix .. id
+		local ok, saved = pcall(function()
+			return store:UpdateAsync(key, function(old)
+				return old or payload
+			end)
+		end)
+		return ok and saved ~= nil
+	end
+	function queue.retry(key)
+		local ok, payload = pcall(store.GetAsync, store, key)
+		if not ok then
+			return false
+		end
+		if not payload then
+			return true
+		end
+		local delivered, complete = pcall(deliver, key:sub(#prefix + 1), payload)
+		if not delivered or not complete then
+			return false
+		end
+		return pcall(store.RemoveAsync, store, key)
+	end
+	function queue.start()
+		task.spawn(function()
+			while true do
+				pcall(function()
+					local pages = store:ListKeysAsync(prefix, 20, nil, true)
+					while true do
+						for _, entry in pages:GetCurrentPage() do
+							queue.retry(entry.KeyName)
+							task.wait(1)
+						end
+						if pages.IsFinished then
+							break
+						end
+						pages:AdvanceToNextPageAsync()
+					end
+				end)
+				task.wait(60)
+			end
+		end)
+	end
+	return queue
+end
+]====]
+modulePendingDelivery.Parent = root
 local modulePowerMenu = Instance.new("ModuleScript")
 modulePowerMenu.Name = "PowerMenu"
 modulePowerMenu.Source = [====[

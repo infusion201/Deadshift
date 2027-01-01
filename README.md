@@ -35,3 +35,5 @@ Live purchases, ranked, trading, cross-server transport and crates are disabled 
 Run `npm ci`, `python3 build.py`, `npm run lint`, and `npm test` from CombatAlpha_0.4. These are compilation, geometry, simulated gameplay and mocked persistence checks—not Studio or published-server tests.
 
 The Locker now defaults to owned cosmetics and supports name and rarity search. Toggle All items for catalog previews.
+
+Ranked results and match-earned crates now use persistent pending delivery records in gated test deployments. See the published testing guide for restart and duplicate-delivery checks.

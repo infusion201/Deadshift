@@ -27,3 +27,5 @@ This is a beta development/playtest candidate, not a production release. [Audit 
 Never enable live services solely because mocks pass. Use one, two, four, eight and twelve clients as specified in STUDIO_TESTS.md; capture actual results separately.
 
 Locker name and rarity search, ownership filtering and empty-selection handling are connected. Studio touch layout and published inventory refresh still require verification.
+
+Ranked results and match crate awards now persist pending delivery and retry across servers. The automated suite covers replay and interrupted delivery against mock storage. Published budget, leaderboard ordering, service failures before the first write and reconnect into a live match remain release gates. Trading still requires an authoritative inventory bridge and player-facing exchange.

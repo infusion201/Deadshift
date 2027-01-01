@@ -29,3 +29,5 @@ Use isolated test profiles to verify old two-field settings migrate to optional 
 The new guide and local feedback do not award inventory, XP or RP. Do not infer completion of cross-server parties, live trading/gifting or ranked whole-match reconciliation from their helper tests; AUDIT.md enumerates those remaining integration blockers. Keep ReleaseConfig flags and Ranked.Enabled off.
 
 In the private test experience, equip a cosmetic through a filtered Locker list, rejoin and confirm the equipped item persists. Verify the owned list refreshes after a crate grant and a delayed profile response.
+
+For ranked and crate recovery, use isolated published test data. Interrupt delivery after the first recipient, stop the server, then start another server with the same test configuration. Check that the pending record drains, every recipient receives the original result or award once, and already granted recipients retain their original history. Repeat with a failed pending-record deletion and a failed leaderboard write. An outage before the initial journal write succeeds can still lose a result or award. Test overlapping ranked deliveries for leaderboard freshness.
