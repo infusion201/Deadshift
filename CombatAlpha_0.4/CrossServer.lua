@@ -232,6 +232,7 @@ function Cross.new(notify)
 				return false
 			end
 			match.job = game.JobId
+			match.expires = os.time() + 300
 			return true
 		end) ~= nil
 	end

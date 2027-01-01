@@ -54,7 +54,7 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
-local awardCrates = require(root.CrateRuntime)(remote, cosmetics)
+local awardCrates
 local releaseConfig = require(root.ReleaseConfig)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
@@ -329,8 +329,8 @@ local function publish(p, s)
 	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
-require(root.TradeRuntime)(remote, cosmetics, function(p)
-	local profile = cosmetics.load(p.UserId)
+local function refreshCosmetics(p, profile)
+	profile = profile or cosmetics.load(p.UserId)
 	if profile and states[p] then
 		states[p].cosmetics = profile
 		if p.Character and states[p].weapon then
@@ -338,7 +338,9 @@ require(root.TradeRuntime)(remote, cosmetics, function(p)
 		end
 		remote:FireClient(p, "CosmeticProfile", profile, true)
 	end
-end)
+end
+require(root.TradeRuntime)(remote, cosmetics, refreshCosmetics)
+awardCrates = require(root.CrateRuntime)(remote, cosmetics, refreshCosmetics)
 local function stop(p, s, now)
 	if s.sprint then
 		s.readyAt = now + s.stats.Ready
@@ -2254,7 +2256,17 @@ if transportRole == "Match" then
 			local nextMode = Config.Modes[reservedMatch.mode == "Ranked" and "TeamElimination" or reservedMatch.mode]
 			if nextMode and #ordered == #reservedMatch.roster and transport.claim(reservedId) then
 				loadArena(nextMode)
+				local renewing = true
+				task.spawn(function()
+					while renewing do
+						task.wait(45)
+						if renewing and not transport.claim(reservedId) then
+							warn("Reserved roster lease renewal unavailable")
+						end
+					end
+				end)
 				runMatch(ordered)
+				renewing = false
 				return
 			end
 		end

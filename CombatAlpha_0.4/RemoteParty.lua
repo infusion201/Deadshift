@@ -16,7 +16,13 @@ return function(remote, eligible, accept, namespace)
 				messages:SubscribeAsync(topic, function(msg)
 					local d = msg.Data
 					local p = Players:GetPlayerByUserId(d.to)
-					if p and eligible(p) and d.expires > os.time() and d.job ~= game.JobId then
+					if
+						p
+						and eligible(p)
+						and (p:GetAttribute("PartySize") or 1) == 1
+						and d.expires > os.time()
+						and d.job ~= game.JobId
+					then
 						received[p] = d
 						p:SetAttribute("RemotePartyInvite", d.name)
 						task.delay(60, function()
@@ -47,6 +53,10 @@ return function(remote, eligible, accept, namespace)
 			if not d then
 				return
 			end
+			if arg == true and (p:GetAttribute("PartySize") or 1) > 1 then
+				notice(p, "Leave your current party before accepting")
+				return
+			end
 			if arg == true and d.expires > os.time() then
 				local opts = Instance.new("TeleportOptions")
 				opts.ServerInstanceId = d.job
@@ -60,6 +70,10 @@ return function(remote, eligible, accept, namespace)
 				p:SetAttribute("RemotePartyInvite", nil)
 			end
 		elseif type(arg) == "string" and #arg >= 3 and #arg <= 20 and arg:match("^[%w_]+$") then
+			if (p:GetAttribute("PartyLeader") or p.UserId) ~= p.UserId or (p:GetAttribute("PartySize") or 1) >= 6 then
+				notice(p, "Only a leader with room in the party can invite")
+				return
+			end
 			if os.clock() - (p:GetAttribute("LastFriendInvite") or -15) < 10 then
 				return
 			end

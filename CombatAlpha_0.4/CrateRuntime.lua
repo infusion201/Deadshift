@@ -1,6 +1,6 @@
 local Config = require(script.Parent.ReleaseConfig)
 local Pools = require(script.Parent.Crates)
-return function(remote, cosmetics)
+return function(remote, cosmetics, refreshCosmetics)
 	local enabled = Config.Crates
 	local players = game:GetService("Players")
 	local storage = enabled and game:GetService("DataStoreService"):GetDataStore("DeadshiftEarnedCrates_v1")
@@ -16,7 +16,7 @@ return function(remote, cosmetics)
 		if action ~= "CrateList" and action ~= "CrateOpen" then
 			return
 		end
-		if busy[p] or os.clock() - (last[p] or -10) < 1 then
+		if busy[p] or os.clock() - (last[p] or -10) < 0.25 then
 			return
 		end
 		last[p] = os.clock()
@@ -44,7 +44,7 @@ return function(remote, cosmetics)
 				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
 				local profile = cosmetics.load(p.UserId)
 				if profile and p.Parent == players then
-					remote:FireClient(p, "CosmeticProfile", profile, true)
+					refreshCosmetics(p, profile)
 				end
 			end
 		end

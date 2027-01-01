@@ -1787,7 +1787,7 @@ local red = team("Red", "Bright red")
 Players.CharacterAutoLoads = false
 local Catalog = require(root.Cosmetics)
 local cosmetics = require(root.CosmeticStore).new()
-local awardCrates = require(root.CrateRuntime)(remote, cosmetics)
+local awardCrates
 local releaseConfig = require(root.ReleaseConfig)
 if releaseConfig.Purchases then
 	game:GetService("MarketplaceService").ProcessReceipt = function(receipt)
@@ -2062,8 +2062,8 @@ local function publish(p, s)
 	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
-require(root.TradeRuntime)(remote, cosmetics, function(p)
-	local profile = cosmetics.load(p.UserId)
+local function refreshCosmetics(p, profile)
+	profile = profile or cosmetics.load(p.UserId)
 	if profile and states[p] then
 		states[p].cosmetics = profile
 		if p.Character and states[p].weapon then
@@ -2071,7 +2071,9 @@ require(root.TradeRuntime)(remote, cosmetics, function(p)
 		end
 		remote:FireClient(p, "CosmeticProfile", profile, true)
 	end
-end)
+end
+require(root.TradeRuntime)(remote, cosmetics, refreshCosmetics)
+awardCrates = require(root.CrateRuntime)(remote, cosmetics, refreshCosmetics)
 local function stop(p, s, now)
 	if s.sprint then
 		s.readyAt = now + s.stats.Ready
@@ -3987,7 +3989,17 @@ if transportRole == "Match" then
 			local nextMode = Config.Modes[reservedMatch.mode == "Ranked" and "TeamElimination" or reservedMatch.mode]
 			if nextMode and #ordered == #reservedMatch.roster and transport.claim(reservedId) then
 				loadArena(nextMode)
+				local renewing = true
+				task.spawn(function()
+					while renewing do
+						task.wait(45)
+						if renewing and not transport.claim(reservedId) then
+							warn("Reserved roster lease renewal unavailable")
+						end
+					end
+				end)
 				runMatch(ordered)
+				renewing = false
 				return
 			end
 		end
@@ -5538,7 +5550,7 @@ moduleCrateRuntime.Name = "CrateRuntime"
 moduleCrateRuntime.Source = [====[
 local Config = require(script.Parent.ReleaseConfig)
 local Pools = require(script.Parent.Crates)
-return function(remote, cosmetics)
+return function(remote, cosmetics, refreshCosmetics)
 	local enabled = Config.Crates
 	local players = game:GetService("Players")
 	local storage = enabled and game:GetService("DataStoreService"):GetDataStore("DeadshiftEarnedCrates_v1")
@@ -5554,7 +5566,7 @@ return function(remote, cosmetics)
 		if action ~= "CrateList" and action ~= "CrateOpen" then
 			return
 		end
-		if busy[p] or os.clock() - (last[p] or -10) < 1 then
+		if busy[p] or os.clock() - (last[p] or -10) < 0.25 then
 			return
 		end
 		last[p] = os.clock()
@@ -5582,7 +5594,7 @@ return function(remote, cosmetics)
 				remote:FireClient(p, "CrateReward", data.opened[id].reward, data.opened[id].fulfilled)
 				local profile = cosmetics.load(p.UserId)
 				if profile and p.Parent == players then
-					remote:FireClient(p, "CosmeticProfile", profile, true)
+					refreshCosmetics(p, profile)
 				end
 			end
 		end
@@ -5987,6 +5999,7 @@ function Cross.new(notify)
 				return false
 			end
 			match.job = game.JobId
+			match.expires = os.time() + 300
 			return true
 		end) ~= nil
 	end
@@ -9217,7 +9230,13 @@ return function(remote, eligible, accept, namespace)
 				messages:SubscribeAsync(topic, function(msg)
 					local d = msg.Data
 					local p = Players:GetPlayerByUserId(d.to)
-					if p and eligible(p) and d.expires > os.time() and d.job ~= game.JobId then
+					if
+						p
+						and eligible(p)
+						and (p:GetAttribute("PartySize") or 1) == 1
+						and d.expires > os.time()
+						and d.job ~= game.JobId
+					then
 						received[p] = d
 						p:SetAttribute("RemotePartyInvite", d.name)
 						task.delay(60, function()
@@ -9248,6 +9267,10 @@ return function(remote, eligible, accept, namespace)
 			if not d then
 				return
 			end
+			if arg == true and (p:GetAttribute("PartySize") or 1) > 1 then
+				notice(p, "Leave your current party before accepting")
+				return
+			end
 			if arg == true and d.expires > os.time() then
 				local opts = Instance.new("TeleportOptions")
 				opts.ServerInstanceId = d.job
@@ -9261,6 +9284,10 @@ return function(remote, eligible, accept, namespace)
 				p:SetAttribute("RemotePartyInvite", nil)
 			end
 		elseif type(arg) == "string" and #arg >= 3 and #arg <= 20 and arg:match("^[%w_]+$") then
+			if (p:GetAttribute("PartyLeader") or p.UserId) ~= p.UserId or (p:GetAttribute("PartySize") or 1) >= 6 then
+				notice(p, "Only a leader with room in the party can invite")
+				return
+			end
 			if os.clock() - (p:GetAttribute("LastFriendInvite") or -15) < 10 then
 				return
 			end
