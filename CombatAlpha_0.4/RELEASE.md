@@ -35,3 +35,5 @@ See [animation delivery contract](ANIMATION_IMPORT.md), [ranked conduct rules](R
 ## Presentation milestone
 
 The repository now includes a finger-weighted reference rig, nine weapon handling actions, Crown Flourish, five body actions, revised six-gun and paired-blade meshes, ten finish map pairs, 32 original sound files and three new rendered previews. Source, GLB geometry checks, asset integrity checks and simulated actions are available. Studio rig retargeting, physical mobile profiling, final animation coverage, mix approval and private published tests are outstanding. Follow [presentation installation](art/PRESENTATION.md) and [test procedures](STUDIO_TESTS.md).
+
+Gatehouse adds one original catalog weapon with 44 options. The PDF's remaining 998 entries are design data. Import and permission-test the optional meshes in a private place, check every option in both cameras, and verify cache limits, hybrid zoom, ADS-only laser visibility, touch navigation and persistent presets before beta sign-off.

@@ -643,6 +643,51 @@ A.Examples = {
 }
 A.Min = { ADS = -35, Ready = -35, Vertical = -40, Horizontal = -40, Reload = -25 }
 A.Max = { Sprint = 12, Range = 30 }
+local gate = require(script.Parent.GateCatalog)
+A.Guns.Gatehouse = table.clone(A.Guns.Raptor)
+A.Guns.Gatehouse.Weight = 3.1
+A.Guns.Gatehouse.Range = 105
+A.Examples.Gatehouse = { "Gate02", "Gate08", "Gate22", "Gate26" }
+for key, item in gate do
+	item.Allowed = { Gatehouse = true }
+	A.Parts[key] = item
+end
+local function calculateGate(g, parts)
+	local sums = {}
+	for slot, key in parts do
+		local item = gate[key]
+		if not item or item.Slot ~= slot or g.Count >= A.Limit then
+			return nil
+		end
+		g.Count += 1
+		g.Zoom = item.Zoom or g.Zoom
+		for stat, amount in item.Scores do
+			sums[stat] = (sums[stat] or 0) + amount
+		end
+	end
+	local function factor(stat, low, high)
+		return 1 + math.clamp(sums[stat] or 0, low, high) / 100
+	end
+	g.Model = "Gatehouse"
+	g.ADS /= factor("ads", -35, 25)
+	g.Ready /= factor("s2f", -30, 30)
+	g.Equip /= factor("equip", -30, 30)
+	g.Reload /= factor("reload", -30, 30)
+	g.Sprint *= factor("sprint", -18, 12)
+	g.SideRun = g.Run * factor("strafe", -18, 12)
+	g.Strafe *= factor("ads move", -18, 12)
+	g.Vertical /= 1 + math.clamp((sums.control or 0) + (sums["v-control"] or 0), -30, 30) / 100
+	g.Horizontal /= 1 + math.clamp((sums.control or 0) + (sums["h-control"] or 0), -30, 30) / 100
+	g.Hip /= factor("hip", -25, 25)
+	g.Aim /= factor("aim", -25, 25)
+	g.Recovery /= factor("stab", -25, 25)
+	g.Range *= factor("range", -25, 25)
+	g.Magazine = math.clamp(math.round(g.Magazine * factor("capacity", -50, 125)), 10, 68)
+	g.Conceal = math.clamp(20 + (sums.conceal or 0), 0, 100)
+	g.Flash = factor("flash", -75, 50)
+	g.Empty = g.Reload * (g.EmptyFactor or 1.16)
+	return g
+end
 function A.calculate(id, parts)
 	local base = A.Guns[id]
 	if not base or type(parts) ~= "table" then
@@ -654,6 +699,13 @@ function A.calculate(id, parts)
 	g.Holster = base.Holster or 0.07 + 0.025 * g.Weight
 	g.Recovery = base.Recovery or 0.24
 	g.Reserve = base.Reserve or g.Magazine * 4
+	g.SideRun = g.Run
+	g.Count = 0
+	g.Conceal = 20
+	g.Flash = 1
+	if id == "Gatehouse" then
+		return calculateGate(g, parts)
+	end
 	local sums = {}
 	local count = 0
 	for slot, key in pairs(parts) do
@@ -670,17 +722,18 @@ function A.calculate(id, parts)
 	for stat, value in pairs(sums) do
 		g[stat] *= 1 + math.clamp(value, A.Min[stat] or -50, A.Max[stat] or 80) / 100
 	end
+	g.SideRun = g.Run
 	g.Magazine = math.round(g.Magazine)
 	g.Sprint = math.min(29.5, g.Sprint)
 	g.Empty = g.Reload * (base.EmptyFactor or 1.16)
 	g.Count = count
 	return g
 end
-function A.speed(g, sprint, aim)
+function A.speed(g, sprint, aim, side)
 	if aim then
 		return g.Strafe
 	end
-	return sprint and g.Sprint or g.Run
+	return sprint and g.Sprint or g.Run + ((g.SideRun or g.Run) - g.Run) * math.clamp(side or 0, 0, 1)
 end
 function A.hit(g, distance, part)
 	local falloff = math.clamp((distance - g.Range) / g.Range, 0, 1)
@@ -1905,6 +1958,28 @@ local function update()
 		cd("V")
 	)
 end
+local hybridWide = false
+local hybridButton = Instance.new("TextButton", gui)
+hybridButton.Text = "Hybrid • switch zoom [Y]"
+hybridButton.Size = UDim2.fromOffset(152, 34)
+hybridButton.Position = UDim2.new(0.5, -76, 0.76, 0)
+hybridButton.Visible = false
+local function hybrid()
+	return p:GetAttribute("Weapon") == "Gun"
+		and p:GetAttribute("Part_Optic") == "Gate37"
+		and p:GetAttribute("Aiming") == true
+end
+local function toggleHybrid()
+	if hybrid() then
+		hybridWide = not hybridWide
+	end
+end
+hybridButton.Activated:Connect(toggleHybrid)
+UIS.InputBegan:Connect(function(input, used)
+	if not used and input.KeyCode == Enum.KeyCode.Y then
+		toggleHybrid()
+	end
+end)
 local zoom = 0
 local spectated
 local function updateSpectator(cam, combat)
@@ -2000,11 +2075,13 @@ Run.RenderStepped:Connect(function(dt)
 		fire()
 	end
 	local cam = workspace.CurrentCamera
+	hybridButton.Visible = hybrid() and not page.Visible and not cosmeticPage.Visible
 	local target = p:GetAttribute("Aiming") and 1 or 0
 	local step = dt / math.max(0.01, p:GetAttribute("ADS") or 0.25)
 	zoom += math.clamp(target - zoom, -step, step)
 	if cam then
-		cam.FieldOfView = baseFov + ((baseFov - 15) / (p:GetAttribute("Zoom") or 1) - baseFov) * zoom
+		cam.FieldOfView = baseFov
+			+ ((baseFov - 15) / ((hybrid() and hybridWide) and 1.2 or p:GetAttribute("Zoom") or 1) - baseFov) * zoom
 	end
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -2069,7 +2146,8 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		end)
 	elseif kind == "Kick" then
 		lastPresentationShot = os.clock()
-		Audio.play(p:GetAttribute("Gun") or "Gun")
+		local gun = p:GetAttribute("Gun")
+		Audio.play(gun == "Gatehouse" and "Raptor" or gun or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then
@@ -2454,6 +2532,9 @@ local function publish(p, s)
 	local selected = s.cosmetics and s.cosmetics.equipped or Catalog.Defaults
 	for category, id in selected do
 		p:SetAttribute("Cosmetic_" .. category, id)
+	end
+	if s.gun == "Gatehouse" then
+		require(root.GateDelivery)(p, s.parts)
 	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
@@ -3381,6 +3462,12 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if s.inputCount > 45 then
 		return
 	end
+	if action == "PreviewGatehouse" then
+		if cooldown(s, "PreviewGatehouse", 0.20) and A.calculate("Gatehouse", a) then
+			require(root.GateDelivery)(p, a)
+		end
+		return
+	end
 	if action == "Surrender" then
 		if not participants[p] or not cooldown(s, "Surrender", 2) then
 			return
@@ -4055,6 +4142,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if connected then
 			remote:FireClient(p, "HitConfirm", headshot)
 		end
+		rays[1].flash = g.Flash
+		rays[1].conceal = g.Conceal
 		remote:FireAllClients("Shot", origin, rays)
 		return
 	end
@@ -4245,7 +4334,12 @@ Run.Heartbeat:Connect(function(dt)
 				or p:GetAttribute("DownedUntil") and (p:GetAttribute("CapturedBy") and 0 or 4)
 				or p:GetAttribute("CarryingUntil") and 8
 				or s.guard and 9
-				or A.speed(gear, s.sprint, s.aim)
+				or A.speed(
+					gear,
+					s.sprint,
+					s.aim,
+					gear.Model == "Gatehouse" and r and math.abs(r.CFrame.RightVector:Dot(h.MoveDirection)) or 0
+				)
 			if p:GetAttribute("DownedUntil") then
 				h.Jump = false
 			end
@@ -7235,6 +7329,799 @@ return function(gui, remote, root, player, reduced)
 end
 ]====]
 moduleExtinctionHUD.Parent = root
+local moduleGateCatalog = Instance.new("ModuleScript")
+moduleGateCatalog.Name = "GateCatalog"
+moduleGateCatalog.Source = [====[
+-- Generated by catalog/gatehouse.py. Percentages describe game scores.
+return {
+Gate01={Slot="Barrel",Name="Commando",Pros="Stability +4%; range +4%",Cons="ADS -3%; equip -3%",Scores={["stab"]=4,["range"]=4,["ads"]=-3,["equip"]=-3}},
+Gate02={Slot="Barrel",Name="CQB",Pros="Sprint +6%; ADS +12%; S2F +10%",Cons="Range -18%; aim -10%; control -8%",Scores={["sprint"]=6,["ads"]=12,["s2f"]=10,["range"]=-18,["aim"]=-10,["control"]=-8}},
+Gate03={Slot="Barrel",Name="Precision",Pros="Range +20%; aim +12%",Cons="Sprint -6%; ADS -12%; S2F -10%",Scores={["range"]=20,["aim"]=12,["sprint"]=-6,["ads"]=-12,["s2f"]=-10}},
+Gate04={Slot="Barrel",Name="Heavy",Pros="Control +18%; aim +10%; stab +12%",Cons="Sprint -8%; ADS -15%; equip -8%",Scores={["control"]=18,["aim"]=10,["stab"]=12,["sprint"]=-8,["ads"]=-15,["equip"]=-8}},
+Gate05={Slot="Barrel",Name="Lightweight",Pros="Sprint +5%; ADS +8%; equip +10%",Cons="Control -12%; aim -8%; range -5%",Scores={["sprint"]=5,["ads"]=8,["equip"]=10,["control"]=-12,["aim"]=-8,["range"]=-5}},
+Gate06={Slot="Stock",Name="Standard",Pros="Stab +5%; control +4%",Cons="ADS -4%; sprint -2%",Scores={["stab"]=5,["control"]=4,["ads"]=-4,["sprint"]=-2}},
+Gate07={Slot="Stock",Name="Tactical",Pros="ADS move +12%; aim +5%; strafe +8%",Cons="Sprint -4%; ADS -5%",Scores={["ads move"]=12,["aim"]=5,["strafe"]=8,["sprint"]=-4,["ads"]=-5}},
+Gate08={Slot="Stock",Name="Skeleton",Pros="S2F +12%; equip +8%",Cons="Control -12%; stab -8%",Scores={["s2f"]=12,["equip"]=8,["control"]=-12,["stab"]=-8}},
+Gate09={Slot="Stock",Name="Heavy",Pros="Control +22%; stab +18%; aim +8%",Cons="Sprint -8%; ADS -12%; S2F -10%",Scores={["control"]=22,["stab"]=18,["aim"]=8,["sprint"]=-8,["ads"]=-12,["s2f"]=-10}},
+Gate10={Slot="Stock",Name="Compact",Pros="Sprint +8%; ADS +10%; S2F +12%",Cons="Control -20%; aim -10%; stab -15%",Scores={["sprint"]=8,["ads"]=10,["s2f"]=12,["control"]=-20,["aim"]=-10,["stab"]=-15}},
+Gate11={Slot="Muzzle",Name="Compact suppressor",Pros="Conceal +30; flash -40%",Cons="Range -12%; ADS -5%; equip -5%",Scores={["conceal"]=30,["flash"]=-40,["range"]=-12,["ads"]=-5,["equip"]=-5}},
+Gate12={Slot="Muzzle",Name="Long suppressor",Pros="Conceal +45; flash -55%; control +8%",Cons="Sprint -5%; ADS -12%; range -8%",Scores={["conceal"]=45,["flash"]=-55,["control"]=8,["sprint"]=-5,["ads"]=-12,["range"]=-8}},
+Gate13={Slot="Muzzle",Name="Compensator",Pros="V-control +20%; H-control +8%",Cons="ADS -6%; S2F -5%",Scores={["v-control"]=20,["h-control"]=8,["ads"]=-6,["s2f"]=-5}},
+Gate14={Slot="Muzzle",Name="Flash hider",Pros="Flash -35%; equip +3%",Cons="ADS -4%; conceal -5",Scores={["flash"]=-35,["equip"]=3,["ads"]=-4,["conceal"]=-5}},
+Gate15={Slot="Muzzle",Name="Muzzle brake",Pros="H-control +20%; stab +8%",Cons="V-control -8%; ADS -4%",Scores={["h-control"]=20,["stab"]=8,["v-control"]=-8,["ads"]=-4}},
+Gate16={Slot="Muzzle",Name="Lightweight",Pros="ADS +8%; equip +5%",Cons="Control -10%; flash +15%",Scores={["ads"]=8,["equip"]=5,["control"]=-10,["flash"]=15}},
+Gate17={Slot="Magazine",Name="Standard",Pros="Capacity +0%; baseline handling",Cons="No modifier (stock baseline)",Scores={["capacity"]=0}},
+Gate18={Slot="Magazine",Name="Compact",Pros="Reload +20%; sprint +4%; ADS +5%",Cons="Capacity -30%; stab -3%",Scores={["reload"]=20,["sprint"]=4,["ads"]=5,["capacity"]=-30,["stab"]=-3}},
+Gate19={Slot="Magazine",Name="Extended",Pros="Capacity +50%; stab +3%",Cons="Reload -18%; sprint -4%; ADS -6%",Scores={["capacity"]=50,["stab"]=3,["reload"]=-18,["sprint"]=-4,["ads"]=-6}},
+Gate20={Slot="Magazine",Name="Quick-reload",Pros="Reload +25%; equip +5%",Cons="Capacity -10%; sprint -2%",Scores={["reload"]=25,["equip"]=5,["capacity"]=-10,["sprint"]=-2}},
+Gate21={Slot="Magazine",Name="Drum",Pros="Capacity +100%; stab +4%",Cons="Reload -30%; sprint -10%; ADS -15%",Scores={["capacity"]=100,["stab"]=4,["reload"]=-30,["sprint"]=-10,["ads"]=-15}},
+Gate22={Slot="Magazine",Name="Dual drum",Pros="Capacity +125%; stab +3%",Cons="Reload -35%; sprint -12%; S2F -15%",Scores={["capacity"]=125,["stab"]=3,["reload"]=-35,["sprint"]=-12,["s2f"]=-15}},
+Gate23={Slot="Underbarrel",Name="Vertical",Pros="V-control +20%; stab +12%",Cons="ADS -8%; sprint -3%",Scores={["v-control"]=20,["stab"]=12,["ads"]=-8,["sprint"]=-3}},
+Gate24={Slot="Underbarrel",Name="Angled",Pros="H-control +18%; aim +8%",Cons="S2F -8%; ADS -4%",Scores={["h-control"]=18,["aim"]=8,["s2f"]=-8,["ads"]=-4}},
+Gate25={Slot="Underbarrel",Name="Compact",Pros="ADS +10%; hip +8%",Cons="Control -8%; stab -5%",Scores={["ads"]=10,["hip"]=8,["control"]=-8,["stab"]=-5}},
+Gate26={Slot="Underbarrel",Name="Heavy",Pros="Control +25%; stab +15%",Cons="Sprint -6%; ADS -12%; equip -8%",Scores={["control"]=25,["stab"]=15,["sprint"]=-6,["ads"]=-12,["equip"]=-8}},
+Gate27={Slot="Underbarrel",Name="Skeleton grip",Pros="Stab +5%; hip +4%",Cons="ADS -3%; equip -3%",Scores={["stab"]=5,["hip"]=4,["ads"]=-3,["equip"]=-3}},
+Gate28={Slot="Underbarrel",Name="Handstop",Pros="S2F +12%; sprint +3%",Cons="Control -10%; stab -8%",Scores={["s2f"]=12,["sprint"]=3,["control"]=-10,["stab"]=-8}},
+Gate29={Slot="Grip",Name="Rubberized",Pros="Control +15%; stab +10%",Cons="ADS -6%; S2F -5%",Scores={["control"]=15,["stab"]=10,["ads"]=-6,["s2f"]=-5}},
+Gate30={Slot="Grip",Name="Ergonomic",Pros="Aim +12%; stab +15%",Cons="Sprint -4%; ADS -8%",Scores={["aim"]=12,["stab"]=15,["sprint"]=-4,["ads"]=-8}},
+Gate31={Slot="Grip",Name="Quickdraw",Pros="ADS +12%; S2F +15%; equip +5%",Cons="Control -12%; stab -8%",Scores={["ads"]=12,["s2f"]=15,["equip"]=5,["control"]=-12,["stab"]=-8}},
+Gate32={Slot="Grip",Name="Lightweight",Pros="Sprint +4%; ADS +8%",Cons="Aim -8%; control -10%",Scores={["sprint"]=4,["ads"]=8,["aim"]=-8,["control"]=-10}},
+Gate33={Slot="Optic",Name="Mini red dot",Pros="Clear reticle; low obstruction",Cons="ADS -2%; equip -1%",Scores={["ads"]=-2,["equip"]=-1},Zoom=1.1},
+Gate34={Slot="Optic",Name="Reflex",Pros="Wide view; clear reticle",Cons="ADS -3%; equip -2%",Scores={["ads"]=-3,["equip"]=-2},Zoom=1.2},
+Gate35={Slot="Optic",Name="Holographic",Pros="Clear reticle; visual tracking",Cons="ADS -5%; sprint -1%",Scores={["ads"]=-5,["sprint"]=-1},Zoom=1.35},
+Gate36={Slot="Optic",Name="2x optic",Pros="2x zoom; clearer distant targets",Cons="ADS -10%; narrower view",Scores={["ads"]=-10},Zoom=2},
+Gate37={Slot="Optic",Name="Hybrid optic",Pros="Selectable zoom; adaptable view",Cons="ADS -15%; equip -8%; sprint -3%",Scores={["ads"]=-15,["equip"]=-8,["sprint"]=-3},Zoom=3},
+Gate38={Slot="Optic",Name="3x optic",Pros="3x zoom; clearer distant targets",Cons="ADS -12%; narrower view",Scores={["ads"]=-12},Zoom=3},
+Gate39={Slot="Optic",Name="4x optic",Pros="4x zoom; distant target detail",Cons="ADS -14%; narrower view",Scores={["ads"]=-14},Zoom=4},
+Gate40={Slot="Optic",Name="6x optic",Pros="6x zoom; distant target detail",Cons="ADS -18%; narrower view",Scores={["ads"]=-18},Zoom=6},
+Gate41={Slot="Module",Name="Red laser",Pros="Hip +12%; S2F +5%",Cons="Visible beam; ADS -2%",Scores={["hip"]=12,["s2f"]=5,["ads"]=-2}},
+Gate42={Slot="Module",Name="Green laser",Pros="Hip +18%; clear aiming cue",Cons="Visible beam; sprint -2%",Scores={["hip"]=18,["sprint"]=-2}},
+Gate43={Slot="Module",Name="ADS laser",Pros="ADS +12%; stab +5%",Cons="Visible when aiming; hip -5%",Scores={["ads"]=12,["stab"]=5,["hip"]=-5}},
+Gate44={Slot="Module",Name="Tactical laser",Pros="Hip +10%; S2F +12%",Cons="Visible beam; control -5%",Scores={["hip"]=10,["s2f"]=12,["control"]=-5}},
+}
+]====]
+moduleGateCatalog.Parent = root
+local moduleGateDelivery = Instance.new("ModuleScript")
+moduleGateDelivery.Name = "GateDelivery"
+moduleGateDelivery.Source = [====[
+-- Only the requesting client receives preview templates. Server world gear
+-- reads the author-reviewed groups directly from ServerStorage.
+local catalog = require(script.Parent.GateCatalog)
+return function(player, parts)
+	local source = game.ServerStorage:FindFirstChild("GatehouseArt")
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	if not source or not gui then
+		return
+	end
+	local folder = gui:FindFirstChild("GatehouseArt")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "GatehouseArt"
+		folder.Parent = gui
+	end
+	local needed = { Factory = true }
+	for _, id in parts do
+		if catalog[id] then
+			needed[id] = true
+		end
+	end
+	for id in needed do
+		local copy = folder:FindFirstChild(id)
+		if not copy then
+			local template = source:FindFirstChild(id)
+			if template then
+				copy = template:Clone()
+				copy.Parent = folder
+			end
+		end
+		if copy then
+			copy:SetAttribute("LastUsed", os.clock())
+		end
+	end
+	local cached = folder:GetChildren()
+	table.sort(cached, function(a, b)
+		return (a:GetAttribute("LastUsed") or 0) < (b:GetAttribute("LastUsed") or 0)
+	end)
+	for i = 1, #cached - 12 do
+		cached[i]:Destroy()
+	end
+end
+]====]
+moduleGateDelivery.Parent = root
+local moduleGateMeshIndex = Instance.new("ModuleScript")
+moduleGateMeshIndex.Name = "GateMeshIndex"
+moduleGateMeshIndex.Source = [====[
+-- Generated by art/gatehouse/variants.py
+return {
+Factory={
+{"Body_Spine","Body",{0.00000,0.31000,-0.10798},{0.32000,0.44000,1.31446},{68,78,85}},
+{"Body_Shield","Body",{0.00000,0.33500,-0.04987},{0.36000,0.29000,1.04483},{136,152,156}},
+{"Body_Insignia","Body",{-0.18400,0.28500,0.17300},{0.00800,0.05000,0.23184},{248,152,68}},
+{"Body_Index","Body",{-0.18400,0.35750,-0.10900},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Body_Index.001","Body",{-0.18400,0.35750,-0.19400},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Body_Index.002","Body",{-0.18400,0.35750,-0.27900},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Body_Insignia.001","Body",{0.18400,0.28500,0.17300},{0.00800,0.05000,0.23184},{248,152,68}},
+{"Body_Index.003","Body",{0.18400,0.35750,-0.10900},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Body_Index.004","Body",{0.18400,0.35750,-0.19400},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Body_Index.005","Body",{0.18400,0.35750,-0.27900},{0.00800,0.07500,0.05584},{184,196,198}},
+{"Stock_Heel","Stock",{0.00000,0.14189,1.01000},{0.26000,0.57623,1.04000},{68,78,85}},
+{"Stock_Comb","Stock",{0.00000,0.41500,1.05460},{0.30000,0.11000,0.68433},{136,152,156}},
+{"Stock_Butt","Stock",{0.00000,0.14500,1.46360},{0.31000,0.51000,0.22633},{58,62,65}},
+{"Grip_Rear","Grip",{0.00000,-0.18398,0.21548},{0.21000,0.66498,0.34286},{58,62,65}},
+{"Grip_Rib","Grip",{0.00000,-0.39550,0.24094},{0.22000,0.02900,0.15577},{68,78,85}},
+{"Grip_Rib.001","Grip",{0.00000,-0.29850,0.21594},{0.22000,0.02900,0.15577},{68,78,85}},
+{"Grip_Rib.002","Grip",{0.00000,-0.20150,0.19094},{0.22000,0.02900,0.15577},{68,78,85}},
+{"Grip_Rib.003","Grip",{0.00000,-0.10450,0.16594},{0.22000,0.02900,0.15577},{68,78,85}},
+{"Magazine_Pack","Magazine",{0.00000,-0.23677,-0.39262},{0.24000,0.71354,0.52015},{68,78,85}},
+{"Magazine_PressedRib","Magazine",{0.00000,-0.17000,-0.27460},{0.25000,0.34000,0.12273},{136,152,156}},
+{"Magazine_PressedRib.001","Magazine",{0.00000,-0.17000,-0.35660},{0.25000,0.34000,0.12273},{136,152,156}},
+{"Magazine_PressedRib.002","Magazine",{0.00000,-0.17000,-0.43860},{0.25000,0.34000,0.12273},{136,152,156}},
+{"Magazine_Foot","Magazine",{0.00000,-0.55500,-0.50480},{0.27000,0.07000,0.26394},{58,62,65}},
+{"Barrel_Shroud","Barrel",{0.00000,0.34435,-1.07808},{0.27000,0.32870,1.03467},{136,152,156}},
+{"Barrel_Vent","Barrel",{-0.14000,0.31250,-0.77720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.001","Barrel",{-0.14000,0.31250,-0.92720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.002","Barrel",{-0.14000,0.31250,-1.07720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.003","Barrel",{-0.14000,0.31250,-1.22720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.004","Barrel",{-0.14000,0.31250,-1.37720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.005","Barrel",{0.14000,0.31250,-0.77720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.006","Barrel",{0.14000,0.31250,-0.92720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.007","Barrel",{0.14000,0.31250,-1.07720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.008","Barrel",{0.14000,0.31250,-1.22720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Vent.009","Barrel",{0.14000,0.31250,-1.37720},{0.01200,0.10500,0.11116},{68,78,85}},
+{"Barrel_Collar","Barrel",{0.00000,0.33000,-1.67460},{0.17000,0.14000,0.30273},{68,78,85}},
+{"Muzzle_Cap","Muzzle",{0.00000,0.33000,-1.86500},{0.21000,0.20000,0.31000},{68,78,85}},
+{"Muzzle_Band","Muzzle",{0.00000,0.32500,-1.83630},{0.22000,0.17000,0.08613},{184,196,198}},
+{"Underbarrel_Stop","Underbarrel",{0.00000,0.12100,-1.08040},{0.24500,0.11000,0.37433},{58,62,65}},
+{"Optic_Shoe","Optic",{0.00000,0.55500,-0.07980},{0.21000,0.07000,0.39394},{68,78,85}},
+{"Optic_Arch","Optic",{-0.09800,0.68000,-0.08201},{0.04500,0.20000,0.25064},{68,78,85}},
+{"Optic_Arch.001","Optic",{0.09800,0.68000,-0.08201},{0.04500,0.20000,0.25064},{68,78,85}},
+{"Optic_Bridge","Optic",{0.00000,0.78750,-0.11790},{0.22500,0.03500,0.18297},{136,152,156}},
+{"Module_Pod","Module",{0.17500,0.41800,-1.16344},{0.10000,0.09600,0.26041},{68,78,85}},
+{"Module_Lens","Module",{0.17800,0.41950,-1.26026},{0.09100,0.05900,0.03575},{83,152,162}},
+{"Iron_RearNotch","Iron",{-0.05200,0.57200,0.29544},{0.02300,0.10400,0.08292},{68,78,85}},
+{"Iron_RearNotch.001","Iron",{0.05200,0.57200,0.29544},{0.02300,0.10400,0.08292},{68,78,85}},
+{"Iron_Post","Iron",{0.00000,0.53500,-1.46530},{0.02400,0.17000,0.08413},{184,196,198}},
+},
+Gate01={
+{"Gate01_00","Barrel",{0.00000,0.31966,-1.02500},{0.27000,0.31933,0.95000},{136,152,156}},
+{"Gate01_01","Barrel",{-0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_02","Barrel",{-0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_03","Barrel",{-0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate01_04","Barrel",{-0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_05","Barrel",{0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_06","Barrel",{0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_07","Barrel",{0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate01_08","Barrel",{0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate01_09","Barrel",{0.00000,0.34000,-1.58000},{0.15000,0.12000,0.26000},{68,78,85}},
+},
+Gate02={
+{"Gate02_00","Barrel",{0.00000,0.31974,-0.94000},{0.27000,0.31882,0.78000},{136,152,156}},
+{"Gate02_01","Barrel",{-0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate02_02","Barrel",{-0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate02_03","Barrel",{0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate02_04","Barrel",{0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate02_05","Barrel",{0.00000,0.34000,-1.49500},{0.15000,0.12000,0.43000},{68,78,85}},
+},
+Gate03={
+{"Gate03_00","Barrel",{0.00000,0.31972,-1.11000},{0.27000,0.31944,1.12000},{136,152,156}},
+{"Gate03_01","Barrel",{-0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_02","Barrel",{-0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_03","Barrel",{-0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate03_04","Barrel",{-0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_05","Barrel",{-0.14000,0.32000,-1.35986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate03_06","Barrel",{0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_07","Barrel",{0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_08","Barrel",{0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate03_09","Barrel",{0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate03_10","Barrel",{0.14000,0.32000,-1.35986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate03_11","Barrel",{0.00000,0.34000,-1.66500},{0.15000,0.12000,0.09000},{68,78,85}},
+},
+Gate04={
+{"Gate04_00","Barrel",{0.00000,0.31970,-1.07000},{0.27000,0.31939,1.04000},{136,152,156}},
+{"Gate04_01","Barrel",{-0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate04_02","Barrel",{-0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate04_03","Barrel",{-0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate04_04","Barrel",{0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate04_05","Barrel",{0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate04_06","Barrel",{0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate04_07","Barrel",{0.00000,0.34000,-1.62500},{0.15000,0.12000,0.17000},{68,78,85}},
+},
+Gate05={
+{"Gate05_00","Barrel",{0.00000,0.31965,-1.00500},{0.27000,0.31929,0.91000},{136,152,156}},
+{"Gate05_01","Barrel",{-0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_02","Barrel",{-0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_03","Barrel",{-0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate05_04","Barrel",{-0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_05","Barrel",{0.14000,0.32000,-0.81986},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_06","Barrel",{0.14000,0.32000,-0.95486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_07","Barrel",{0.14000,0.32000,-1.08986},{0.01800,0.12000,0.11340},{68,78,85}},
+{"Gate05_08","Barrel",{0.14000,0.32000,-1.22486},{0.01800,0.12000,0.11341},{68,78,85}},
+{"Gate05_09","Barrel",{0.00000,0.34000,-1.56000},{0.15000,0.12000,0.30000},{68,78,85}},
+},
+Gate06={
+{"Gate06_00","Stock",{0.00000,0.34989,0.98899},{0.23000,0.23886,1.01485},{68,78,85}},
+{"Gate06_01","Stock",{0.00000,0.17000,1.45000},{0.27000,0.48000,0.10000},{58,62,65}},
+{"Gate06_02","Stock",{0.00000,0.09050,1.01504},{0.18000,0.29901,0.83994},{136,152,156}},
+},
+Gate07={
+{"Gate07_00","Stock",{0.00000,0.34988,0.96399},{0.23000,0.23880,0.96485},{68,78,85}},
+{"Gate07_01","Stock",{0.00000,0.17000,1.40000},{0.27000,0.48000,0.10000},{58,62,65}},
+{"Gate07_02","Stock",{0.00000,0.42500,1.09500},{0.29000,0.13000,0.55000},{136,152,156}},
+{"Gate07_03","Stock",{0.00000,0.09050,0.99004},{0.18000,0.29901,0.79001},{136,152,156}},
+},
+Gate08={
+{"Gate08_00","Stock",{0.00000,0.34986,0.92399},{0.23000,0.23868,0.88485},{68,78,85}},
+{"Gate08_01","Stock",{0.00000,0.17000,1.32000},{0.27000,0.48000,0.10000},{58,62,65}},
+{"Gate08_02","Stock",{0.00000,0.09050,0.95005},{0.18000,0.29901,0.71016},{136,152,156}},
+{"Gate08_03","Stock",{0.00000,0.18500,1.12500},{0.22000,0.05000,0.19000},{248,152,68}},
+},
+Gate09={
+{"Gate09_00","Stock",{0.00000,0.34989,1.01399},{0.23000,0.23892,1.06486},{68,78,85}},
+{"Gate09_01","Stock",{0.00000,0.17000,1.50000},{0.27000,0.48000,0.10000},{58,62,65}},
+{"Gate09_02","Stock",{0.00000,0.42500,1.19500},{0.29000,0.13000,0.55000},{136,152,156}},
+{"Gate09_03","Stock",{0.00000,0.09050,1.04003},{0.18000,0.29901,0.88988},{136,152,156}},
+},
+Gate10={
+{"Gate10_00","Stock",{0.00000,0.34982,0.83398},{0.23000,0.23831,0.70483},{68,78,85}},
+{"Gate10_01","Stock",{0.00000,0.17000,1.14000},{0.27000,0.48000,0.10000},{58,62,65}},
+},
+Gate11={
+{"Gate11_00","Muzzle",{0.00000,0.33000,-1.88500},{0.21000,0.23832,0.37000},{68,78,85}},
+{"Gate11_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{184,196,198}},
+{"Gate11_02","Muzzle",{0.00000,0.33000,-1.83550},{0.22200,0.18000,0.02100},{184,196,198}},
+},
+Gate12={
+{"Gate12_00","Muzzle",{0.00000,0.33000,-1.96000},{0.21000,0.23885,0.52000},{68,78,85}},
+{"Gate12_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{184,196,198}},
+{"Gate12_02","Muzzle",{0.00000,0.33000,-1.83550},{0.22200,0.18000,0.02100},{184,196,198}},
+{"Gate12_03","Muzzle",{0.00000,0.33000,-1.91050},{0.22200,0.18000,0.02100},{184,196,198}},
+{"Gate12_04","Muzzle",{0.00000,0.33000,-1.98550},{0.22200,0.18000,0.02100},{184,196,198}},
+},
+Gate13={
+{"Gate13_00","Muzzle",{0.00000,0.33000,-1.83500},{0.21000,0.23757,0.27000},{68,78,85}},
+{"Gate13_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{136,152,156}},
+{"Gate13_02","Muzzle",{0.00000,0.33000,-1.83550},{0.22200,0.18000,0.02100},{136,152,156}},
+{"Gate13_03","Muzzle",{0.00000,0.33000,-1.91050},{0.22200,0.18000,0.02100},{136,152,156}},
+},
+Gate14={
+{"Gate14_00","Muzzle",{0.00000,0.33000,-1.81500},{0.21000,0.23704,0.23000},{68,78,85}},
+{"Gate14_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{136,152,156}},
+{"Gate14_02","Muzzle",{0.00000,0.33000,-1.83550},{0.22200,0.18000,0.02100},{136,152,156}},
+},
+Gate15={
+{"Gate15_00","Muzzle",{0.00000,0.33000,-1.86500},{0.21000,0.23808,0.33000},{68,78,85}},
+{"Gate15_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{136,152,156}},
+{"Gate15_02","Muzzle",{0.00000,0.33000,-1.83550},{0.22200,0.18000,0.02100},{136,152,156}},
+{"Gate15_03","Muzzle",{0.00000,0.33000,-1.91050},{0.22200,0.18000,0.02100},{136,152,156}},
+},
+Gate16={
+{"Gate16_00","Muzzle",{0.00000,0.33000,-1.78000},{0.21000,0.23611,0.16000},{68,78,85}},
+{"Gate16_01","Muzzle",{0.00000,0.33000,-1.76050},{0.22200,0.18000,0.02100},{136,152,156}},
+},
+Gate17={
+{"Gate17_00","Magazine",{0.00000,-0.23395,-0.37929},{0.23000,0.74790,0.47610},{68,78,85}},
+{"Gate17_01","Magazine",{0.00000,-0.33500,-0.24250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate17_02","Magazine",{0.00000,-0.57500,-0.48000},{0.25000,0.06000,0.26000},{58,62,65}},
+},
+Gate18={
+{"Gate18_00","Magazine",{0.00000,-0.11908,-0.37870},{0.23000,0.51815,0.47491},{68,78,85}},
+{"Gate18_01","Magazine",{0.00000,-0.10500,-0.24250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate18_02","Magazine",{0.00000,-0.10500,-0.29750},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate18_03","Magazine",{0.00000,-0.34500,-0.48000},{0.25000,0.06000,0.26000},{58,62,65}},
+},
+Gate19={
+{"Gate19_00","Magazine",{0.00000,-0.31895,-0.37965},{0.23000,0.91790,0.47682},{68,78,85}},
+{"Gate19_01","Magazine",{0.00000,-0.50500,-0.24250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate19_02","Magazine",{0.00000,-0.50500,-0.29750},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate19_03","Magazine",{0.00000,-0.50500,-0.35250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate19_04","Magazine",{0.00000,-0.74500,-0.48000},{0.25000,0.06000,0.26000},{58,62,65}},
+},
+Gate20={
+{"Gate20_00","Magazine",{0.00000,-0.18895,-0.37897},{0.23000,0.65790,0.47546},{68,78,85}},
+{"Gate20_01","Magazine",{0.00000,-0.24500,-0.24250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate20_02","Magazine",{0.00000,-0.24500,-0.29750},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate20_03","Magazine",{0.00000,-0.24500,-0.35250},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate20_04","Magazine",{0.00000,-0.24500,-0.40750},{0.24000,0.23000,0.02500},{136,152,156}},
+{"Gate20_05","Magazine",{0.00000,-0.48500,-0.48000},{0.25000,0.06000,0.26000},{248,152,68}},
+},
+Gate21={
+{"Gate21_00","Magazine",{0.00000,-0.36000,-0.43000},{0.21000,0.56000,0.56000},{68,78,85}},
+{"Gate21_01","Magazine",{0.00000,-0.35932,-0.42932},{0.23000,0.35864,0.35864},{136,152,156}},
+{"Gate21_02","Magazine",{0.00000,-0.04000,-0.37500},{0.21000,0.38000,0.23000},{58,62,65}},
+},
+Gate22={
+{"Gate22_00","Magazine",{-0.15000,-0.36000,-0.43000},{0.21000,0.56000,0.56000},{68,78,85}},
+{"Gate22_01","Magazine",{-0.15000,-0.35932,-0.42932},{0.23000,0.35864,0.35864},{136,152,156}},
+{"Gate22_02","Magazine",{0.15000,-0.36000,-0.43000},{0.21000,0.56000,0.56000},{68,78,85}},
+{"Gate22_03","Magazine",{0.15000,-0.35932,-0.42932},{0.23000,0.35864,0.35864},{136,152,156}},
+{"Gate22_04","Magazine",{0.00000,-0.04000,-0.37500},{0.21000,0.38000,0.23000},{58,62,65}},
+},
+Gate23={
+{"Gate23_00","Underbarrel",{0.00000,-0.05926,-1.08489},{0.20500,0.47852,0.22903},{58,62,65}},
+{"Gate23_01","Underbarrel",{0.00000,-0.20700,-1.06500},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate24={
+{"Gate24_00","Underbarrel",{0.00000,-0.03426,-1.00973},{0.20500,0.42852,0.37354},{58,62,65}},
+{"Gate24_01","Underbarrel",{0.00000,-0.15700,-0.94600},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate24_02","Underbarrel",{0.00000,-0.09200,-0.94600},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate25={
+{"Gate25_00","Underbarrel",{0.00000,0.06074,-1.05434},{0.20500,0.23852,0.28431},{58,62,65}},
+{"Gate25_01","Underbarrel",{0.00000,0.03300,-1.00900},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate25_02","Underbarrel",{0.00000,0.09800,-1.00900},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate25_03","Underbarrel",{0.00000,0.16300,-1.00900},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate26={
+{"Gate26_00","Underbarrel",{0.00000,-0.07926,-1.09042},{0.20500,0.51852,0.23878},{58,62,65}},
+{"Gate26_01","Underbarrel",{0.00000,-0.24700,-1.09300},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate27={
+{"Gate27_00","Underbarrel",{0.00000,-0.02426,-1.03941},{0.20500,0.40852,0.31496},{58,62,65}},
+{"Gate27_01","Underbarrel",{0.00000,-0.13700,-0.98800},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate27_02","Underbarrel",{0.00000,-0.07200,-0.98800},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate28={
+{"Gate28_00","Underbarrel",{0.00000,0.08074,-1.01417},{0.20500,0.19852,0.36245},{58,62,65}},
+{"Gate28_01","Underbarrel",{0.00000,0.07300,-0.95300},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate28_02","Underbarrel",{0.00000,0.13800,-0.95300},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate28_03","Underbarrel",{0.00000,0.20300,-0.95300},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate29={
+{"Gate29_00","Grip",{0.00000,-0.15426,0.20041},{0.20500,0.58852,0.35531},{58,62,65}},
+{"Gate29_01","Grip",{0.00000,-0.35700,0.26000},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate30={
+{"Gate30_00","Grip",{0.00000,-0.12926,0.18045},{0.20500,0.53852,0.31614},{58,62,65}},
+{"Gate30_01","Grip",{0.00000,-0.30700,0.23200},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate30_02","Grip",{0.00000,-0.24200,0.23200},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate31={
+{"Gate31_00","Grip",{0.00000,-0.10926,0.22029},{0.20500,0.49852,0.39363},{58,62,65}},
+{"Gate31_01","Grip",{0.00000,-0.26700,0.28800},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate31_02","Grip",{0.00000,-0.20200,0.28800},{0.21500,0.02600,0.13000},{136,152,156}},
+{"Gate31_03","Grip",{0.00000,-0.13700,0.28800},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate32={
+{"Gate32_00","Grip",{0.00000,-0.08926,0.16553},{0.20500,0.45852,0.28661},{58,62,65}},
+{"Gate32_01","Grip",{0.00000,-0.22700,0.21100},{0.21500,0.02600,0.13000},{136,152,156}},
+},
+Gate33={
+{"Gate33_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate33_01","Optic",{-0.08500,0.69527,-0.01819},{0.03400,0.22946,0.16361},{136,152,156}},
+{"Gate33_02","Optic",{0.08500,0.69527,-0.01819},{0.03400,0.22946,0.16361},{136,152,156}},
+{"Gate33_03","Optic",{0.00000,0.80700,-0.03600},{0.20000,0.03400,0.12200},{68,78,85}},
+},
+Gate34={
+{"Gate34_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate34_01","Optic",{-0.08900,0.69519,-0.05319},{0.03400,0.22962,0.23361},{136,152,156}},
+{"Gate34_02","Optic",{0.08900,0.69519,-0.05319},{0.03400,0.22962,0.23361},{136,152,156}},
+{"Gate34_03","Optic",{0.00000,0.80700,-0.07100},{0.20900,0.03400,0.19200},{68,78,85}},
+},
+Gate35={
+{"Gate35_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate35_01","Optic",{-0.09300,0.69516,-0.07319},{0.03400,0.22967,0.27361},{136,152,156}},
+{"Gate35_02","Optic",{0.09300,0.69516,-0.07319},{0.03400,0.22967,0.27361},{136,152,156}},
+{"Gate35_03","Optic",{0.00000,0.80700,-0.09100},{0.21800,0.03400,0.23200},{68,78,85}},
+},
+Gate36={
+{"Gate36_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate36_01","Optic",{-0.09700,0.69511,-0.14819},{0.03400,0.22979,0.42361},{136,152,156}},
+{"Gate36_02","Optic",{0.09700,0.69511,-0.14819},{0.03400,0.22979,0.42361},{136,152,156}},
+{"Gate36_03","Optic",{0.00000,0.80700,-0.16600},{0.22700,0.03400,0.38200},{68,78,85}},
+{"Gate36_04","Optic",{0.00000,0.78000,-0.05250},{0.24000,0.10000,0.08500},{68,78,85}},
+},
+Gate37={
+{"Gate37_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate37_01","Optic",{-0.10100,0.69509,-0.17819},{0.03400,0.22981,0.48361},{136,152,156}},
+{"Gate37_02","Optic",{0.10100,0.69509,-0.17819},{0.03400,0.22981,0.48361},{136,152,156}},
+{"Gate37_03","Optic",{0.00000,0.80700,-0.19600},{0.23600,0.03400,0.44200},{68,78,85}},
+{"Gate37_04","Optic",{0.00000,0.78000,-0.05250},{0.24000,0.10000,0.08500},{248,152,68}},
+},
+Gate38={
+{"Gate38_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate38_01","Optic",{-0.10500,0.69509,-0.18819},{0.03400,0.22982,0.50361},{136,152,156}},
+{"Gate38_02","Optic",{0.10500,0.69509,-0.18819},{0.03400,0.22982,0.50361},{136,152,156}},
+{"Gate38_03","Optic",{0.00000,0.80700,-0.20600},{0.24500,0.03400,0.46200},{68,78,85}},
+{"Gate38_04","Optic",{0.00000,0.78000,-0.05250},{0.24000,0.10000,0.08500},{68,78,85}},
+},
+Gate39={
+{"Gate39_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate39_01","Optic",{-0.10900,0.69508,-0.22319},{0.03400,0.22984,0.57361},{136,152,156}},
+{"Gate39_02","Optic",{0.10900,0.69508,-0.22319},{0.03400,0.22984,0.57361},{136,152,156}},
+{"Gate39_03","Optic",{0.00000,0.80700,-0.24100},{0.25400,0.03400,0.53200},{68,78,85}},
+{"Gate39_04","Optic",{0.00000,0.78000,-0.05250},{0.24000,0.10000,0.08500},{68,78,85}},
+},
+Gate40={
+{"Gate40_00","Optic",{0.00000,0.55000,-0.06500},{0.20000,0.10000,0.33000},{68,78,85}},
+{"Gate40_01","Optic",{-0.11300,0.69506,-0.28819},{0.03400,0.22987,0.70361},{136,152,156}},
+{"Gate40_02","Optic",{0.11300,0.69506,-0.28819},{0.03400,0.22987,0.70361},{136,152,156}},
+{"Gate40_03","Optic",{0.00000,0.80700,-0.30600},{0.26300,0.03400,0.66200},{68,78,85}},
+{"Gate40_04","Optic",{0.00000,0.78000,-0.05250},{0.24000,0.10000,0.08500},{68,78,85}},
+},
+Gate41={
+{"Gate41_00","Module",{0.16000,0.39000,-1.12393},{0.12000,0.14000,0.32531},{68,78,85}},
+{"Gate41_01","Module",{0.16000,0.37750,-1.25000},{0.12500,0.05500,0.06000},{248,152,68}},
+{"Gate41_02","Module",{0.16000,0.45300,-0.98200},{0.12000,0.03600,0.02400},{136,152,156}},
+},
+Gate42={
+{"Gate42_00","Module",{0.16000,0.39000,-1.12393},{0.12000,0.14000,0.32531},{68,78,85}},
+{"Gate42_01","Module",{0.16000,0.37750,-1.25000},{0.12500,0.05500,0.06000},{83,152,162}},
+{"Gate42_02","Module",{0.16000,0.45300,-0.98200},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate42_03","Module",{0.16000,0.45300,-1.03700},{0.12000,0.03600,0.02400},{136,152,156}},
+},
+Gate43={
+{"Gate43_00","Module",{0.16000,0.39000,-1.12393},{0.12000,0.14000,0.32531},{68,78,85}},
+{"Gate43_01","Module",{0.16000,0.37750,-1.25000},{0.12500,0.05500,0.06000},{184,196,198}},
+{"Gate43_02","Module",{0.16000,0.45300,-0.98200},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate43_03","Module",{0.16000,0.45300,-1.03700},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate43_04","Module",{0.16000,0.45300,-1.09200},{0.12000,0.03600,0.02400},{136,152,156}},
+},
+Gate44={
+{"Gate44_00","Module",{0.16000,0.39000,-1.12393},{0.12000,0.14000,0.32531},{68,78,85}},
+{"Gate44_01","Module",{0.16000,0.37750,-1.25000},{0.12500,0.05500,0.06000},{136,152,156}},
+{"Gate44_02","Module",{0.16000,0.45300,-0.98200},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate44_03","Module",{0.16000,0.45300,-1.03700},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate44_04","Module",{0.16000,0.45300,-1.09200},{0.12000,0.03600,0.02400},{136,152,156}},
+{"Gate44_05","Module",{0.16000,0.45300,-1.14700},{0.12000,0.03600,0.02400},{136,152,156}},
+},
+}
+]====]
+moduleGateMeshIndex.Parent = root
+local moduleGateModel = Instance.new("ModuleScript")
+moduleGateModel.Name = "GateModel"
+moduleGateModel.Source = [====[
+-- Only instantiate the current exterior. Shared UV finishes and the magazine
+-- group use the same rendering path for Gunsmith, first person and world gear.
+local index = require(script.Parent.GateMeshIndex)
+return function(parent, hand, frame, parts, tint, surface)
+	local client = game:GetService("RunService"):IsClient()
+	local container = if client then game.Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") else game.ServerStorage
+	local bank = container and container:FindFirstChild("GatehouseArt")
+	if hand then
+		frame *= CFrame.new(0, 0.12, -0.22)
+	end
+	local function draw(key)
+		for _, row in index[key] do
+			local name, role = row[1], row[2]
+			if
+				key == "Factory"
+				and (parts[role] or role == "Optic" or role == "Module" or role == "Iron" and parts.Optic)
+			then
+				continue
+			end
+			local group = bank and bank:FindFirstChild(key)
+			local template = group and group:FindFirstChild(name)
+			local part = template and template:IsA("MeshPart") and template:Clone() or Instance.new("Part")
+			part:ClearAllChildren()
+			part.Name = role
+			part.Material = Enum.Material.Metal
+			part.Color = Color3.fromRGB(table.unpack(row[5]))
+			if name == "Body_Shield" or (role == "Barrel" and (name == "Barrel_Shroud" or name:match("_00$"))) then
+				part.Color = tint
+				if part:IsA("MeshPart") and surface and surface:IsA("SurfaceAppearance") then
+					local paint = surface:Clone()
+					if paint then
+						paint:ClearAllChildren()
+						paint.Parent = part
+						part.Color = Color3.new(1, 1, 1)
+					end
+				end
+			end
+			part.Anchored = not hand
+			part.Massless = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Size = Vector3.new(table.unpack(row[4]))
+			part.CFrame = (hand and hand.CFrame or CFrame.identity) * frame * CFrame.new(table.unpack(row[3]))
+			if hand then
+				local weld = Instance.new("WeldConstraint", part)
+				weld.Part0 = hand
+				weld.Part1 = part
+			end
+			part.Parent = parent
+			if role == "Module" and name:match("_01$") then
+				local start = Instance.new("Attachment", part)
+				local stop = Instance.new("Attachment", part)
+				stop.Position = Vector3.new(0, 0, -4)
+				local beam = Instance.new("Beam")
+				beam.Attachment0 = start
+				beam.Attachment1 = stop
+				beam.Width0 = 0.024
+				beam.Width1 = 0.015
+				beam.FaceCamera = true
+				beam.Transparency = NumberSequence.new(0.65)
+				beam.Color =
+					ColorSequence.new(key == "Gate42" and Color3.fromRGB(89, 230, 153) or Color3.fromRGB(245, 94, 90))
+				beam.Parent = part
+				if key == "Gate43" then
+					local owner = if hand
+						then game.Players:GetPlayerFromCharacter(hand.Parent)
+						else game.Players.LocalPlayer
+					if owner then
+						local function refresh()
+							beam.Enabled = owner:GetAttribute("Aiming") == true
+						end
+						refresh()
+						local connection = owner:GetAttributeChangedSignal("Aiming"):Connect(refresh)
+						beam.Destroying:Once(function()
+							connection:Disconnect()
+						end)
+					end
+				end
+			end
+		end
+	end
+	draw("Factory")
+	for _, key in parts do
+		draw(key)
+	end
+	local magazine = parts.Magazine
+	return {
+		Right = Vector3.new(0, -0.12, 0.22),
+		Left = Vector3.new(0, parts.Underbarrel and -0.03 or 0.12, -0.98),
+		Magazine = Vector3.new(
+			0,
+			(magazine == "Gate21" or magazine == "Gate22") and -0.36 or magazine == "Gate18" and -0.16 or -0.23,
+			-0.4
+		),
+		Sight = parts.Optic and 0.69 or 0.62,
+	}
+end
+]====]
+moduleGateModel.Parent = root
+local moduleGateTakes = Instance.new("ModuleScript")
+moduleGateTakes.Name = "GateTakes"
+moduleGateTakes.Source = [====[
+-- Blender-evaluated Gatehouse handling offsets.
+return {
+Fire={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00023,0.00248,0.01936,0.99999,-0.00327,0.00168,0.00328,0.99994,-0.01035,-0.00164,0.01036,0.99994),
+CFrame.new(-0.00070,0.00782,0.06194,0.99993,-0.01033,0.00560,0.01051,0.99940,-0.03309,-0.00525,0.03314,0.99944),
+CFrame.new(-0.00111,0.01299,0.10452,0.99980,-0.01721,0.00984,0.01773,0.99829,-0.05575,-0.00886,0.05591,0.99840),
+CFrame.new(-0.00128,0.01528,0.12387,0.99972,-0.02027,0.01187,0.02101,0.99760,-0.06602,-0.01050,0.06625,0.99775),
+CFrame.new(-0.00111,0.01511,0.12193,0.99975,-0.01903,0.01131,0.01972,0.99770,-0.06488,-0.01005,0.06509,0.99783),
+CFrame.new(-0.00067,0.01463,0.11655,0.99983,-0.01574,0.00985,0.01632,0.99796,-0.06174,-0.00886,0.06189,0.99804),
+CFrame.new(-0.00005,0.01388,0.10843,0.99991,-0.01109,0.00783,0.01152,0.99831,-0.05699,-0.00718,0.05708,0.99834),
+CFrame.new(0.00068,0.01290,0.09828,0.99997,-0.00573,0.00555,0.00600,0.99868,-0.05106,-0.00525,0.05109,0.99868),
+CFrame.new(0.00142,0.01176,0.08678,0.99999,-0.00035,0.00334,0.00049,0.99902,-0.04436,-0.00332,0.04436,0.99901),
+CFrame.new(0.00206,0.01050,0.07464,0.99999,0.00437,0.00148,-0.00432,0.99929,-0.03732,-0.00164,0.03732,0.99930),
+CFrame.new(0.00252,0.00919,0.06255,0.99997,0.00773,0.00022,-0.00772,0.99951,-0.03039,-0.00045,0.03039,0.99954),
+CFrame.new(0.00270,0.00790,0.05120,0.99996,0.00900,-0.00022,-0.00901,0.99967,-0.02401,0.00000,0.02401,0.99971),
+CFrame.new(0.00265,0.00669,0.04117,0.99996,0.00883,-0.00016,-0.00883,0.99979,-0.01854,0.00000,0.01854,0.99983),
+CFrame.new(0.00250,0.00556,0.03250,0.99997,0.00834,-0.00012,-0.00834,0.99987,-0.01396,0.00000,0.01396,0.99990),
+CFrame.new(0.00228,0.00453,0.02508,0.99997,0.00760,-0.00008,-0.00760,0.99992,-0.01021,0.00000,0.01021,0.99995),
+CFrame.new(0.00200,0.00360,0.01884,0.99998,0.00667,-0.00005,-0.00667,0.99995,-0.00720,0.00000,0.00720,0.99997),
+CFrame.new(0.00169,0.00277,0.01368,0.99998,0.00562,-0.00003,-0.00562,0.99997,-0.00485,0.00000,0.00485,0.99999),
+CFrame.new(0.00135,0.00205,0.00950,0.99999,0.00450,-0.00001,-0.00450,0.99999,-0.00307,0.00000,0.00307,1.00000),
+CFrame.new(0.00102,0.00143,0.00621,0.99999,0.00339,-0.00001,-0.00339,0.99999,-0.00179,0.00000,0.00179,1.00000),
+CFrame.new(0.00070,0.00092,0.00373,1.00000,0.00233,-0.00000,-0.00233,1.00000,-0.00093,0.00000,0.00093,1.00000),
+CFrame.new(0.00042,0.00052,0.00196,1.00000,0.00141,-0.00000,-0.00141,1.00000,-0.00040,0.00000,0.00040,1.00000),
+CFrame.new(0.00020,0.00023,0.00081,1.00000,0.00067,-0.00000,-0.00067,1.00000,-0.00012,0.00000,0.00012,1.00000),
+CFrame.new(0.00005,0.00006,0.00019,1.00000,0.00018,-0.00000,-0.00018,1.00000,-0.00002,0.00000,0.00002,1.00000),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+ADS={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00219,0.00138,0.00179,1.00000,0.00114,0.00000,-0.00114,1.00000,0.00076,0.00000,-0.00076,1.00000),
+CFrame.new(-0.00847,0.00525,0.00664,0.99999,0.00425,0.00001,-0.00425,0.99999,0.00283,0.00000,-0.00283,1.00000),
+CFrame.new(-0.01835,0.01124,0.01379,0.99996,0.00882,0.00005,-0.00882,0.99994,0.00588,0.00000,-0.00588,0.99998),
+CFrame.new(-0.03139,0.01896,0.02247,0.99990,0.01437,0.00014,-0.01438,0.99985,0.00958,0.00000,-0.00958,0.99995),
+CFrame.new(-0.04711,0.02803,0.03192,0.99979,0.02042,0.00028,-0.02042,0.99970,0.01361,0.00000,-0.01361,0.99991),
+CFrame.new(-0.06506,0.03808,0.04136,0.99965,0.02646,0.00047,-0.02646,0.99949,0.01764,0.00000,-0.01764,0.99984),
+CFrame.new(-0.08476,0.04873,0.05004,0.99949,0.03201,0.00068,-0.03201,0.99926,0.02133,0.00000,-0.02134,0.99977),
+CFrame.new(-0.10575,0.05961,0.05719,0.99933,0.03657,0.00089,-0.03659,0.99903,0.02438,0.00000,-0.02439,0.99970),
+CFrame.new(-0.12757,0.07037,0.06205,0.99921,0.03967,0.00105,-0.03969,0.99886,0.02644,0.00000,-0.02646,0.99965),
+CFrame.new(-0.14976,0.08064,0.06383,0.99917,0.04081,0.00111,-0.04083,0.99880,0.02720,0.00000,-0.02722,0.99963),
+CFrame.new(-0.17171,0.09010,0.06264,0.99919,0.04022,0.00108,-0.04023,0.99883,0.02681,0.00000,-0.02683,0.99964),
+CFrame.new(-0.19304,0.09871,0.05930,0.99926,0.03856,0.00099,-0.03857,0.99893,0.02570,0.00000,-0.02572,0.99967),
+CFrame.new(-0.21359,0.10649,0.05417,0.99935,0.03600,0.00086,-0.03601,0.99906,0.02399,0.00000,-0.02401,0.99971),
+CFrame.new(-0.23319,0.11346,0.04761,0.99946,0.03273,0.00071,-0.03274,0.99923,0.02182,0.00000,-0.02183,0.99976),
+CFrame.new(-0.25170,0.11964,0.03997,0.99958,0.02892,0.00056,-0.02893,0.99940,0.01928,0.00000,-0.01929,0.99981),
+CFrame.new(-0.26893,0.12506,0.03162,0.99969,0.02476,0.00041,-0.02476,0.99956,0.01651,0.00000,-0.01651,0.99986),
+CFrame.new(-0.28474,0.12973,0.02292,0.99979,0.02042,0.00028,-0.02042,0.99970,0.01361,0.00000,-0.01361,0.99991),
+CFrame.new(-0.29897,0.13370,0.01421,0.99987,0.01607,0.00017,-0.01607,0.99981,0.01071,0.00000,-0.01072,0.99994),
+CFrame.new(-0.31145,0.13697,0.00586,0.99993,0.01191,0.00009,-0.01191,0.99990,0.00794,0.00000,-0.00794,0.99997),
+CFrame.new(-0.32202,0.13958,-0.00178,0.99997,0.00810,0.00004,-0.00810,0.99995,0.00540,0.00000,-0.00540,0.99999),
+CFrame.new(-0.33052,0.14156,-0.00834,0.99999,0.00482,0.00002,-0.00482,0.99998,0.00321,0.00000,-0.00321,0.99999),
+CFrame.new(-0.33679,0.14293,-0.01347,1.00000,0.00226,0.00000,-0.00226,1.00000,0.00151,0.00000,-0.00151,1.00000),
+CFrame.new(-0.34067,0.14374,-0.01681,1.00000,0.00060,0.00000,-0.00060,1.00000,0.00040,0.00000,-0.00040,1.00000),
+CFrame.new(-0.34200,0.14400,-0.01800,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Reload={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01557,0.00761,0.01127,0.99861,0.05189,-0.00883,-0.05198,0.99859,-0.01036,0.00828,0.01081,0.99991),
+CFrame.new(0.04576,0.02010,0.03355,0.98787,0.15254,-0.02911,-0.15336,0.98776,-0.02846,0.02441,0.03258,0.99917),
+CFrame.new(0.06947,0.02785,0.05184,0.97163,0.23156,-0.04802,-0.23356,0.97146,-0.04138,0.03707,0.05142,0.99799),
+CFrame.new(0.08423,0.03173,0.06394,0.95781,0.28078,-0.06134,-0.28388,0.95757,-0.04962,0.04480,0.06494,0.99688),
+CFrame.new(0.09366,0.03382,0.07212,0.94739,0.31220,-0.07060,-0.31622,0.94707,-0.05532,0.04959,0.07473,0.99597),
+CFrame.new(0.10098,0.03523,0.07853,0.93840,0.33660,-0.07814,-0.34141,0.93804,-0.05935,0.05332,0.08237,0.99517),
+CFrame.new(0.10800,0.03642,0.08471,0.92901,0.36001,-0.08560,-0.36565,0.92864,-0.06275,0.05690,0.08959,0.99435),
+CFrame.new(0.11524,0.03745,0.09124,0.91851,0.38415,-0.09363,-0.39073,0.91812,-0.06623,0.06052,0.09742,0.99340),
+CFrame.new(0.12180,0.03823,0.09731,0.90825,0.40600,-0.10123,-0.41354,0.90784,-0.06929,0.06377,0.10480,0.99245),
+CFrame.new(0.12660,0.03869,0.10184,0.90025,0.42201,-0.10702,-0.43032,0.89985,-0.07144,0.06615,0.11037,0.99169),
+CFrame.new(0.12863,0.03886,0.10378,0.89675,0.42877,-0.10952,-0.43741,0.89635,-0.07233,0.06715,0.11276,0.99135),
+CFrame.new(0.12696,0.03872,0.10220,0.89963,0.42322,-0.10747,-0.43158,0.89923,-0.07163,0.06632,0.11082,0.99162),
+CFrame.new(0.12284,0.03833,0.09830,0.90656,0.40946,-0.10249,-0.41716,0.90614,-0.06982,0.06428,0.10605,0.99228),
+CFrame.new(0.11868,0.03788,0.09442,0.91323,0.39558,-0.09760,-0.40266,0.91283,-0.06788,0.06224,0.10129,0.99291),
+CFrame.new(0.11660,0.03763,0.09249,0.91645,0.38866,-0.09521,-0.39544,0.91606,-0.06687,0.06123,0.09893,0.99321),
+CFrame.new(0.11536,0.03747,0.09136,0.91833,0.38454,-0.09380,-0.39115,0.91794,-0.06631,0.06060,0.09758,0.99338),
+CFrame.new(0.11198,0.03701,0.08830,0.92335,0.37328,-0.08998,-0.37943,0.92295,-0.06475,0.05888,0.09392,0.99384),
+CFrame.new(0.10139,0.03531,0.07887,0.93788,0.33796,-0.07854,-0.34282,0.93752,-0.05948,0.05353,0.08271,0.99514),
+CFrame.new(0.08018,0.03073,0.06078,0.96190,0.26726,-0.05768,-0.27007,0.96164,-0.04805,0.04263,0.06179,0.99718),
+CFrame.new(0.06453,0.02637,0.04825,0.97560,0.21511,-0.04393,-0.21685,0.97539,-0.03977,0.03429,0.04833,0.99824),
+CFrame.new(0.04414,0.01950,0.03264,0.98872,0.14714,-0.02790,-0.14792,0.98859,-0.02857,0.02338,0.03238,0.99920),
+CFrame.new(0.02311,0.01100,0.01695,0.99694,0.07704,-0.01346,-0.07725,0.99689,-0.01571,0.01221,0.01670,0.99979),
+CFrame.new(0.00664,0.00334,0.00485,0.99975,0.02214,-0.00361,-0.02216,0.99974,-0.00467,0.00351,0.00475,0.99998),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+EmptyReload={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.02089,0.00989,0.01501,0.99750,0.06962,-0.01211,-0.06979,0.99747,-0.01373,0.01112,0.01454,0.99983),
+CFrame.new(0.05694,0.02361,0.04163,0.98110,0.18978,-0.03768,-0.19108,0.98097,-0.03447,0.03042,0.04102,0.99870),
+CFrame.new(0.08095,0.03041,0.06047,0.96115,0.26982,-0.05821,-0.27262,0.96097,-0.04714,0.04322,0.06118,0.99719),
+CFrame.new(0.09481,0.03345,0.07219,0.94604,0.31604,-0.07166,-0.32012,0.94578,-0.05494,0.05041,0.07492,0.99591),
+CFrame.new(0.10410,0.03511,0.08034,0.93433,0.34700,-0.08137,-0.35212,0.93402,-0.06009,0.05515,0.08479,0.99487),
+CFrame.new(0.11252,0.03636,0.08773,0.92256,0.37508,-0.09052,-0.38124,0.92226,-0.06395,0.05949,0.09351,0.99384),
+CFrame.new(0.12119,0.03738,0.09558,0.90925,0.40396,-0.10041,-0.41132,0.90897,-0.06782,0.06387,0.10296,0.99263),
+CFrame.new(0.12877,0.03804,0.10265,0.89652,0.42925,-0.10954,-0.43780,0.89626,-0.07104,0.06769,0.11165,0.99144),
+CFrame.new(0.13361,0.03834,0.10726,0.88786,0.44535,-0.11561,-0.45474,0.88763,-0.07298,0.07011,0.11737,0.99061),
+CFrame.new(0.13404,0.03836,0.10768,0.88707,0.44679,-0.11616,-0.45625,0.88684,-0.07316,0.07033,0.11789,0.99053),
+CFrame.new(0.12994,0.03812,0.10378,0.89447,0.43312,-0.11101,-0.44188,0.89421,-0.07158,0.06826,0.11308,0.99124),
+CFrame.new(0.12475,0.03771,0.09889,0.90340,0.41582,-0.10468,-0.42374,0.90312,-0.06940,0.06568,0.10705,0.99208),
+CFrame.new(0.12203,0.03746,0.09636,0.90789,0.40676,-0.10144,-0.41425,0.90761,-0.06818,0.06434,0.10392,0.99250),
+CFrame.new(0.12043,0.03730,0.09489,0.91046,0.40143,-0.09956,-0.40869,0.91017,-0.06752,0.06351,0.10216,0.99274),
+CFrame.new(0.11521,0.03670,0.09016,0.91856,0.38404,-0.09354,-0.39056,0.91826,-0.06524,0.06084,0.09646,0.99348),
+CFrame.new(0.09442,0.03336,0.07199,0.94649,0.31475,-0.07135,-0.31882,0.94621,-0.05517,0.05015,0.07497,0.99592),
+CFrame.new(0.07563,0.02906,0.05646,0.96622,0.25209,-0.05352,-0.25454,0.96600,-0.04524,0.04029,0.05734,0.99754),
+CFrame.new(0.07313,0.02840,0.05444,0.96848,0.24377,-0.05130,-0.24604,0.96827,-0.04384,0.03899,0.05508,0.99772),
+CFrame.new(0.07142,0.02793,0.05308,0.96997,0.23808,-0.04980,-0.24023,0.96977,-0.04291,0.03808,0.05358,0.99784),
+CFrame.new(0.06003,0.02459,0.04410,0.97895,0.20009,-0.04017,-0.20156,0.97880,-0.03652,0.03201,0.04385,0.99853),
+CFrame.new(0.04099,0.01806,0.02959,0.99029,0.13664,-0.02562,-0.13729,0.99021,-0.02535,0.02191,0.02862,0.99935),
+CFrame.new(0.02135,0.01010,0.01520,0.99739,0.07118,-0.01243,-0.07134,0.99736,-0.01351,0.01144,0.01436,0.99983),
+CFrame.new(0.00612,0.00305,0.00431,0.99979,0.02038,-0.00336,-0.02040,0.99978,-0.00393,0.00328,0.00400,0.99999),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Equip={
+CFrame.new(0.25783,-0.58684,0.39117,0.86412,0.49942,-0.06227,-0.46893,0.84387,0.26073,0.18276,-0.19610,0.96340),
+CFrame.new(0.25596,-0.58142,0.38588,0.86591,0.49626,-0.06264,-0.46588,0.84574,0.26014,0.18208,-0.19607,0.96354),
+CFrame.new(0.25059,-0.56596,0.37106,0.87103,0.48708,-0.06373,-0.45707,0.85114,0.25816,0.17999,-0.19574,0.96400),
+CFrame.new(0.24205,-0.54168,0.34824,0.87902,0.47228,-0.06544,-0.44293,0.85967,0.25454,0.17647,-0.19476,0.96485),
+CFrame.new(0.23064,-0.50983,0.31897,0.88935,0.45221,-0.06760,-0.42387,0.87083,0.24897,0.17146,-0.19277,0.96615),
+CFrame.new(0.21667,-0.47170,0.28481,0.90143,0.42723,-0.06999,-0.40028,0.88408,0.24120,0.16493,-0.18941,0.96795),
+CFrame.new(0.20046,-0.42856,0.24731,0.91467,0.39768,-0.07229,-0.37254,0.89882,0.23096,0.15682,-0.18432,0.97027),
+CFrame.new(0.18233,-0.38170,0.20801,0.92846,0.36397,-0.07410,-0.34107,0.91441,0.21800,0.14711,-0.17713,0.97313),
+CFrame.new(0.16263,-0.33243,0.16849,0.94220,0.32655,-0.07497,-0.30632,0.93023,0.20208,0.13573,-0.16743,0.97650),
+CFrame.new(0.14171,-0.28203,0.13029,0.95536,0.28595,-0.07435,-0.26880,0.94565,0.18301,0.12264,-0.15486,0.98029),
+CFrame.new(0.11997,-0.23180,0.09498,0.96743,0.24280,-0.07166,-0.22905,0.96007,0.16064,0.10781,-0.13900,0.98441),
+CFrame.new(0.09784,-0.18300,0.06412,0.97799,0.19784,-0.06629,-0.18768,0.97293,0.13485,0.09117,-0.11944,0.98865),
+CFrame.new(0.07581,-0.13689,0.03915,0.98669,0.15205,-0.05763,-0.14542,0.98371,0.10572,0.07277,-0.09593,0.99272),
+CFrame.new(0.05468,-0.09474,0.02010,0.99317,0.10732,-0.04573,-0.10372,0.99178,0.07489,0.05340,-0.06963,0.99614),
+CFrame.new(0.03535,-0.05768,0.00623,0.99733,0.06598,-0.03144,-0.06454,0.99691,0.04480,0.03430,-0.04265,0.99850),
+CFrame.new(0.01867,-0.02670,-0.00328,0.99942,0.03010,-0.01621,-0.02981,0.99940,0.01763,0.01673,-0.01713,0.99971),
+CFrame.new(0.00539,-0.00263,-0.00921,1.00000,0.00147,-0.00196,-0.00148,0.99999,-0.00476,0.00196,0.00476,0.99999),
+CFrame.new(-0.00382,0.01375,-0.01235,0.99979,-0.01840,0.00916,0.01859,0.99961,-0.02073,-0.00878,0.02090,0.99974),
+CFrame.new(-0.00832,0.02164,-0.01349,0.99949,-0.02813,0.01505,0.02855,0.99918,-0.02876,-0.01423,0.02917,0.99947),
+CFrame.new(-0.00835,0.02144,-0.01306,0.99950,-0.02784,0.01492,0.02825,0.99920,-0.02833,-0.01412,0.02874,0.99949),
+CFrame.new(-0.00690,0.01771,-0.01077,0.99966,-0.02301,0.01218,0.02329,0.99945,-0.02342,-0.01164,0.02370,0.99965),
+CFrame.new(-0.00477,0.01223,-0.00741,0.99984,-0.01590,0.00827,0.01603,0.99974,-0.01618,-0.00801,0.01631,0.99983),
+CFrame.new(-0.00252,0.00645,-0.00390,0.99996,-0.00839,0.00428,0.00843,0.99993,-0.00854,-0.00421,0.00858,0.99995),
+CFrame.new(-0.00073,0.00186,-0.00112,1.00000,-0.00243,0.00122,0.00243,0.99999,-0.00247,-0.00122,0.00248,1.00000),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Holster={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00043,0.00129,-0.00031,1.00000,-0.00205,0.00000,0.00205,1.00000,-0.00205,-0.00000,0.00205,1.00000),
+CFrame.new(-0.00146,0.00469,-0.00113,0.99997,-0.00744,0.00006,0.00744,0.99994,-0.00744,-0.00000,0.00744,0.99997),
+CFrame.new(-0.00267,0.00946,-0.00228,0.99989,-0.01507,0.00023,0.01508,0.99977,-0.01507,-0.00000,0.01508,0.99989),
+CFrame.new(-0.00365,0.01488,-0.00360,0.99972,-0.02381,0.00057,0.02382,0.99943,-0.02381,-0.00000,0.02382,0.99972),
+CFrame.new(-0.00399,0.02026,-0.00493,0.99947,-0.03255,0.00106,0.03257,0.99894,-0.03255,-0.00000,0.03257,0.99947),
+CFrame.new(-0.00328,0.02491,-0.00608,0.99919,-0.04016,0.00162,0.04019,0.99838,-0.04016,-0.00000,0.04019,0.99919),
+CFrame.new(-0.00111,0.02818,-0.00690,0.99896,-0.04554,0.00208,0.04558,0.99792,-0.04554,-0.00000,0.04558,0.99896),
+CFrame.new(0.00293,0.02942,-0.00721,0.99887,-0.04758,0.00227,0.04763,0.99773,-0.04758,-0.00000,0.04763,0.99887),
+CFrame.new(0.01078,0.02362,-0.00440,0.99920,-0.03989,0.00016,0.03986,0.99819,-0.04495,0.00163,0.04492,0.99899),
+CFrame.new(0.02366,0.00712,0.00353,0.99982,-0.01810,-0.00558,0.01787,0.99914,-0.03736,0.00625,0.03725,0.99929),
+CFrame.new(0.04083,-0.01884,0.01586,0.99978,0.01595,-0.01384,-0.01629,0.99955,-0.02511,0.01343,0.02533,0.99959),
+CFrame.new(0.06157,-0.05310,0.03185,0.99791,0.06035,-0.02330,-0.06056,0.99813,-0.00848,0.02274,0.00987,0.99969),
+CFrame.new(0.08514,-0.09450,0.05077,0.99305,0.11309,-0.03259,-0.11275,0.99355,0.01217,0.03375,-0.00841,0.99939),
+CFrame.new(0.11069,-0.14184,0.07190,0.98427,0.17198,-0.04042,-0.17056,0.98468,0.03627,0.04604,-0.02880,0.99852),
+CFrame.new(0.13738,-0.19379,0.09450,0.97100,0.23465,-0.04573,-0.23163,0.97076,0.06298,0.05917,-0.05056,0.99697),
+CFrame.new(0.16431,-0.24888,0.11786,0.95316,0.29865,-0.04777,-0.29358,0.95157,0.09126,0.07271,-0.07296,0.99468),
+CFrame.new(0.19058,-0.30543,0.14125,0.93121,0.36154,-0.04626,-0.35413,0.92748,0.11989,0.08625,-0.09526,0.99171),
+CFrame.new(0.21534,-0.36160,0.16394,0.90613,0.42098,-0.04135,-0.41118,0.89952,0.14761,0.09934,-0.11675,0.98818),
+CFrame.new(0.23783,-0.41533,0.18519,0.87937,0.47494,-0.03370,-0.46288,0.86933,0.17321,0.11156,-0.13672,0.98431),
+CFrame.new(0.25735,-0.46445,0.20426,0.85280,0.52168,-0.02435,-0.50767,0.83904,0.19567,0.12250,-0.15450,0.98037),
+CFrame.new(0.27335,-0.50666,0.22041,0.82848,0.55983,-0.01462,-0.54431,0.81110,0.21413,0.13174,-0.16944,0.97670),
+CFrame.new(0.28535,-0.53963,0.23287,0.80861,0.58832,-0.00601,-0.57173,0.78814,0.22796,0.13885,-0.18090,0.97365),
+CFrame.new(0.29290,-0.56104,0.24091,0.79532,0.60620,0.00004,-0.58898,0.77272,0.23665,0.14342,-0.18824,0.97159),
+CFrame.new(0.29553,-0.56866,0.24375,0.79052,0.61243,0.00228,-0.59501,0.76715,0.23968,0.14504,-0.19083,0.97085),
+},
+Sprint={
+CFrame.new(0.08608,-0.14902,0.01782,0.96525,0.19392,0.17518,-0.21701,0.96828,0.12389,-0.14560,-0.15760,0.97671),
+CFrame.new(0.08757,-0.15149,0.01824,0.96492,0.19414,0.17677,-0.21770,0.96794,0.12529,-0.14678,-0.15938,0.97624),
+CFrame.new(0.09143,-0.15793,0.01932,0.96404,0.19468,0.18091,-0.21948,0.96706,0.12894,-0.14985,-0.16401,0.97501),
+CFrame.new(0.09676,-0.16684,0.02082,0.96281,0.19537,0.18664,-0.22195,0.96581,0.13395,-0.15409,-0.17039,0.97325),
+CFrame.new(0.10265,-0.17674,0.02249,0.96141,0.19606,0.19300,-0.22467,0.96440,0.13947,-0.15879,-0.17745,0.97124),
+CFrame.new(0.10821,-0.18613,0.02408,0.96006,0.19663,0.19904,-0.22723,0.96303,0.14467,-0.16324,-0.18412,0.96925),
+CFrame.new(0.11256,-0.19350,0.02533,0.95898,0.19703,0.20378,-0.22924,0.96194,0.14872,-0.16673,-0.18934,0.96765),
+CFrame.new(0.11482,-0.19736,0.02599,0.95841,0.19722,0.20627,-0.23029,0.96136,0.15083,-0.16855,-0.19206,0.96680),
+CFrame.new(0.11412,-0.19641,0.02573,0.95872,0.19686,0.20521,-0.22960,0.96163,0.15018,-0.16777,-0.19110,0.96713),
+CFrame.new(0.11037,-0.19114,0.02440,0.96021,0.19515,0.19980,-0.22624,0.96296,0.14670,-0.16377,-0.18607,0.96879),
+CFrame.new(0.10437,-0.18279,0.02229,0.96251,0.19235,0.19124,-0.22089,0.96504,0.14110,-0.15742,-0.17805,0.97135),
+CFrame.new(0.09701,-0.17262,0.01974,0.96523,0.18874,0.18085,-0.21432,0.96751,0.13413,-0.14966,-0.16823,0.97432),
+CFrame.new(0.08914,-0.16188,0.01706,0.96799,0.18471,0.16992,-0.20732,0.97005,0.12660,-0.14144,-0.15777,0.97729),
+CFrame.new(0.08170,-0.15181,0.01455,0.97048,0.18072,0.15970,-0.20071,0.97235,0.11936,-0.13371,-0.14789,0.97992),
+CFrame.new(0.07559,-0.14364,0.01252,0.97243,0.17733,0.15143,-0.19531,0.97417,0.11338,-0.12742,-0.13983,0.98194),
+CFrame.new(0.07180,-0.13859,0.01127,0.97360,0.17517,0.14634,-0.19195,0.97526,0.10962,-0.12352,-0.13482,0.98314),
+CFrame.new(0.07109,-0.13761,0.01105,0.97380,0.17482,0.14544,-0.19139,0.97545,0.10893,-0.12283,-0.13391,0.98335),
+CFrame.new(0.07208,-0.13835,0.01149,0.97328,0.17611,0.14736,-0.19307,0.97501,0.10995,-0.12431,-0.13546,0.98295),
+CFrame.new(0.07395,-0.13975,0.01232,0.97228,0.17854,0.15101,-0.19625,0.97415,0.11187,-0.12713,-0.13840,0.98218),
+CFrame.new(0.07639,-0.14158,0.01341,0.97094,0.18167,0.15579,-0.20041,0.97302,0.11434,-0.13081,-0.14224,0.98115),
+CFrame.new(0.07907,-0.14362,0.01462,0.96943,0.18510,0.16110,-0.20499,0.97174,0.11703,-0.13488,-0.14648,0.97998),
+CFrame.new(0.08168,-0.14562,0.01581,0.96791,0.18841,0.16631,-0.20947,0.97047,0.11962,-0.13886,-0.15062,0.97879),
+CFrame.new(0.08392,-0.14735,0.01683,0.96657,0.19123,0.17082,-0.21331,0.96936,0.12181,-0.14229,-0.15417,0.97774),
+CFrame.new(0.08549,-0.14856,0.01755,0.96561,0.19319,0.17398,-0.21600,0.96857,0.12332,-0.14469,-0.15666,0.97700),
+CFrame.new(0.08608,-0.14902,0.01782,0.96525,0.19392,0.17518,-0.21701,0.96828,0.12389,-0.14560,-0.15760,0.97671),
+},
+Slide={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(0.01619,0.01099,0.00044,0.99960,0.01252,-0.02529,-0.01290,0.99980,-0.01497,0.02510,0.01529,0.99957),
+CFrame.new(0.05147,0.03514,0.00138,0.99585,0.03763,-0.08293,-0.04154,0.99808,-0.04601,0.08104,0.04926,0.99549),
+CFrame.new(0.08677,0.05968,0.00219,0.98780,0.05948,-0.14389,-0.07076,0.99470,-0.07461,0.13869,0.08388,0.98678),
+CFrame.new(0.10515,0.07266,0.00251,0.98178,0.06943,-0.17690,-0.08611,0.99235,-0.08844,0.16941,0.10206,0.98025),
+CFrame.new(0.10449,0.07180,0.00320,0.98191,0.06894,-0.17634,-0.08544,0.99248,-0.08771,0.16896,0.10119,0.98041),
+CFrame.new(0.10114,0.06814,0.00535,0.98278,0.06672,-0.17233,-0.08223,0.99303,-0.08444,0.16549,0.09715,0.98141),
+CFrame.new(0.09581,0.06249,0.00834,0.98413,0.06319,-0.16584,-0.07717,0.99386,-0.07927,0.15982,0.09081,0.98296),
+CFrame.new(0.08895,0.05542,0.01151,0.98581,0.05859,-0.15731,-0.07072,0.99485,-0.07266,0.15225,0.08275,0.98487),
+CFrame.new(0.08097,0.04754,0.01423,0.98768,0.05320,-0.14714,-0.06333,0.99587,-0.06503,0.14307,0.07355,0.98698),
+CFrame.new(0.07232,0.03944,0.01584,0.98962,0.04730,-0.13572,-0.05544,0.99684,-0.05685,0.13261,0.06379,0.98911),
+CFrame.new(0.06344,0.03172,0.01572,0.99150,0.04122,-0.12343,-0.04753,0.99769,-0.04861,0.12114,0.05406,0.99116),
+CFrame.new(0.05479,0.02498,0.01349,0.99324,0.03531,-0.11062,-0.04004,0.99836,-0.04083,0.10900,0.04498,0.99302),
+CFrame.new(0.04664,0.01928,0.01106,0.99478,0.02981,-0.09755,-0.03325,0.99888,-0.03379,0.09644,0.03686,0.99466),
+CFrame.new(0.03903,0.01452,0.00890,0.99612,0.02473,-0.08445,-0.02714,0.99925,-0.02750,0.08371,0.02968,0.99605),
+CFrame.new(0.03201,0.01060,0.00702,0.99724,0.02009,-0.07152,-0.02171,0.99952,-0.02191,0.07105,0.02340,0.99720),
+CFrame.new(0.02559,0.00746,0.00539,0.99813,0.01590,-0.05898,-0.01693,0.99971,-0.01701,0.05870,0.01798,0.99811),
+CFrame.new(0.01982,0.00501,0.00401,0.99882,0.01218,-0.04706,-0.01279,0.99984,-0.01279,0.04690,0.01337,0.99881),
+CFrame.new(0.01472,0.00316,0.00286,0.99931,0.00893,-0.03598,-0.00927,0.99991,-0.00921,0.03589,0.00953,0.99931),
+CFrame.new(0.01033,0.00183,0.00193,0.99964,0.00618,-0.02596,-0.00635,0.99996,-0.00625,0.02592,0.00642,0.99964),
+CFrame.new(0.00668,0.00094,0.00119,0.99984,0.00393,-0.01725,-0.00400,0.99998,-0.00391,0.01723,0.00398,0.99984),
+CFrame.new(0.00379,0.00040,0.00065,0.99995,0.00220,-0.01005,-0.00222,1.00000,-0.00214,0.01005,0.00216,0.99995),
+CFrame.new(0.00170,0.00012,0.00028,0.99999,0.00097,-0.00463,-0.00097,1.00000,-0.00092,0.00463,0.00093,0.99999),
+CFrame.new(0.00043,0.00001,0.00007,1.00000,0.00024,-0.00120,-0.00024,1.00000,-0.00022,0.00120,0.00022,1.00000),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+Inspect={
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+CFrame.new(-0.00874,-0.01317,-0.00111,0.99958,-0.02912,-0.00048,0.02912,0.99944,0.01664,-0.00000,-0.01664,0.99986),
+CFrame.new(-0.02669,-0.04141,-0.00025,0.99602,-0.08898,-0.00454,0.08910,0.99473,0.05076,-0.00000,-0.05096,0.99870),
+CFrame.new(-0.04153,-0.06605,0.00883,0.99031,-0.13842,-0.01104,0.13886,0.98718,0.07875,-0.00000,-0.07952,0.99683),
+CFrame.new(-0.04240,-0.06675,0.03088,0.99093,-0.13424,-0.00619,0.13428,0.98739,0.08382,-0.00514,-0.08389,0.99646),
+CFrame.new(-0.03013,-0.04179,0.05947,0.99836,-0.04111,0.03985,0.03774,0.99594,0.08177,-0.04305,-0.08013,0.99585),
+CFrame.new(-0.00906,-0.00564,0.09070,0.98641,0.11737,0.11499,-0.12479,0.99039,0.05961,-0.10689,-0.07315,0.99158),
+CFrame.new(0.01552,0.02785,0.12186,0.93214,0.30572,0.19402,-0.31227,0.94999,0.00333,-0.18330,-0.06369,0.98099),
+CFrame.new(0.03728,0.05051,0.15016,0.83753,0.48512,0.25142,-0.48115,0.87285,-0.08136,-0.25892,-0.05283,0.96445),
+CFrame.new(0.05180,0.06134,0.17276,0.73191,0.62305,0.27589,-0.60100,0.78107,-0.16950,-0.32109,-0.04175,0.94613),
+CFrame.new(0.05865,0.06429,0.18686,0.65818,0.70030,0.27637,-0.66217,0.71315,-0.23010,-0.35823,-0.03156,0.93310),
+CFrame.new(0.06016,0.06398,0.19111,0.64611,0.71383,0.27017,-0.67086,0.69994,-0.24500,-0.36399,-0.02295,0.93112),
+CFrame.new(0.06066,0.06363,0.19305,0.64717,0.71487,0.26484,-0.67002,0.69908,-0.24972,-0.36366,-0.01583,0.93140),
+CFrame.new(0.06071,0.06399,0.19403,0.65130,0.71255,0.26093,-0.66672,0.70155,-0.25162,-0.36234,-0.01009,0.93199),
+CFrame.new(0.06009,0.06549,0.19368,0.66054,0.70484,0.25863,-0.65919,0.70935,-0.24959,-0.35938,-0.00563,0.93318),
+CFrame.new(0.05850,0.06846,0.19164,0.67676,0.68952,0.25799,-0.64546,0.72427,-0.24254,-0.35409,-0.00238,0.93521),
+CFrame.new(0.05556,0.07314,0.18757,0.70154,0.66401,0.25871,-0.62312,0.74772,-0.22943,-0.34579,-0.00026,0.93831),
+CFrame.new(0.05071,0.07956,0.18110,0.73586,0.62523,0.26001,-0.58916,0.78044,-0.20927,-0.33377,0.00080,0.94265),
+CFrame.new(0.04356,0.08634,0.17036,0.78181,0.56741,0.25851,-0.53836,0.82344,-0.17923,-0.31456,0.00095,0.94924),
+CFrame.new(0.03574,0.08455,0.14566,0.84693,0.47585,0.23723,-0.45795,0.87953,-0.12928,-0.27017,0.00085,0.96281),
+CFrame.new(0.02685,0.07263,0.11073,0.91349,0.35845,0.19250,-0.35060,0.93355,-0.07462,-0.20646,0.00067,0.97846),
+CFrame.new(0.01728,0.05252,0.07214,0.96388,0.23176,0.13127,-0.22958,0.97277,-0.03173,-0.13505,0.00045,0.99084),
+CFrame.new(0.00852,0.02878,0.03644,0.99093,0.11598,0.06788,-0.11569,0.99325,-0.00816,-0.06837,0.00023,0.99766),
+CFrame.new(0.00231,0.00850,0.01020,0.99930,0.03213,0.01915,-0.03212,0.99948,-0.00068,-0.01916,0.00007,0.99982),
+CFrame.new(0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000),
+},
+}
+]====]
+moduleGateTakes.Parent = root
 local moduleGunEffects = Instance.new("ModuleScript")
 moduleGunEffects.Name = "GunEffects"
 moduleGunEffects.Source = [====[
@@ -7292,14 +8179,14 @@ Run.RenderStepped:Connect(function()
 end)
 function Effects.shot(origin, rays, reduced, mobile)
 	local cam = workspace.CurrentCamera
-	if not cam or (cam.CFrame.Position - origin).Magnitude > 180 or type(rays) ~= "table" then
+	if not cam or (cam.CFrame.Position - origin).Magnitude > 180 or type(rays) ~= "table" or not rays[1] then
 		return
 	end
 	local limit = mobile and 2 or 4
 	for i = 1, math.min(limit, #rays) do
 		local endpoint = rays[i].position
 		local delta = endpoint - origin
-		local length = math.min(180, delta.Magnitude)
+		local length = math.min(180 * math.clamp(1 - ((rays[1].conceal or 20) - 20) / 100, 0.35, 1.2), delta.Magnitude)
 		if length > 0.01 then
 			local finish = origin + delta.Unit * length
 			add(
@@ -7327,7 +8214,7 @@ function Effects.shot(origin, rays, reduced, mobile)
 				)
 			end
 		end
-		add(CFrame.new(origin), Vector3.one * 0.25, Color3.fromRGB(255, 210, 140), 0.04)
+		add(CFrame.new(origin), Vector3.one * 0.25 * (rays[1].flash or 1), Color3.fromRGB(255, 210, 140), 0.04)
 	end
 end
 return Effects
@@ -7376,6 +8263,19 @@ return function(gui, remote, root, training)
 	view.CurrentCamera = cam
 	view.Ambient = Color3.fromRGB(185, 190, 210)
 	local preview = Instance.new("Model", view)
+	local previewRevision = 0
+	local owned = {}
+	local catalog = require(script.Parent.Cosmetics)
+	local requested
+	local previewKey
+	local picker = widget("ScrollingFrame", page, nil, 234, 118, 386, 230)
+	picker.Visible = false
+	picker.CanvasSize = UDim2.new()
+	picker.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	picker.ZIndex = 3
+	picker.ScrollBarThickness = 6
+	local layout = Instance.new("UIListLayout", picker)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	local name = widget("TextBox", page, "Custom", 234, 410, 180, 38)
 	name.ClearTextOnFocus = false
 	local gun, parts, slot = "Raptor", {}, 1
@@ -7403,8 +8303,12 @@ return function(gui, remote, root, training)
 		"Holster",
 		"Weight",
 		"Zoom",
+		"SideRun",
+		"Conceal",
+		"Flash",
 	}
 	local lower = {
+		Flash = true,
 		ADS = true,
 		Ready = true,
 		Vertical = true,
@@ -7419,8 +8323,13 @@ return function(gui, remote, root, training)
 		Weight = true,
 	}
 	for i, key in stats do
-		rows[key] = widget("TextLabel", page, "", 634, 118 + (i - 1) * 21, 310, 20)
+		rows[key] = widget("TextLabel", page, "", 634, 118 + (i - 1) * 19, 310, 18)
 	end
+	page:GetPropertyChangedSignal("Visible"):Connect(function()
+		if not page.Visible then
+			requested = nil
+		end
+	end)
 	local function draw()
 		local g = A.calculate(gun, parts)
 		local base = A.calculate(gun, compare or {})
@@ -7433,35 +8342,87 @@ return function(gui, remote, root, training)
 			slot,
 			compare and "Pinned comparison" or "Factory comparison"
 		)
-		preview:ClearAllChildren()
-		Models.gun(preview, nil, g, parts)
+		local skin = player:GetAttribute("Cosmetic_GunSkin")
+		local identifiers = { gun, skin or "" }
+		for _, category in A.Slots do
+			table.insert(identifiers, parts[category] or "")
+		end
+		local key = table.concat(identifiers, "|")
+		if gun == "Gatehouse" and requested ~= key then
+			requested = key
+			task.delay(0.22, function()
+				if page.Visible and requested == key then
+					remote:FireServer("PreviewGatehouse", parts)
+				end
+			end)
+		end
+		key ..= tostring(previewRevision)
+		if key ~= previewKey then
+			preview:ClearAllChildren()
+			Models.gun(preview, nil, g, parts, skin)
+			previewKey = key
+		end
+		picker.Visible = false
 		for key, row in rows do
 			local factor = (key == "ADS" or key == "Ready") and 1000 or 1
 			local change = (g[key] - base[key]) * factor
+			local names = {
+				SideRun = "Sideways run",
+				Strafe = "ADS movement",
+				Ready = "Sprint to fire",
+				Recovery = "Stability recovery",
+				Hip = "Hip spread",
+				Aim = "ADS spread",
+				Conceal = "Shot concealment",
+				Flash = "Flash scale",
+			}
+			local label = names[key] or key
 			row.Text = string.format(
 				"%s%s    %g → %g    (%+g)",
-				key,
+				label,
 				factor == 1000 and " ms" or "",
 				base[key] * factor,
 				g[key] * factor,
 				change
 			)
 			row.TextColor3 = change == 0 and Color3.new(1, 1, 1)
-				or (change > 0) ~= (lower[key] == true) and accent
+				or (change > 0) ~= (lower[key] == true) and Color3.fromRGB(117, 231, 143)
 				or Color3.fromRGB(255, 135, 120)
 		end
 		for category, button in buttons do
-			button.Text = category .. "   /   " .. (parts[category] or "—")
+			button.Text = category
+				.. "   /   "
+				.. (parts[category] and (A.Parts[parts[category]].Name or parts[category]) or "—")
 		end
 	end
+	local refreshQueued = false
+	player.PlayerGui.DescendantAdded:Connect(function(child)
+		if
+			refreshQueued
+			or not page.Visible
+			or gun ~= "Gatehouse"
+			or not child:IsA("MeshPart")
+			or not child:FindFirstAncestor("GatehouseArt")
+		then
+			return
+		end
+		refreshQueued = true
+		task.defer(function()
+			refreshQueued = false
+			previewRevision += 1
+			if page.Visible then
+				draw()
+			end
+		end)
+	end)
 	local function button(text, x, y, w, fn)
 		local b = widget("TextButton", page, text, x, y, w, 38)
 		b.Activated:Connect(fn)
 		return b
 	end
 	for i, id in A.Order do
-		button(A.Guns[id].Class, 16 + (i - 1) * 156, 66, 148, function()
-			gun, parts, compare, slot = id, {}, nil, 1
+		button(id == "Raptor" and "AR • switch rifle" or A.Guns[id].Class, 16 + (i - 1) * 156, 66, 148, function()
+			gun, parts, compare, slot = (id == "Raptor" and gun == "Raptor") and "Gatehouse" or id, {}, nil, 1
 			name.Text = "Custom"
 			draw()
 		end)
@@ -7475,15 +8436,36 @@ return function(gui, remote, root, training)
 				end
 			end
 			table.sort(choices)
-			local index = table.find(choices, parts[category]) or 0
-			local trial = table.clone(parts)
-			trial[category] = choices[index + 1]
-			if not A.calculate(gun, trial) then
-				title.Text = "Five attachments equipped. Cycle a slot to — to remove it."
-				return
+			for _, child in picker:GetChildren() do
+				if child:IsA("TextButton") then
+					child:Destroy()
+				end
 			end
-			parts = trial
-			draw()
+			table.insert(choices, 1, "Factory")
+			for order, id in choices do
+				local trial = table.clone(parts)
+				trial[category] = if order == 1 then nil else id
+				local valid = A.calculate(gun, trial) ~= nil
+				local label = order == 1 and ("Remove " .. category) or (A.Parts[id].Name or id)
+				if order > 1 and A.Parts[id].Pros then
+					label ..= " • " .. A.Parts[id].Pros .. " / " .. A.Parts[id].Cons
+				end
+				local option =
+					widget("TextButton", picker, valid and label or label .. " • five equipped", 0, 0, 376, 36)
+				option.TextWrapped = true
+				option.TextSize = 13
+				option.LayoutOrder = order
+				option.ZIndex = 4
+				option.Interactable = valid
+				if valid then
+					option.Activated:Connect(function()
+						parts = trial
+						draw()
+					end)
+				end
+			end
+			picker.CanvasPosition = Vector2.zero
+			picker.Visible = true
 		end)
 	end
 	for i = 1, 5 do
@@ -7514,13 +8496,41 @@ return function(gui, remote, root, training)
 		compare = not compare and table.clone(parts) or nil
 		draw()
 	end)
+	button("Finish", 16, 500, 95, function()
+		for _, child in picker:GetChildren() do
+			if child:IsA("TextButton") then
+				child:Destroy()
+			end
+		end
+		for i, item in catalog.Order do
+			if
+				item.Category == "GunSkin"
+				and catalog.owns(owned, item.Id)
+				and (
+					not item.Look.Weapon
+					or item.Look.Weapon == gun
+					or gun == "Gatehouse" and item.Look.Weapon == "Raptor"
+				)
+			then
+				local option = widget("TextButton", picker, item.Name, 0, 0, 376, 36)
+				option.ZIndex = 4
+				option.LayoutOrder = i
+				option.Activated:Connect(function()
+					remote:FireServer("EquipCosmetic", "GunSkin", item.Id)
+					picker.Visible = false
+				end)
+			end
+		end
+		picker.CanvasPosition = Vector2.zero
+		picker.Visible = true
+	end)
 	local help = widget(
 		"TextLabel",
 		page,
-		"Cycle a slot to preview. ADS = time to aim. Ready = delay after sprint.\nLower times and recoil help handling. Strafe = aimed speed. Units are seconds, studs/s and degrees.",
-		16,
+		"Drag to orbit; +/− to zoom. ADS = time to aim. Ready = delay after sprint.\nLower times and recoil help handling. Strafe = aimed speed. Units are seconds, studs/s and degrees.",
+		118,
 		505,
-		604,
+		502,
 		62
 	)
 	help.TextWrapped = true
@@ -7543,6 +8553,8 @@ return function(gui, remote, root, training)
 		if kind == "OpenLocker" or kind == "PowerConfirmed" then
 			page.Visible = true
 			draw()
+		elseif kind == "CosmeticProfile" then
+			owned = id.owned or {}
 		elseif kind == "Presets" then
 			saved = id
 		elseif kind == "Saved" then
@@ -7551,7 +8563,65 @@ return function(gui, remote, root, training)
 			page.Visible = false
 		end
 	end)
-	local angle = 0
+	local angle, pitch, radius = 0, 0.20, 4.8
+	local inputService = game:GetService("UserInputService")
+	local drag, last
+	view.Active = true
+	local function zoomBy(amount)
+		radius = math.clamp(radius + amount, 2.8, 7)
+	end
+	for index, step in { -1, 1 } do
+		local control = widget("TextButton", view, step < 0 and "+" or "−", 300 + 36 * (index - 1), 184, 34, 38)
+		control.Activated:Connect(function()
+			zoomBy(step * 0.5)
+		end)
+	end
+	view.InputBegan:Connect(function(input)
+		if
+			not drag
+			and (
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
+			drag, last = input, input.Position
+		end
+	end)
+	view.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseWheel then
+			zoomBy(-input.Position.Z * 0.35)
+		end
+	end)
+	inputService.InputChanged:Connect(function(input)
+		if
+			drag
+			and (
+				drag == input
+				or (
+					drag.UserInputType == Enum.UserInputType.MouseButton1
+					and input.UserInputType == Enum.UserInputType.MouseMovement
+				)
+			)
+		then
+			local delta = input.Position - last
+			angle -= delta.X * 0.012
+			pitch = math.clamp(pitch + delta.Y * 0.01, -1.15, 1.15)
+			last = input.Position
+		end
+	end)
+	inputService.InputEnded:Connect(function(input)
+		if drag == input then
+			drag = nil
+		end
+	end)
+	inputService.WindowFocusReleased:Connect(function()
+		drag = nil
+	end)
+	player:GetAttributeChangedSignal("Cosmetic_GunSkin"):Connect(function()
+		if page.Visible then
+			draw()
+		end
+	end)
 	Run.RenderStepped:Connect(function(dt)
 		open.Visible = training
 			or player:GetAttribute("InTraining")
@@ -7563,9 +8633,18 @@ return function(gui, remote, root, training)
 		if page.Visible then
 			local size = gui.AbsoluteSize
 			scale.Scale = math.min(size.X / 970, size.Y / 590, 1.3)
-			angle += dt * 0.55
+
 			local center = Vector3.new(0, 0.15, -0.55)
-			cam.CFrame = CFrame.lookAt(center + Vector3.new(4.7 * math.cos(angle), 1, 4.7 * math.sin(angle)), center)
+			cam.CFrame = CFrame.lookAt(
+				center
+					+ radius
+						* Vector3.new(
+							math.cos(angle) * math.cos(pitch),
+							math.sin(pitch),
+							math.sin(angle) * math.cos(pitch)
+						),
+				center
+			)
 		end
 	end)
 	return page
@@ -8738,6 +9817,18 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
 end
 
 function library.gun(parent, hand, frame, g, parts, color, accent, finish)
+	if g.Model == "Gatehouse" then
+		local folder = storage:FindFirstChild("DeadshiftFinishes")
+		local pattern = patterns[finish] or (finish and finish:match("^sovereign") and "Sovereign")
+		return require(script.Parent.GateModel)(
+			parent,
+			hand,
+			frame,
+			parts,
+			color,
+			pattern and folder and folder:FindFirstChild(pattern)
+		)
+	end
 	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g, finish)
 	if not data then
 		return
@@ -11848,7 +12939,7 @@ moduleViewRig.Source = [====[
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
-local takes = require(script.Parent.HandlingTakes)
+local standardTakes = require(script.Parent.HandlingTakes)
 local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
@@ -11924,7 +13015,13 @@ local function build(world, p, gun, kind, parts)
 	if not stats then
 		return
 	end
-	local rig = { kind = kind, weight = stats.Weight, arms = {}, knives = {} }
+	local rig = {
+		takes = if gun == "Gatehouse" then require(script.Parent.GateTakes) else standardTakes,
+		kind = kind,
+		weight = stats.Weight,
+		arms = {},
+		knives = {},
+	}
 	for sign = -1, 1, 2 do
 		local side = sign == 1 and "R" or "L"
 		rig.arms[sign] = arm(world, side, sign)
@@ -11970,6 +13067,7 @@ local function draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	local base = CFrame.new(bounce * 0.046, -0.68 * swap - 0.19 * slide + 0.033 * bounce, 0.09 * slide)
 		* CFrame.Angles(-swap * 0.36, 0, lean)
 	if rig.gun then
+		local takes = rig.takes
 		local mounts = rig.mounts
 		local reload = id == "Reload" and math.sin(math.pi * u) or 0
 		local reach, drop = 0, 0
@@ -12120,6 +13218,15 @@ return function(gui, p)
 	for _, key in { "Weapon", "Gun", "Stance", "Cosmetic_GunSkin", "Cosmetic_KnifeSkin", "Cosmetic_KnifeStyle" } do
 		p:GetAttributeChangedSignal(key):Connect(rebuild)
 	end
+	p.PlayerGui.DescendantAdded:Connect(function(child)
+		if
+			p:GetAttribute("Gun") == "Gatehouse"
+			and child:IsA("MeshPart")
+			and child:FindFirstAncestor("GatehouseArt")
+		then
+			dirty = true
+		end
+	end)
 	for _, slot in Arsenal.Slots do
 		p:GetAttributeChangedSignal("Part_" .. slot):Connect(rebuild)
 	end

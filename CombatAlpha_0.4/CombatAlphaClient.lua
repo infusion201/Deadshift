@@ -715,6 +715,28 @@ local function update()
 		cd("V")
 	)
 end
+local hybridWide = false
+local hybridButton = Instance.new("TextButton", gui)
+hybridButton.Text = "Hybrid • switch zoom [Y]"
+hybridButton.Size = UDim2.fromOffset(152, 34)
+hybridButton.Position = UDim2.new(0.5, -76, 0.76, 0)
+hybridButton.Visible = false
+local function hybrid()
+	return p:GetAttribute("Weapon") == "Gun"
+		and p:GetAttribute("Part_Optic") == "Gate37"
+		and p:GetAttribute("Aiming") == true
+end
+local function toggleHybrid()
+	if hybrid() then
+		hybridWide = not hybridWide
+	end
+end
+hybridButton.Activated:Connect(toggleHybrid)
+UIS.InputBegan:Connect(function(input, used)
+	if not used and input.KeyCode == Enum.KeyCode.Y then
+		toggleHybrid()
+	end
+end)
 local zoom = 0
 local spectated
 local function updateSpectator(cam, combat)
@@ -810,11 +832,13 @@ Run.RenderStepped:Connect(function(dt)
 		fire()
 	end
 	local cam = workspace.CurrentCamera
+	hybridButton.Visible = hybrid() and not page.Visible and not cosmeticPage.Visible
 	local target = p:GetAttribute("Aiming") and 1 or 0
 	local step = dt / math.max(0.01, p:GetAttribute("ADS") or 0.25)
 	zoom += math.clamp(target - zoom, -step, step)
 	if cam then
-		cam.FieldOfView = baseFov + ((baseFov - 15) / (p:GetAttribute("Zoom") or 1) - baseFov) * zoom
+		cam.FieldOfView = baseFov
+			+ ((baseFov - 15) / ((hybrid() and hybridWide) and 1.2 or p:GetAttribute("Zoom") or 1) - baseFov) * zoom
 	end
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -879,7 +903,8 @@ remote.OnClientEvent:Connect(function(kind, a, b)
 		end)
 	elseif kind == "Kick" then
 		lastPresentationShot = os.clock()
-		Audio.play(p:GetAttribute("Gun") or "Gun")
+		local gun = p:GetAttribute("Gun")
+		Audio.play(gun == "Gatehouse" and "Raptor" or gun or "Gun")
 		recoilPitch = math.min(6, recoilPitch + a)
 		recoilYaw = math.clamp(recoilYaw + (math.random() - 0.5) * 2 * b, -3, 3)
 	elseif kind == "HitConfirm" then

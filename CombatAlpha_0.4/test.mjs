@@ -7,16 +7,17 @@ for (const name of readdirSync('.').filter(n => n.endsWith('.lua'))) {
     state.loadstring(files[name], name, true)
     console.log('Compiled', name)
 }
-for (const helper of ['BakeR15','InstallMeshes','ApproveWeapon','InstallSounds']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
+for (const helper of ['BakeR15','InstallMeshes','ApproveWeapon','InstallSounds','InstallGatehouse']) state.loadstring(readFileSync('art/'+helper+'.luau','utf8'),helper,true)
 const server = files['CombatAlphaServer.lua']
 const logic = server.slice(server.indexOf('local states ='), server.indexOf('Players.PlayerRemoving'))
-const modules = ['Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Extinction','Motion','BodyMotion','MeshIndex'].map(name =>
-    'local '+(name==='Arsenal'?'A':name)+'=(function()\n'+files[name+'.lua']+'\nend)()').join('\n')
+const modules = ['GateCatalog','Arsenal','Moves','Config','Powers','Ranked','Movement','Dash','Lobby','MatchRules','Cosmetics','EliminationEffects','Parties','QueueState','Season','Settings','Extinction','Motion','BodyMotion','MeshIndex'].map(name =>
+    'local '+(name==='Arsenal'?'A':name)+'=(function()\n' +files[name+'.lua'].replace('require(script.Parent.GateCatalog)','GateCatalog')+'\nend)()').join('\n')
 await state.loadstring(modules+'\n'+readFileSync('spec.luau','utf8').replace('-- SERVER',logic),'simulation',true)()
 await state.loadstring(modules+'\n'+readFileSync('ranked.spec.luau','utf8'),'ranked',true)()
 const profileCode = files['Profiles.lua'].replace('local A = require(script.Parent.Arsenal)', '').replace('return Profiles', 'return Profiles')
 const wrapper = 'local Profiles=(function()\n'+profileCode+'\nend)()'
 await state.loadstring(modules+'\n'+readFileSync('persistence.spec.luau','utf8').replace('-- PROFILES',wrapper),'persistence',true)()
+await state.loadstring(modules+'\n'+wrapper+'\n'+readFileSync('gatehouse.spec.luau','utf8'),'gatehouse',true)()
 const receiptModule = 'local Receipts=(function()\n'+files['Receipts.lua'].replace('local Catalog = require(script.Parent.Cosmetics)', 'local Catalog = Cosmetics')+'\nend)()'
 const cosmeticsStore = files['CosmeticStore.lua'].replace('local Catalog = require(script.Parent.Cosmetics)', 'local Catalog = Cosmetics')
     .replace('local Settings = require(script.Parent.Settings)','')
@@ -94,7 +95,7 @@ delivery.destroy()
 
 const trades = await LuauState.createAsync()
 const tradeModules = ['Cosmetics','Settings','Receipts','CosmeticStore','Exchange','TransferJournal','PendingDelivery','TradeRuntime']
-const tradeSources = tradeModules.map(name => "script.Parent."+name+"='"+name+"'\nmodules."+name+"=(function()\n"+files[name+'.lua']+"\nend)()").join('\n')
+const tradeSources = tradeModules.map(name => "script.Parent."+name+"='"+name+"'\nmodules."+name+"=(function()\n" +files[name+'.lua'].replace('require(script.Parent.GateCatalog)','GateCatalog')+"\nend)()").join('\n')
 await trades.loadstring(readFileSync('tradeflow.spec.luau','utf8').replace('-- MODULES',tradeSources),'tradeflow',true)()
 trades.destroy()
 const contracts = await LuauState.createAsync()

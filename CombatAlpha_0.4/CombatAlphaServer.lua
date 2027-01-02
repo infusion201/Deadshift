@@ -342,6 +342,9 @@ local function publish(p, s)
 	for category, id in selected do
 		p:SetAttribute("Cosmetic_" .. category, id)
 	end
+	if s.gun == "Gatehouse" then
+		require(root.GateDelivery)(p, s.parts)
+	end
 	Models.equip(p.Character, s.stance and "Hands" or s.weapon, s.stats, s.parts, selected)
 end
 local function refreshCosmetics(p, profile)
@@ -1268,6 +1271,12 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 	if s.inputCount > 45 then
 		return
 	end
+	if action == "PreviewGatehouse" then
+		if cooldown(s, "PreviewGatehouse", 0.20) and A.calculate("Gatehouse", a) then
+			require(root.GateDelivery)(p, a)
+		end
+		return
+	end
 	if action == "Surrender" then
 		if not participants[p] or not cooldown(s, "Surrender", 2) then
 			return
@@ -1942,6 +1951,8 @@ remote.OnServerEvent:Connect(function(p, action, a, b)
 		if connected then
 			remote:FireClient(p, "HitConfirm", headshot)
 		end
+		rays[1].flash = g.Flash
+		rays[1].conceal = g.Conceal
 		remote:FireAllClients("Shot", origin, rays)
 		return
 	end
@@ -2132,7 +2143,12 @@ Run.Heartbeat:Connect(function(dt)
 				or p:GetAttribute("DownedUntil") and (p:GetAttribute("CapturedBy") and 0 or 4)
 				or p:GetAttribute("CarryingUntil") and 8
 				or s.guard and 9
-				or A.speed(gear, s.sprint, s.aim)
+				or A.speed(
+					gear,
+					s.sprint,
+					s.aim,
+					gear.Model == "Gatehouse" and r and math.abs(r.CFrame.RightVector:Dot(h.MoveDirection)) or 0
+				)
 			if p:GetAttribute("DownedUntil") then
 				h.Jump = false
 			end

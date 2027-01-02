@@ -159,6 +159,51 @@ A.Examples = {
 }
 A.Min = { ADS = -35, Ready = -35, Vertical = -40, Horizontal = -40, Reload = -25 }
 A.Max = { Sprint = 12, Range = 30 }
+local gate = require(script.Parent.GateCatalog)
+A.Guns.Gatehouse = table.clone(A.Guns.Raptor)
+A.Guns.Gatehouse.Weight = 3.1
+A.Guns.Gatehouse.Range = 105
+A.Examples.Gatehouse = { "Gate02", "Gate08", "Gate22", "Gate26" }
+for key, item in gate do
+	item.Allowed = { Gatehouse = true }
+	A.Parts[key] = item
+end
+local function calculateGate(g, parts)
+	local sums = {}
+	for slot, key in parts do
+		local item = gate[key]
+		if not item or item.Slot ~= slot or g.Count >= A.Limit then
+			return nil
+		end
+		g.Count += 1
+		g.Zoom = item.Zoom or g.Zoom
+		for stat, amount in item.Scores do
+			sums[stat] = (sums[stat] or 0) + amount
+		end
+	end
+	local function factor(stat, low, high)
+		return 1 + math.clamp(sums[stat] or 0, low, high) / 100
+	end
+	g.Model = "Gatehouse"
+	g.ADS /= factor("ads", -35, 25)
+	g.Ready /= factor("s2f", -30, 30)
+	g.Equip /= factor("equip", -30, 30)
+	g.Reload /= factor("reload", -30, 30)
+	g.Sprint *= factor("sprint", -18, 12)
+	g.SideRun = g.Run * factor("strafe", -18, 12)
+	g.Strafe *= factor("ads move", -18, 12)
+	g.Vertical /= 1 + math.clamp((sums.control or 0) + (sums["v-control"] or 0), -30, 30) / 100
+	g.Horizontal /= 1 + math.clamp((sums.control or 0) + (sums["h-control"] or 0), -30, 30) / 100
+	g.Hip /= factor("hip", -25, 25)
+	g.Aim /= factor("aim", -25, 25)
+	g.Recovery /= factor("stab", -25, 25)
+	g.Range *= factor("range", -25, 25)
+	g.Magazine = math.clamp(math.round(g.Magazine * factor("capacity", -50, 125)), 10, 68)
+	g.Conceal = math.clamp(20 + (sums.conceal or 0), 0, 100)
+	g.Flash = factor("flash", -75, 50)
+	g.Empty = g.Reload * (g.EmptyFactor or 1.16)
+	return g
+end
 function A.calculate(id, parts)
 	local base = A.Guns[id]
 	if not base or type(parts) ~= "table" then
@@ -170,6 +215,13 @@ function A.calculate(id, parts)
 	g.Holster = base.Holster or 0.07 + 0.025 * g.Weight
 	g.Recovery = base.Recovery or 0.24
 	g.Reserve = base.Reserve or g.Magazine * 4
+	g.SideRun = g.Run
+	g.Count = 0
+	g.Conceal = 20
+	g.Flash = 1
+	if id == "Gatehouse" then
+		return calculateGate(g, parts)
+	end
 	local sums = {}
 	local count = 0
 	for slot, key in pairs(parts) do
@@ -186,17 +238,18 @@ function A.calculate(id, parts)
 	for stat, value in pairs(sums) do
 		g[stat] *= 1 + math.clamp(value, A.Min[stat] or -50, A.Max[stat] or 80) / 100
 	end
+	g.SideRun = g.Run
 	g.Magazine = math.round(g.Magazine)
 	g.Sprint = math.min(29.5, g.Sprint)
 	g.Empty = g.Reload * (base.EmptyFactor or 1.16)
 	g.Count = count
 	return g
 end
-function A.speed(g, sprint, aim)
+function A.speed(g, sprint, aim, side)
 	if aim then
 		return g.Strafe
 	end
-	return sprint and g.Sprint or g.Run
+	return sprint and g.Sprint or g.Run + ((g.SideRun or g.Run) - g.Run) * math.clamp(side or 0, 0, 1)
 end
 function A.hit(g, distance, part)
 	local falloff = math.clamp((distance - g.Range) / g.Range, 0, 1)

@@ -1,0 +1,6434 @@
+[
+  {
+    "reference": "M4A1",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Commando",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "CQB",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Standard",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeleton",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Heavy",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Muzzle brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Lightweight",
+        "advantages": "ADS +8%; equip +5%",
+        "disadvantages": "Control -10%; flash +15%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Dual drum",
+        "advantages": "Capacity +125%; stab +3%",
+        "disadvantages": "Reload -35%; sprint -12%; S2F -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Skeleton grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "3x optic",
+        "advantages": "3x zoom; clearer distant targets",
+        "disadvantages": "ADS -12%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "AK-47",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic wood",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact tactical",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy steel",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Modern tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Classic brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Tactical compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Steel curved",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Polymer curved",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended curved",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Wooden grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Short vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Skeleton",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "HK416",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact operator",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard tactical",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy precision",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Operator",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Marksman",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Tactical brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Steel",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Polymer",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Fast-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Operator grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Operator",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "SCAR-L",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Marksman",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Short suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Polymer",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Standard",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "AUG A3",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact bullpup",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Standard chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight chassis",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical chassis",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced chassis",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Transparent",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Folding grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Short grip",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Integrated",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "FAMAS",
+    "family": "ASSAULT RIFLE",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Fast-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Classic support",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "MP5",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Suppressed",
+        "advantages": "Conceal +20; flash -25%",
+        "disadvantages": "Range -10%; ADS -6%; equip -4%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Fixed",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Retractable",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Short suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Curved steel",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended curved",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Classic handguard",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "MP7",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Micro",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Retractable",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Stabilized",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Micro suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Folding grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Micro vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Integrated",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "KRISS Vector",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended shroud",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Tactical brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Reinforced",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Micro grip",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Handstop",
+        "advantages": "S2F +12%; sprint +3%",
+        "disadvantages": "Control -10%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "P90",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight chassis",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical chassis",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced chassis",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Transparent top-mounted",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Reinforced",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Integrated grip",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical insert",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Textured grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight insert",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Standard insert",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic insert",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw insert",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized insert",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "UMP45",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Short",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic folding",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Straight polymer",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Fast-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Standard",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "Uzi",
+    "family": "SMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Micro",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic folding",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Micro suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact straight",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Classic straight",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Reinforced",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Classic handguard",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact grip",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical handguard",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Textured",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "Remington 870",
+    "family": "SHOTGUN",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Spread control",
+        "advantages": "Hip +14%; stab +6%",
+        "disadvantages": "Range -8%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Range control",
+        "advantages": "Range +12%; aim +8%",
+        "disadvantages": "Hip -10%; ADS -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Cosmetic suppressor",
+        "advantages": "Visual only; unique finish",
+        "disadvantages": "No stat change; cosmetic only"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact tube",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard tube",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended tube",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-load configuration",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Wooden pump",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical pump",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Rubberized pump",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight pump",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "Benelli M4",
+    "family": "SHOTGUN",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Fixed",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Spread control",
+        "advantages": "Hip +14%; stab +6%",
+        "disadvantages": "Range -8%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Range control",
+        "advantages": "Range +12%; aim +8%",
+        "disadvantages": "Hip -10%; ADS -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-load",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Classic handguard",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Reinforced",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Tactical",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "SPAS-12",
+    "family": "SHOTGUN",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Fixed",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Compact",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Spread control",
+        "advantages": "Hip +14%; stab +6%",
+        "disadvantages": "Range -8%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Range control",
+        "advantages": "Range +12%; aim +8%",
+        "disadvantages": "Hip -10%; ADS -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Classic",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-load",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Classic shroud",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical shroud",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Reinforced",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Classic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "AA-12",
+    "family": "SHOTGUN",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Integrated",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Spread control",
+        "advantages": "Hip +14%; stab +6%",
+        "disadvantages": "Range -8%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Box",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended box",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact drum",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Large drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy handguard",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Textured",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Stabilized",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "KSG",
+    "family": "SHOTGUN",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Spread control",
+        "advantages": "Hip +14%; stab +6%",
+        "disadvantages": "Range -8%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Range control",
+        "advantages": "Range +12%; aim +8%",
+        "disadvantages": "Hip -10%; ADS -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Flash hider",
+        "advantages": "Flash -35%; equip +3%",
+        "disadvantages": "ADS -4%; conceal -5"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact tubes",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard tubes",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-load",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Tactical pump",
+        "advantages": "Stab +5%; hip +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical pump",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled pump",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Rubberized pump",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Standard",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "M249",
+    "family": "LMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Sustained-fire",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Para",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Fixed",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact box",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard box",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended box",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Lightweight pouch",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Stabilized",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "PKM",
+    "family": "LMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeleton",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Steel box",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Pouch",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended box",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact box",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Stabilized",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "RPK",
+    "family": "LMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Marksman",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Curved",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended curved",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Stabilized",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "MG36",
+    "family": "LMG",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Folding",
+        "advantages": "Sprint +8%; ADS +10%; S2F +12%",
+        "disadvantages": "Control -20%; aim -10%; stab -15%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Precision",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Extended suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Drum",
+        "advantages": "Capacity +100%; stab +4%",
+        "disadvantages": "Reload -30%; sprint -10%; ADS -15%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Dual drum",
+        "advantages": "Capacity +125%; stab +3%",
+        "disadvantages": "Reload -35%; sprint -12%; S2F -15%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Stabilized",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Lightweight",
+        "advantages": "Sprint +4%; ADS +8%",
+        "disadvantages": "Aim -8%; control -10%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "AWM",
+    "family": "SNIPER",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact precision",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Precision chassis",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeleton",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy bipod",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact support",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "10x optic",
+        "advantages": "10x zoom; distant target detail",
+        "disadvantages": "ADS -24%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "12x optic",
+        "advantages": "12x zoom; distant target detail",
+        "disadvantages": "ADS -27%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "Barrett M82",
+    "family": "SNIPER",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard heavy",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard box",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Tactical",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy bipod",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact support",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "10x optic",
+        "advantages": "10x zoom; distant target detail",
+        "disadvantages": "ADS -24%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "12x optic",
+        "advantages": "12x zoom; distant target detail",
+        "disadvantages": "ADS -27%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "M40A5",
+    "family": "SNIPER",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic marksman",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Precision chassis",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy bipod",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact support",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "10x optic",
+        "advantages": "10x zoom; distant target detail",
+        "disadvantages": "ADS -24%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "12x optic",
+        "advantages": "12x zoom; distant target detail",
+        "disadvantages": "ADS -27%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "M200 Intervention",
+    "family": "SNIPER",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard precision",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeleton",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Precision",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Tactical",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy bipod",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact support",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "10x optic",
+        "advantages": "10x zoom; distant target detail",
+        "disadvantages": "ADS -24%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "12x optic",
+        "advantages": "12x zoom; distant target detail",
+        "disadvantages": "ADS -27%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "DSR-1",
+    "family": "SNIPER",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Classic chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Stabilized",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Heavy brake",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Lightweight bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Heavy bipod",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Compact support",
+        "advantages": "ADS +10%; hip +8%",
+        "disadvantages": "Control -8%; stab -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "10x optic",
+        "advantages": "10x zoom; distant target detail",
+        "disadvantages": "ADS -24%; narrow view"
+      },
+      {
+        "slot": "Optic",
+        "name": "12x optic",
+        "advantages": "12x zoom; distant target detail",
+        "disadvantages": "ADS -27%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "MK14 EBR",
+    "family": "DMR",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "EBR chassis",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Steel",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "3x optic",
+        "advantages": "3x zoom; clearer distant targets",
+        "disadvantages": "ADS -12%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "SVD Dragunov",
+    "family": "DMR",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Classic",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Tactical",
+        "advantages": "Sprint +5%; ADS +8%; equip +10%",
+        "disadvantages": "Control -12%; aim -8%; range -5%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Extended",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Wooden skeleton",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Stabilized",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Classic curved",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Reinforced",
+        "advantages": "Stab +8%; control +4%",
+        "disadvantages": "Reload -7%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "3x optic",
+        "advantages": "3x zoom; clearer distant targets",
+        "disadvantages": "ADS -12%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "SR-25",
+    "family": "DMR",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Marksman",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Skeletal",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Lightweight",
+        "advantages": "Sprint +6%; ADS +8%; strafe +5%",
+        "disadvantages": "Control -12%; stab -10%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "3x optic",
+        "advantages": "3x zoom; clearer distant targets",
+        "disadvantages": "ADS -12%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  },
+  {
+    "reference": "SCAR 20S",
+    "family": "DMR",
+    "entries": [
+      {
+        "slot": "Barrel / body",
+        "name": "Standard",
+        "advantages": "Stability +4%; range +4%",
+        "disadvantages": "ADS -3%; equip -3%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Precision",
+        "advantages": "Range +20%; aim +12%",
+        "disadvantages": "Sprint -6%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Heavy",
+        "advantages": "Control +18%; aim +10%; stab +12%",
+        "disadvantages": "Sprint -8%; ADS -15%; equip -8%"
+      },
+      {
+        "slot": "Barrel / body",
+        "name": "Compact",
+        "advantages": "Sprint +6%; ADS +12%; S2F +10%",
+        "disadvantages": "Range -18%; aim -10%; control -8%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Precision",
+        "advantages": "Control +22%; stab +18%; aim +8%",
+        "disadvantages": "Sprint -8%; ADS -12%; S2F -10%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Adjustable",
+        "advantages": "ADS move +12%; aim +5%; strafe +8%",
+        "disadvantages": "Sprint -4%; ADS -5%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Tactical",
+        "advantages": "Stab +5%; control +4%",
+        "disadvantages": "ADS -4%; sprint -2%"
+      },
+      {
+        "slot": "Stock / body",
+        "name": "Reinforced",
+        "advantages": "S2F +12%; equip +8%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Precision brake",
+        "advantages": "H-control +20%; stab +8%",
+        "disadvantages": "V-control -8%; ADS -4%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compensator",
+        "advantages": "V-control +20%; H-control +8%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Compact suppressor",
+        "advantages": "Conceal +30; flash -40%",
+        "disadvantages": "Range -12%; ADS -5%; equip -5%"
+      },
+      {
+        "slot": "Muzzle",
+        "name": "Long suppressor",
+        "advantages": "Conceal +45; flash -55%; control +8%",
+        "disadvantages": "Sprint -5%; ADS -12%; range -8%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Standard",
+        "advantages": "Capacity +0%; baseline handling",
+        "disadvantages": "No modifier (stock baseline)"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Extended",
+        "advantages": "Capacity +50%; stab +3%",
+        "disadvantages": "Reload -18%; sprint -4%; ADS -6%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Compact",
+        "advantages": "Reload +20%; sprint +4%; ADS +5%",
+        "disadvantages": "Capacity -30%; stab -3%"
+      },
+      {
+        "slot": "Mag. / ammo",
+        "name": "Quick-reload",
+        "advantages": "Reload +25%; equip +5%",
+        "disadvantages": "Capacity -10%; sprint -2%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Angled grip",
+        "advantages": "H-control +18%; aim +8%",
+        "disadvantages": "S2F -8%; ADS -4%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Vertical grip",
+        "advantages": "V-control +20%; stab +12%",
+        "disadvantages": "ADS -8%; sprint -3%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Bipod",
+        "advantages": "Aim +12%; stab +18% (stationary)",
+        "disadvantages": "ADS -10%; sprint -6%; equip -5%"
+      },
+      {
+        "slot": "Underbarrel",
+        "name": "Stability grip",
+        "advantages": "Control +25%; stab +15%",
+        "disadvantages": "Sprint -6%; ADS -12%; equip -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Precision",
+        "advantages": "Aim +12%; stab +15%",
+        "disadvantages": "Sprint -4%; ADS -8%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Rubberized",
+        "advantages": "Control +15%; stab +10%",
+        "disadvantages": "ADS -6%; S2F -5%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Ergonomic",
+        "advantages": "Stab +4%; aim +3%",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Rear grip",
+        "name": "Quickdraw",
+        "advantages": "ADS +12%; S2F +15%; equip +5%",
+        "disadvantages": "Control -12%; stab -8%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Mini red dot",
+        "advantages": "Clear reticle; low obstruction",
+        "disadvantages": "ADS -2%; equip -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Reflex",
+        "advantages": "Wide view; clear reticle",
+        "disadvantages": "ADS -3%; equip -2%"
+      },
+      {
+        "slot": "Optic",
+        "name": "Holographic",
+        "advantages": "Clear reticle; visual tracking",
+        "disadvantages": "ADS -5%; sprint -1%"
+      },
+      {
+        "slot": "Optic",
+        "name": "2x optic",
+        "advantages": "2x zoom; clearer distant targets",
+        "disadvantages": "ADS -10%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "Hybrid optic",
+        "advantages": "Selectable zoom; adaptable view",
+        "disadvantages": "ADS -15%; equip -8%; sprint -3%"
+      },
+      {
+        "slot": "Optic",
+        "name": "3x optic",
+        "advantages": "3x zoom; clearer distant targets",
+        "disadvantages": "ADS -12%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "4x optic",
+        "advantages": "4x zoom; distant target detail",
+        "disadvantages": "ADS -14%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "6x optic",
+        "advantages": "6x zoom; distant target detail",
+        "disadvantages": "ADS -18%; narrower view"
+      },
+      {
+        "slot": "Optic",
+        "name": "8x optic",
+        "advantages": "8x zoom; distant target detail",
+        "disadvantages": "ADS -21%; narrow view"
+      },
+      {
+        "slot": "Laser",
+        "name": "Red laser",
+        "advantages": "Hip +12%; S2F +5%",
+        "disadvantages": "Visible beam; ADS -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Green laser",
+        "advantages": "Hip +18%; clear aiming cue",
+        "disadvantages": "Visible beam; sprint -2%"
+      },
+      {
+        "slot": "Laser",
+        "name": "ADS laser",
+        "advantages": "ADS +12%; stab +5%",
+        "disadvantages": "Visible when aiming; hip -5%"
+      },
+      {
+        "slot": "Laser",
+        "name": "Tactical laser",
+        "advantages": "Hip +10%; S2F +12%",
+        "disadvantages": "Visible beam; control -5%"
+      }
+    ]
+  }
+]

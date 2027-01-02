@@ -18,3 +18,7 @@ ADS measures transition to aimed accuracy. Ready measures the wait after sprinti
 Arsenal.calculate accepts a weapon ID and a dictionary of slot to part ID. The server recomputes all values. Sum percentage points per stat, clamp once and multiply the base value. Round capacity to the nearest integer. Raptor with Quickdraw, Short and Compensator yields 250 × (1 − .15 − .08 + .05) = 205 ms. Reductions cap at 35% for ADS and Ready, 40% for recoil and 25% for reload. Sprint gains cap at 12% and 29.5 studs/s. Range gains cap at 30%.
 
 Optics trade handling for camera zoom. The highest magnifications require Falcon or Longshot. Some attachment changes share the same procedural geometry. The preview represents a draft until server confirmation. A rejected save leaves the editor open. The cap is five gameplay slots. Dash has a fixed one-second cooldown after it ends, independent of weapons and attachments. Attachments affect ordinary equip duration only. Powers and guard remain independent of Arsenal.
+
+## Catalog carbine
+
+Choose **AR • switch rifle** to alternate between Raptor and Gatehouse. Browse named options in each slot, drag the preview to orbit, use the wheel or touch zoom controls, pin a comparison, apply an owned finish, and save one of five builds. [Gatehouse assets, stat mapping and Studio checks](art/gatehouse/README.md).

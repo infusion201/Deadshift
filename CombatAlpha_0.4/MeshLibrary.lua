@@ -173,6 +173,18 @@ local function draw(label, parent, hand, frame, tint, accent, parts, g, finish)
 end
 
 function library.gun(parent, hand, frame, g, parts, color, accent, finish)
+	if g.Model == "Gatehouse" then
+		local folder = storage:FindFirstChild("DeadshiftFinishes")
+		local pattern = patterns[finish] or (finish and finish:match("^sovereign") and "Sovereign")
+		return require(script.Parent.GateModel)(
+			parent,
+			hand,
+			frame,
+			parts,
+			color,
+			pattern and folder and folder:FindFirstChild(pattern)
+		)
+	end
 	local data = draw(classes[g.Class], parent, hand, frame, color, accent, parts, g, finish)
 	if not data then
 		return

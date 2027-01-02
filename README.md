@@ -43,3 +43,5 @@ Ranked results and match-earned crates now use persistent pending delivery recor
 ## Functional beta update
 
 Locker → Crates shows daily match and weekly elimination progress. Trade / Gift includes persistent request blocking. The Shop previews complete collections and can resolve approved direct offers in an isolated test deployment. Ranked includes timed surrender ballots, reconnect grace, conduct restrictions and seasonal reward eligibility. See the [ranked rules](CombatAlpha_0.4/RANKED.md), [release checklist](CombatAlpha_0.4/RELEASE.md) and [animation import manifest](CombatAlpha_0.4/ANIMATION_IMPORT.md). Professional art and audio remain a separate milestone.
+
+The first weapon from the expanded Gunsmith catalog is Gatehouse, with 44 compatible options. [Renders, Studio import and controls](CombatAlpha_0.4/art/gatehouse/README.md).

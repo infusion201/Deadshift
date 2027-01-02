@@ -1,7 +1,7 @@
 -- Local rigid gauntlets. A separate depth buffer keeps wall surfaces out of the rig.
 local Models = require(script.Parent.Models)
 local Library = require(script.Parent.MeshLibrary)
-local takes = require(script.Parent.HandlingTakes)
+local standardTakes = require(script.Parent.HandlingTakes)
 local crown = require(script.Parent.CrownTake)
 local Motion = require(script.Parent.Motion)
 local Arsenal = require(script.Parent.Arsenal)
@@ -77,7 +77,13 @@ local function build(world, p, gun, kind, parts)
 	if not stats then
 		return
 	end
-	local rig = { kind = kind, weight = stats.Weight, arms = {}, knives = {} }
+	local rig = {
+		takes = if gun == "Gatehouse" then require(script.Parent.GateTakes) else standardTakes,
+		kind = kind,
+		weight = stats.Weight,
+		arms = {},
+		knives = {},
+	}
 	for sign = -1, 1, 2 do
 		local side = sign == 1 and "R" or "L"
 		rig.arms[sign] = arm(world, side, sign)
@@ -123,6 +129,7 @@ local function draw(rig, p, now, zoom, kick, reduced, dt, fireAge)
 	local base = CFrame.new(bounce * 0.046, -0.68 * swap - 0.19 * slide + 0.033 * bounce, 0.09 * slide)
 		* CFrame.Angles(-swap * 0.36, 0, lean)
 	if rig.gun then
+		local takes = rig.takes
 		local mounts = rig.mounts
 		local reload = id == "Reload" and math.sin(math.pi * u) or 0
 		local reach, drop = 0, 0
@@ -273,6 +280,15 @@ return function(gui, p)
 	for _, key in { "Weapon", "Gun", "Stance", "Cosmetic_GunSkin", "Cosmetic_KnifeSkin", "Cosmetic_KnifeStyle" } do
 		p:GetAttributeChangedSignal(key):Connect(rebuild)
 	end
+	p.PlayerGui.DescendantAdded:Connect(function(child)
+		if
+			p:GetAttribute("Gun") == "Gatehouse"
+			and child:IsA("MeshPart")
+			and child:FindFirstAncestor("GatehouseArt")
+		then
+			dirty = true
+		end
+	end)
 	for _, slot in Arsenal.Slots do
 		p:GetAttributeChangedSignal("Part_" .. slot):Connect(rebuild)
 	end

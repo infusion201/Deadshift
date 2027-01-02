@@ -52,14 +52,14 @@ Run.RenderStepped:Connect(function()
 end)
 function Effects.shot(origin, rays, reduced, mobile)
 	local cam = workspace.CurrentCamera
-	if not cam or (cam.CFrame.Position - origin).Magnitude > 180 or type(rays) ~= "table" then
+	if not cam or (cam.CFrame.Position - origin).Magnitude > 180 or type(rays) ~= "table" or not rays[1] then
 		return
 	end
 	local limit = mobile and 2 or 4
 	for i = 1, math.min(limit, #rays) do
 		local endpoint = rays[i].position
 		local delta = endpoint - origin
-		local length = math.min(180, delta.Magnitude)
+		local length = math.min(180 * math.clamp(1 - ((rays[1].conceal or 20) - 20) / 100, 0.35, 1.2), delta.Magnitude)
 		if length > 0.01 then
 			local finish = origin + delta.Unit * length
 			add(
@@ -87,7 +87,7 @@ function Effects.shot(origin, rays, reduced, mobile)
 				)
 			end
 		end
-		add(CFrame.new(origin), Vector3.one * 0.25, Color3.fromRGB(255, 210, 140), 0.04)
+		add(CFrame.new(origin), Vector3.one * 0.25 * (rays[1].flash or 1), Color3.fromRGB(255, 210, 140), 0.04)
 	end
 end
 return Effects
